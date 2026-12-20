@@ -22,6 +22,13 @@ body {
   color: #e2e8f4;
   font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
+  transition: background 0.3s ease;
+}
+
+html[data-theme='midnight'] body {
+  background: radial-gradient(1200px 600px at 80% -10%, rgba(56, 189, 248, 0.12), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, rgba(99, 102, 241, 0.12), transparent 60%),
+    #03060f;
 }
 
 ::-webkit-scrollbar {

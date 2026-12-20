@@ -1,235 +1,199 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, Trash2 } from 'lucide-react';
-import { useLiveData } from '../lib/live';
-import type { LogLevel } from '../lib/data';
-import { WS_BASE_URL } from '../lib/apiService';
+import { getLogsSnapshot, getWsUrl } from '../lib/apiService';
 
-const WS_URL = `${WS_BASE_URL}/logs`;
+type LogLevel = 'info' | 'warn' | 'error' | 'debug';
+type Filter = 'all' | LogLevel;
 
-const levelMeta: Record<LogLevel,{cls:string;dot:string;label:string}> = {
-  info:{cls:'text-brand-300',dot:'bg-brand-500',label:'INFO'},
-  warn:{cls:'text-warn-400',dot:'bg-warn-500',label:'WARN'},
-  error:{cls:'text-err-400',dot:'bg-err-500',label:'ERR'},
-  debug:{cls:'text-ink-400',dot:'bg-ink-500',label:'DBG'},
+const levelMeta: Record<LogLevel, { cls: string; dot: string; label: string }> = {
+  info: { cls: 'text-brand-300', dot: 'bg-brand-500', label: 'INFO' },
+  warn: { cls: 'text-warn-400', dot: 'bg-warn-500', label: 'WARN' },
+  error: { cls: 'text-err-400', dot: 'bg-err-500', label: 'ERR' },
+  debug: { cls: 'text-ink-400', dot: 'bg-ink-500', label: 'DBG' },
 };
 
-type Filter='all'|LogLevel;
-
-type UiLogEntry={
-  id:string;
-  time:string;
-  level:LogLevel;
-  unit:string;
-  message:string;
+type UiLogEntry = {
+  id: string;
+  time: string;
+  level: LogLevel;
+  unit: string;
+  message: string;
 };
 
-function normalizeLevel(value:string):LogLevel{
-  const level=value.toLowerCase();
-
-  if(level==="info"||level==="warn"||level==="error"||level==="debug")
-    return level;
-
-  if(level==="warning") return "warn";
-  if(level==="err") return "error";
-
-  return "info";
+function normalizeLevel(value: string): LogLevel {
+  const level = (value ?? '').toLowerCase();
+  if (level === 'info' || level === 'warn' || level === 'error' || level === 'debug') return level;
+  if (level === 'warning') return 'warn';
+  if (level === 'err' || level === 'fatal' || level === 'crit') return 'error';
+  return 'info';
 }
 
-function extractTime(timestamp:string){
-  const date=new Date(timestamp);
-
-  if(!Number.isNaN(date.getTime()))
-    return date.toISOString().substring(11,19);
-
-  return timestamp;
+function extractTime(timestamp: string) {
+  const date = new Date(timestamp);
+  if (!Number.isNaN(date.getTime())) return date.toISOString().substring(11, 19);
+  const match = /\d{2}:\d{2}:\d{2}/.exec(timestamp);
+  return match ? match[0] : timestamp;
 }
 
-function mapFallbackLogs(entries:any[]):UiLogEntry[]{
-  return entries.map(e=>({
-    id:String(e.id),
-    time:e.time,
-    level:e.level,
-    unit:e.unit,
-    message:e.message
+function mapApiLogs(rawLogs: any[]): UiLogEntry[] {
+  return rawLogs.map((log, idx) => ({
+    id: `${idx}-${log.timestamp ?? ''}-${(log.message ?? '').slice(0, 24)}`,
+    time: extractTime(String(log.timestamp ?? '')),
+    level: normalizeLevel(String(log.level ?? 'info')),
+    unit: log.pid && log.pid !== '-' ? `${log.service ?? 'system'} (pid:${log.pid})` : String(log.service ?? 'system'),
+    message: String(log.message ?? ''),
   }));
 }
 
-export function LogsPage(){
+export function LogsPage() {
+  const [filter, setFilter] = useState<Filter>('all');
+  const [paused, setPaused] = useState(false);
+  const [query, setQuery] = useState('');
+  const [source, setSource] = useState<string>('');
+  const [logs, setLogs] = useState<UiLogEntry[]>([]);
 
-  const live=useLiveData();
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
 
-  const [filter,setFilter]=useState<Filter>('all');
-  const [paused,setPaused]=useState(false);
-  const [query,setQuery]=useState('');
+  // Initial REST load
+  useEffect(() => {
+    const controller = new AbortController();
+    getLogsSnapshot(120, controller.signal)
+      .then((res) => {
+        if (res.source) setSource(res.source);
+        if (Array.isArray(res.logs)) setLogs(mapApiLogs(res.logs));
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
 
-  const [logs,setLogs]=useState<UiLogEntry[]>(
-    mapFallbackLogs(live.logs)
-  );
+  // Persistent WebSocket with auto-reconnect (does not reconnect when toggling pause)
+  useEffect(() => {
+    let closed = false;
+    let socket: WebSocket | null = null;
+    let retryTimer: number | null = null;
 
-  const scrollRef=useRef<HTMLDivElement>(null);
-
-
-  useEffect(()=>{
-
-    const socket=new WebSocket(WS_URL);
-
-    socket.onopen=()=>{
-      console.log("Logs WS connecté");
-    };
-
-    socket.onmessage=(event)=>{
-
-      const message=JSON.parse(event.data);
-
-      console.log("WS LOGS:",message);
-
-      if(message.type==="logs" && message.logs && !paused){
-
-      const formatted = message.logs.logs.map((log:any)=>({
-        id: Date.now().toString() + Math.random().toString(36).substring(2),
-        time: extractTime(log.timestamp),
-        level: normalizeLevel(log.level),
-        unit: `${log.service} (pid:${log.pid})`,
-        message: log.message
-      }));
-
-        setLogs(formatted);
+    const connect = () => {
+      if (closed) return;
+      try {
+        socket = new WebSocket(getWsUrl('/logs'));
+      } catch {
+        retryTimer = window.setTimeout(connect, 3000);
+        return;
       }
+
+      socket.onmessage = (event) => {
+        if (pausedRef.current) return;
+        try {
+          const message = JSON.parse(event.data);
+          const payload = message.logs;
+          if (message.type === 'logs' && payload && Array.isArray(payload.logs)) {
+            if (payload.source) setSource(payload.source);
+            setLogs(mapApiLogs(payload.logs));
+          }
+        } catch {
+          // ignore
+        }
+      };
+
+      socket.onerror = () => socket?.close();
+      socket.onclose = () => {
+        if (closed) return;
+        retryTimer = window.setTimeout(connect, 3000);
+      };
     };
 
-    socket.onerror=(e)=>{
-      console.error("Logs WS erreur",e);
+    connect();
+
+    return () => {
+      closed = true;
+      if (retryTimer) window.clearTimeout(retryTimer);
+      socket?.close();
     };
+  }, []);
 
-    socket.onclose=()=>{
-      console.log("Logs WS fermé");
-    };
-
-    return()=>{
-      socket.close();
-    };
-
-  },[paused]);
-
-
-  const filteredLogs=logs.filter(l=>{
-
-    if(filter!=="all" && l.level!==filter)
-      return false;
-
-    if(query && !`${l.unit} ${l.message}`.toLowerCase().includes(query.toLowerCase()))
-      return false;
-
+  const filteredLogs = logs.filter((l) => {
+    if (filter !== 'all' && l.level !== filter) return false;
+    if (query && !`${l.unit} ${l.message}`.toLowerCase().includes(query.toLowerCase())) return false;
     return true;
   });
 
-
-  return(
+  return (
     <div className="space-y-4">
-
       <div className="flex flex-wrap items-center gap-2">
-
-        {(['all','info','warn','error','debug'] as Filter[]).map(f=>{
-
-          const active=filter===f;
-
-          return(
+        {(['all', 'info', 'warn', 'error', 'debug'] as Filter[]).map((f) => {
+          const active = filter === f;
+          return (
             <button
               key={f}
-              onClick={()=>setFilter(f)}
-              className={`chip ring-1 ring-inset ${
+              onClick={() => setFilter(f)}
+              className={`chip ring-1 ring-inset transition ${
                 active
-                ? 'bg-ink-700 text-white ring-ink-500'
-                : 'bg-ink-850/50 text-ink-300 ring-ink-700'
+                  ? 'bg-ink-700 text-white ring-ink-500'
+                  : 'bg-ink-850/50 text-ink-300 ring-ink-700 hover:text-white'
               }`}
             >
-              {f!=="all" &&
-                <span className={`dot ${levelMeta[f].dot}`}/>
-              }
-              {f==="all"?"Tous":levelMeta[f].label}
+              {f !== 'all' && <span className={`dot ${levelMeta[f].dot}`} />}
+              {f === 'all' ? 'Tous' : levelMeta[f].label}
             </button>
           );
-
         })}
 
-        <div className="ml-auto flex items-center gap-2">
+        {source && (
+          <span className="chip bg-ink-850/70 text-[11px] text-ink-400 ring-1 ring-inset ring-ink-700">
+            Source : {source}
+          </span>
+        )}
 
+        <div className="ml-auto flex items-center gap-2">
           <input
             value={query}
-            onChange={e=>setQuery(e.target.value)}
+            onChange={(e) => setQuery(e.target.value)}
             placeholder="Filtrer les journaux…"
             className="input w-56 py-1.5"
           />
 
-          <button
-            onClick={()=>setPaused(p=>!p)}
-            className="btn btn-ghost"
-          >
-            {paused?<Play size={15}/>:<Pause size={15}/>}
-            {paused?"Live":"Pause"}
+          <button onClick={() => setPaused((p) => !p)} className="btn btn-ghost">
+            {paused ? <Play size={15} /> : <Pause size={15} />}
+            {paused ? 'Reprendre' : 'Pause'}
           </button>
 
-          <button
-            onClick={()=>setLogs([])}
-            className="btn btn-ghost"
-          >
-            <Trash2 size={15}/>
+          <button onClick={() => setLogs([])} className="btn btn-ghost" title="Vider la vue">
+            <Trash2 size={15} />
           </button>
-
         </div>
-
       </div>
 
-
-      <div
-        ref={scrollRef}
-        className="card overflow-hidden"
-        style={{maxHeight:'70vh',overflowY:'auto'}}
-      >
-
-        <div className="border-b border-ink-700/60 px-4 py-2.5 text-xs text-ink-400">
-          {filteredLogs.length} entrées · {paused?"flux en pause":"flux en direct"}
+      <div className="card overflow-hidden" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
+        <div className="sticky top-0 border-b border-ink-700/60 bg-ink-900/95 px-4 py-2.5 text-xs text-ink-400 backdrop-blur-sm">
+          {filteredLogs.length} entrées · {paused ? 'flux en pause' : 'flux en direct'}
         </div>
-
 
         <div className="divide-y divide-ink-800/40 font-mono text-xs">
-
-          {filteredLogs.map(l=>{
-
-            const m=levelMeta[l.level];
-
-            return(
-              <div
-                key={l.id}
-                className="flex items-start gap-3 px-4 py-2.5 table-row-hover"
-              >
-
-                <span className="text-ink-500">
-                  {l.time}
-                </span>
-
-                <span className={m.cls}>
-                  <span className={`dot ${m.dot} mr-1.5 align-middle`}/>
+          {filteredLogs.map((l) => {
+            const m = levelMeta[l.level];
+            return (
+              <div key={l.id} className="table-row-hover flex items-start gap-3 px-4 py-2.5">
+                <span className="shrink-0 text-ink-500">{l.time}</span>
+                <span className={`w-14 shrink-0 ${m.cls}`}>
+                  <span className={`dot ${m.dot} mr-1.5 align-middle`} />
                   {m.label}
                 </span>
-
-                <span className="text-ink-400">
+                <span className="w-40 shrink-0 truncate text-ink-400" title={l.unit}>
                   {l.unit}
                 </span>
-
-                <span className="text-ink-100">
-                  {l.message}
-                </span>
-
+                <span className="break-all text-ink-100">{l.message}</span>
               </div>
             );
-
           })}
 
+          {filteredLogs.length === 0 && (
+            <p className="py-10 text-center font-sans text-sm text-ink-400">
+              {logs.length === 0 ? 'En attente des journaux système…' : 'Aucune entrée ne correspond.'}
+            </p>
+          )}
         </div>
-
       </div>
-
     </div>
   );
 }

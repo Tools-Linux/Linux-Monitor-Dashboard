@@ -1,0 +1,555 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  getConfiguredOrigin,
+  getDashboardSnapshot,
+  getServicesSnapshot,
+  getWsUrl,
+  setConfiguredOrigin,
+  type CpuSnapshot,
+  type DashboardPayload,
+  type DiskSnapshot,
+  type InformationSnapshot,
+  type MemorySnapshot,
+  type NetworkInterface,
+  type ProcessesSnapshot,
+  type ServiceItem,
+  type ServicesSnapshot,
+} from './apiService';
+
+export type ConnectionStatus = 'connected' | 'connecting' | 'disconnected';
+
+export interface MonitorSettings {
+  theme: 'dark' | 'midnight';
+  refreshMs: number;
+  notificationsEnabled: boolean;
+  thresholds: {
+    cpu: number;
+    memory: number;
+    disk: number;
+    temp: number;
+  };
+  apiOrigin: string;
+}
+
+export interface SystemAlert {
+  id: string;
+  level: 'warn' | 'critical';
+  title: string;
+  detail: string;
+}
+
+interface MonitorContextValue {
+  status: ConnectionStatus;
+  lastUpdated: Date | null;
+  isRefreshing: boolean;
+  cpu: CpuSnapshot | null;
+  memory: MemorySnapshot | null;
+  disk: DiskSnapshot | null;
+  info: InformationSnapshot | null;
+  network: NetworkInterface[];
+  processes: ProcessesSnapshot | null;
+  services: ServicesSnapshot | null;
+  cpuHistory: number[];
+  memHistory: number[];
+  netRxHistory: number[];
+  netTxHistory: number[];
+  totalRxMbps: number;
+  totalTxMbps: number;
+  alerts: SystemAlert[];
+  settings: MonitorSettings;
+  updateSettings: (patch: Partial<MonitorSettings>) => void;
+  updateThresholds: (patch: Partial<MonitorSettings['thresholds']>) => void;
+  refreshNow: () => Promise<void>;
+}
+
+const SETTINGS_KEY = 'linux-monitor-settings-v1';
+const HIST_LEN = 48;
+
+const DEFAULT_SETTINGS: MonitorSettings = {
+  theme: 'dark',
+  refreshMs: 1500,
+  notificationsEnabled: true,
+  thresholds: {
+    cpu: 85,
+    memory: 90,
+    disk: 80,
+    temp: 75,
+  },
+  apiOrigin: '',
+};
+
+function loadSettings(): MonitorSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    const apiOrigin = getConfiguredOrigin();
+    if (!raw) return { ...DEFAULT_SETTINGS, apiOrigin };
+    const parsed = JSON.parse(raw) as Partial<MonitorSettings>;
+    return {
+      ...DEFAULT_SETTINGS,
+      ...parsed,
+      thresholds: {
+        ...DEFAULT_SETTINGS.thresholds,
+        ...(parsed.thresholds ?? {}),
+      },
+      apiOrigin,
+    };
+  } catch {
+    return { ...DEFAULT_SETTINGS, apiOrigin: getConfiguredOrigin() };
+  }
+}
+
+function normalizeMemory(raw: any): MemorySnapshot {
+  const totalGb = Number(raw.totalGb ?? (raw.total ? raw.total / 1024 / 1024 : 0));
+  const usedGb = Number(raw.usedGb ?? (raw.used ? raw.used / 1024 / 1024 : 0));
+  const freeGb = Number(raw.freeGb ?? (raw.available ? raw.available / 1024 / 1024 : Math.max(0, totalGb - usedGb)));
+  const usage = Number(raw.usage ?? raw.usagePercent ?? (totalGb > 0 ? (usedGb / totalGb) * 100 : 0));
+  return {
+    total: Number(raw.total ?? Math.round(totalGb * 1024 * 1024)),
+    used: Number(raw.used ?? Math.round(usedGb * 1024 * 1024)),
+    available: Number(raw.available ?? Math.round(freeGb * 1024 * 1024)),
+    usage,
+    totalMb: Number(raw.totalMb ?? totalGb * 1024),
+    usedMb: Number(raw.usedMb ?? usedGb * 1024),
+    availableMb: Number(raw.availableMb ?? freeGb * 1024),
+    freeMb: Number(raw.freeMb ?? freeGb * 1024),
+    usagePercent: usage,
+    totalGb,
+    usedGb,
+    freeGb,
+    cachedGb: Number(raw.cachedGb ?? 0),
+    swapTotalGb: Number(raw.swapTotalGb ?? 0),
+    swapUsedGb: Number(raw.swapUsedGb ?? 0),
+    swapUsage: Number(raw.swapUsage ?? 0),
+  };
+}
+
+function normalizeDisk(raw: any): DiskSnapshot {
+  return {
+    totalGb: Number(raw.totalGb ?? raw.TotalGb ?? 0),
+    usedGb: Number(raw.usedGb ?? raw.UsedGb ?? 0),
+    freeGb: Number(raw.freeGb ?? raw.FreeGb ?? 0),
+    usage: Number(raw.usage ?? raw.Usage ?? 0),
+    disks: (raw.disks ?? raw.Disks ?? []).map((d: any) => ({
+      device: String(d.device ?? d.Device ?? '-'),
+      model: String(d.model ?? d.Model ?? 'Volume Linux'),
+      mount: String(d.mount ?? d.Mount ?? '/'),
+      fstype: String(d.fsType ?? d.fstype ?? d.FsType ?? '-'),
+      fsType: String(d.fsType ?? d.fstype ?? d.FsType ?? '-'),
+      sizeGB: Number(d.sizeGB ?? d.SizeGB ?? d.sizeGb ?? 0),
+      usedGB: Number(d.usedGB ?? d.UsedGB ?? d.usedGb ?? 0),
+      freeGB: Number(d.freeGB ?? d.FreeGB ?? d.freeGb ?? 0),
+      usage: Number(d.usage ?? d.Usage ?? 0),
+      tempC: d.tempC ?? d.TempC ?? null,
+      readMBps: Number(d.readMBps ?? d.ReadMBps ?? 0),
+      writeMBps: Number(d.writeMBps ?? d.WriteMBps ?? 0),
+      health: String(d.health ?? d.Health ?? 'ok'),
+    })),
+  };
+}
+
+function normalizeCpu(raw: any): CpuSnapshot {
+  const charges = Array.isArray(raw.charge ?? raw.Charge) ? (raw.charge ?? raw.Charge) : [];
+  const loadArr = Array.isArray(raw.load) && raw.load.length >= 3
+    ? [Number(raw.load[0]), Number(raw.load[1]), Number(raw.load[2])] as [number, number, number]
+    : [0, 0, 0] as [number, number, number];
+
+  return {
+    usage: Number(raw.usage ?? raw.Usage ?? 0),
+    name: String(raw.name ?? raw.Name ?? 'Unknown CPU'),
+    core: Number(raw.core ?? raw.Core ?? charges.length ?? 0),
+    arch: String(raw.arch ?? raw.Arch ?? ''),
+    processes: Number(raw.processes ?? raw.Processes ?? 0),
+    threads: Number(raw.threads ?? raw.Threads ?? 0),
+    host: String(raw.host ?? raw.Host ?? ''),
+    kernel: String(raw.kernel ?? raw.Kernel ?? ''),
+    os: String(raw.os ?? raw.Os ?? ''),
+    tempCpu: raw.tempCpu ?? raw.TempCpu ?? null,
+    powerWatts: raw.powerWatts ?? raw.PowerWatts ?? null,
+    load: loadArr,
+    charge: charges.map((c: any) => ({
+      core: String(c.core ?? c.Core ?? 'cpu'),
+      usage: Number(c.usage ?? c.Usage ?? 0),
+      freqGHz: c.freqGHz ?? c.FreqGHz ?? null,
+    })),
+  };
+}
+
+function normalizeNetwork(raw: any): NetworkInterface[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((n: any) => {
+    const rxBytes = Number(n.rxBytes ?? 0);
+    const txBytes = Number(n.txBytes ?? 0);
+    return {
+      name: String(n.name ?? ''),
+      ip: String(n.ip ?? '—'),
+      mac: String(n.mac ?? ''),
+      status: n.status === 'up' ? 'up' : 'down',
+      speedMbps: Number(n.speedMbps ?? 0),
+      rxMbps: Number(n.rxMbps ?? 0),
+      txMbps: Number(n.txMbps ?? 0),
+      rxBytes,
+      txBytes,
+      rxTotalGB: Number(n.rxTotalGB ?? (rxBytes / 1024 / 1024 / 1024).toFixed(2)),
+      txTotalGB: Number(n.txTotalGB ?? (txBytes / 1024 / 1024 / 1024).toFixed(2)),
+    };
+  });
+}
+
+function normalizeServices(raw: any): ServicesSnapshot {
+  const listRaw: any[] = Array.isArray(raw.list)
+    ? raw.list
+    : Array.isArray(raw.services)
+      ? raw.services
+      : [];
+
+  const list: ServiceItem[] = listRaw
+    .filter((s) => s && s.name && s.name !== '*')
+    .map((s) => ({
+      name: String(s.name),
+      state: String(s.state ?? 'inactive'),
+      sub: s.sub ? String(s.sub) : undefined,
+      description: s.description ? String(s.description) : undefined,
+    }));
+
+  return {
+    source: raw.source,
+    canControl: Boolean(raw.canControl),
+    total: Number(raw.total ?? list.length),
+    active: Number(raw.active ?? list.filter((s) => s.state === 'active').length),
+    inactive: Number(raw.inactive ?? list.filter((s) => s.state === 'inactive').length),
+    failed: Number(raw.failed ?? list.filter((s) => s.state === 'failed').length),
+    list,
+  };
+}
+
+const MonitorContext = createContext<MonitorContextValue | null>(null);
+
+export function MonitorProvider({ children }: { children: React.ReactNode }) {
+  const [settings, setSettings] = useState<MonitorSettings>(loadSettings);
+  const [status, setStatus] = useState<ConnectionStatus>('connecting');
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const [cpu, setCpu] = useState<CpuSnapshot | null>(null);
+  const [memory, setMemory] = useState<MemorySnapshot | null>(null);
+  const [disk, setDisk] = useState<DiskSnapshot | null>(null);
+  const [info, setInfo] = useState<InformationSnapshot | null>(null);
+  const [network, setNetwork] = useState<NetworkInterface[]>([]);
+  const [processes, setProcesses] = useState<ProcessesSnapshot | null>(null);
+  const [services, setServices] = useState<ServicesSnapshot | null>(null);
+
+  const [cpuHistory, setCpuHistory] = useState<number[]>([]);
+  const [memHistory, setMemHistory] = useState<number[]>([]);
+  const [netRxHistory, setNetRxHistory] = useState<number[]>([]);
+  const [netTxHistory, setNetTxHistory] = useState<number[]>([]);
+
+  const reconnectVersionRef = useRef(0);
+  const [reconnectTrigger, setReconnectTrigger] = useState(0);
+
+  // Apply theme to document root
+  useEffect(() => {
+    document.documentElement.dataset.theme = settings.theme;
+    try {
+      const { apiOrigin: _ignore, ...persistable } = settings;
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(persistable));
+    } catch {
+      // ignore
+    }
+  }, [settings]);
+
+  const applyDashboardPayload = useCallback((payload: DashboardPayload) => {
+    if (payload.cpu) {
+      const normalizedCpu = normalizeCpu(payload.cpu);
+      setCpu(normalizedCpu);
+      setCpuHistory((prev) => [...prev.slice(-(HIST_LEN - 1)), normalizedCpu.usage]);
+    }
+    if (payload.memory) {
+      const normalizedMem = normalizeMemory(payload.memory);
+      setMemory(normalizedMem);
+      setMemHistory((prev) => [...prev.slice(-(HIST_LEN - 1)), normalizedMem.usage]);
+    }
+    if (payload.disk) {
+      setDisk(normalizeDisk(payload.disk));
+    }
+    if (payload.information) {
+      setInfo(payload.information);
+    }
+    if (payload.network) {
+      const normalizedNet = normalizeNetwork(payload.network);
+      setNetwork(normalizedNet);
+      const nonLo = normalizedNet.filter((n) => n.name !== 'lo');
+      const target = nonLo.length > 0 ? nonLo : normalizedNet;
+      const sumRx = Number(target.reduce((acc, n) => acc + n.rxMbps, 0).toFixed(2));
+      const sumTx = Number(target.reduce((acc, n) => acc + n.txMbps, 0).toFixed(2));
+      setNetRxHistory((prev) => [...prev.slice(-(HIST_LEN - 1)), sumRx]);
+      setNetTxHistory((prev) => [...prev.slice(-(HIST_LEN - 1)), sumTx]);
+    }
+    if (payload.processes) {
+      setProcesses(payload.processes);
+    }
+    if (payload.services) {
+      setServices(normalizeServices(payload.services));
+    }
+    setLastUpdated(new Date());
+  }, []);
+
+  const refreshNow = useCallback(async () => {
+    setIsRefreshing(true);
+    try {
+      const [dash, svc] = await Promise.all([
+        getDashboardSnapshot(),
+        getServicesSnapshot().catch(() => null),
+      ]);
+      applyDashboardPayload(dash);
+      if (svc) setServices(normalizeServices(svc));
+    } catch (err) {
+      console.error('Erreur lors du rafraîchissement :', err);
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [applyDashboardPayload]);
+
+  // Initial REST bootstrap
+  useEffect(() => {
+    void refreshNow();
+  }, [refreshNow, reconnectTrigger]);
+
+  // Shared Dashboard WebSocket with auto-reconnect
+  useEffect(() => {
+    let closed = false;
+    let socket: WebSocket | null = null;
+    let retryTimer: number | null = null;
+    let retryDelay = 1000;
+
+    const connect = () => {
+      if (closed) return;
+      setStatus('connecting');
+
+      try {
+        socket = new WebSocket(getWsUrl('/dashboard'));
+      } catch {
+        setStatus('disconnected');
+        retryTimer = window.setTimeout(connect, retryDelay);
+        return;
+      }
+
+      socket.onopen = () => {
+        retryDelay = 1000;
+        setStatus('connected');
+      };
+
+      socket.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data) as DashboardPayload;
+          if (msg.type === 'dashboard') {
+            applyDashboardPayload(msg);
+          }
+        } catch (err) {
+          console.error('WS dashboard parse error:', err);
+        }
+      };
+
+      socket.onerror = () => {
+        socket?.close();
+      };
+
+      socket.onclose = () => {
+        if (closed) return;
+        setStatus('disconnected');
+        retryTimer = window.setTimeout(() => {
+          retryDelay = Math.min(retryDelay * 1.5, 5000);
+          connect();
+        }, retryDelay);
+      };
+    };
+
+    connect();
+
+    return () => {
+      closed = true;
+      if (retryTimer) window.clearTimeout(retryTimer);
+      socket?.close();
+    };
+  }, [applyDashboardPayload, reconnectTrigger]);
+
+  // Shared Services WebSocket with auto-reconnect
+  useEffect(() => {
+    let closed = false;
+    let socket: WebSocket | null = null;
+    let retryTimer: number | null = null;
+
+    const connect = () => {
+      if (closed) return;
+      try {
+        socket = new WebSocket(getWsUrl('/services'));
+      } catch {
+        retryTimer = window.setTimeout(connect, 3000);
+        return;
+      }
+
+      socket.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg && (Array.isArray(msg.services) || Array.isArray(msg.list))) {
+            setServices(normalizeServices(msg));
+          }
+        } catch {
+          // ignore
+        }
+      };
+
+      socket.onerror = () => socket?.close();
+      socket.onclose = () => {
+        if (closed) return;
+        retryTimer = window.setTimeout(connect, 3000);
+      };
+    };
+
+    connect();
+
+    return () => {
+      closed = true;
+      if (retryTimer) window.clearTimeout(retryTimer);
+      socket?.close();
+    };
+  }, [reconnectTrigger]);
+
+  const updateSettings = useCallback((patch: Partial<MonitorSettings>) => {
+    setSettings((prev) => {
+      const next = { ...prev, ...patch };
+      if (patch.apiOrigin !== undefined && patch.apiOrigin !== prev.apiOrigin) {
+        setConfiguredOrigin(patch.apiOrigin);
+        reconnectVersionRef.current += 1;
+        setReconnectTrigger(reconnectVersionRef.current);
+      }
+      return next;
+    });
+  }, []);
+
+  const updateThresholds = useCallback((patch: Partial<MonitorSettings['thresholds']>) => {
+    setSettings((prev) => ({
+      ...prev,
+      thresholds: { ...prev.thresholds, ...patch },
+    }));
+  }, []);
+
+  const nonLoNetwork = useMemo(() => {
+    const filtered = network.filter((n) => n.name !== 'lo');
+    return filtered.length > 0 ? filtered : network;
+  }, [network]);
+
+  const totalRxMbps = useMemo(
+    () => Number(nonLoNetwork.reduce((sum, n) => sum + n.rxMbps, 0).toFixed(2)),
+    [nonLoNetwork]
+  );
+
+  const totalTxMbps = useMemo(
+    () => Number(nonLoNetwork.reduce((sum, n) => sum + n.txMbps, 0).toFixed(2)),
+    [nonLoNetwork]
+  );
+
+  const alerts = useMemo<SystemAlert[]>(() => {
+    if (!settings.notificationsEnabled) return [];
+    const list: SystemAlert[] = [];
+
+    if (cpu && cpu.usage >= settings.thresholds.cpu) {
+      list.push({
+        id: 'cpu-high',
+        level: cpu.usage >= 95 ? 'critical' : 'warn',
+        title: 'Charge CPU élevée',
+        detail: `${cpu.usage.toFixed(1)}% (seuil ${settings.thresholds.cpu}%)`,
+      });
+    }
+    if (memory && memory.usage >= settings.thresholds.memory) {
+      list.push({
+        id: 'mem-high',
+        level: memory.usage >= 95 ? 'critical' : 'warn',
+        title: 'Mémoire RAM élevée',
+        detail: `${memory.usage.toFixed(1)}% (seuil ${settings.thresholds.memory}%)`,
+      });
+    }
+    if (disk && disk.usage >= settings.thresholds.disk) {
+      list.push({
+        id: 'disk-high',
+        level: disk.usage >= 90 ? 'critical' : 'warn',
+        title: 'Occupation disque élevée',
+        detail: `${disk.usage.toFixed(1)}% (seuil ${settings.thresholds.disk}%)`,
+      });
+    }
+    if (cpu?.tempCpu != null && cpu.tempCpu >= settings.thresholds.temp) {
+      list.push({
+        id: 'temp-high',
+        level: cpu.tempCpu >= 85 ? 'critical' : 'warn',
+        title: 'Température CPU élevée',
+        detail: `${cpu.tempCpu.toFixed(0)}°C (seuil ${settings.thresholds.temp}°C)`,
+      });
+    }
+    if (services && services.failed > 0) {
+      list.push({
+        id: 'services-failed',
+        level: 'critical',
+        title: `${services.failed} service(s) en échec`,
+        detail: 'Vérifiez l’onglet Services pour diagnostiquer.',
+      });
+    }
+
+    return list;
+  }, [cpu, memory, disk, services, settings.notificationsEnabled, settings.thresholds]);
+
+  const value = useMemo<MonitorContextValue>(
+    () => ({
+      status,
+      lastUpdated,
+      isRefreshing,
+      cpu,
+      memory,
+      disk,
+      info,
+      network,
+      processes,
+      services,
+      cpuHistory,
+      memHistory,
+      netRxHistory,
+      netTxHistory,
+      totalRxMbps,
+      totalTxMbps,
+      alerts,
+      settings,
+      updateSettings,
+      updateThresholds,
+      refreshNow,
+    }),
+    [
+      status,
+      lastUpdated,
+      isRefreshing,
+      cpu,
+      memory,
+      disk,
+      info,
+      network,
+      processes,
+      services,
+      cpuHistory,
+      memHistory,
+      netRxHistory,
+      netTxHistory,
+      totalRxMbps,
+      totalTxMbps,
+      alerts,
+      settings,
+      updateSettings,
+      updateThresholds,
+      refreshNow,
+    ]
+  );
+
+  return <MonitorContext.Provider value={value}>{children}</MonitorContext.Provider>;
+}
+
+export function useMonitor(): MonitorContextValue {
+  const ctx = useContext(MonitorContext);
+  if (!ctx) throw new Error('useMonitor must be used inside MonitorProvider');
+  return ctx;
+}

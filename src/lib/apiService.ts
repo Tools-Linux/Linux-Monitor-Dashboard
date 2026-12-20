@@ -1,33 +1,50 @@
-import { Disk, Network } from "./data";
+export type DiskItem = {
+  device: string;
+  model: string;
+  mount: string;
+  fstype?: string;
+  fsType?: string;
+  sizeGB: number;
+  usedGB: number;
+  freeGB?: number;
+  usage?: number;
+  tempC?: number | null;
+  readMBps: number;
+  writeMBps: number;
+  health: 'ok' | 'warn' | 'critical' | string;
+};
 
 export type DiskSnapshot = {
   totalGb: number;
   usedGb: number;
   freeGb: number;
   usage: number;
-  disks: Disk[];
+  disks: DiskItem[];
 };
 
 export type CpuCoreLoad = {
   core: string;
   usage: number;
+  freqGHz?: number | null;
 };
 
 export type CpuSnapshot = {
   usage: number;
   name: string;
-  core: string;
+  core: number;
   arch: string;
   processes: number;
   threads: number;
   host: string;
   kernel: string;
   os: string;
-  tempCpu: number;
+  tempCpu: number | null;
+  powerWatts?: number | null;
+  load: [number, number, number];
   charge: CpuCoreLoad[];
 };
 
-export type NetworkSnapshot = {
+export type NetworkInterface = {
   name: string;
   ip: string;
   mac: string;
@@ -37,35 +54,70 @@ export type NetworkSnapshot = {
   txMbps: number;
   rxBytes: number;
   txBytes: number;
+  rxTotalGB: number;
+  txTotalGB: number;
 };
 
 export type InformationSnapshot = {
   time: string;
-}
+  uptimeSeconds?: number;
+  hostname?: string;
+  os?: string;
+  kernel?: string;
+  arch?: string;
+  serverTime?: string;
+};
 
 export type MemorySnapshot = {
+  total: number;
+  used: number;
+  available: number;
   usage: number;
-  usedGb?: number;
-  totalGb?: number;
-  freeGb?: number;
-  usedMb?: number;
-  totalMb?: number;
-  freeMb?: number;
-  usagePercent?: number;
-  availableMb?: number;
+  totalMb: number;
+  usedMb: number;
+  availableMb: number;
+  freeMb: number;
+  usagePercent: number;
+  totalGb: number;
+  usedGb: number;
+  freeGb: number;
+  cachedGb: number;
+  swapTotalGb: number;
+  swapUsedGb: number;
+  swapUsage: number;
 };
 
 export type ServiceItem = {
   name: string;
   state: string;
+  sub?: string;
+  description?: string;
 };
 
 export type ServicesSnapshot = {
+  source?: string;
+  canControl?: boolean;
   total: number;
   active: number;
   inactive: number;
   failed: number;
   list: ServiceItem[];
+};
+
+export type ProcessItem = {
+  pid: number;
+  user: string;
+  command: string;
+  cpu: number;
+  memMB: number;
+  state: string;
+  started: string;
+};
+
+export type ProcessesSnapshot = {
+  total: number;
+  running: number;
+  processes: ProcessItem[];
 };
 
 export type ApiLogEntry = {
@@ -77,252 +129,130 @@ export type ApiLogEntry = {
 };
 
 export type LogsSnapshot = {
+  count?: number;
+  source?: string;
   logs: ApiLogEntry[];
 };
 
-const API_BASE_URL = 'http://192.168.1.130:5000/api';
+export type DashboardPayload = {
+  type?: string;
+  timestamp?: string;
+  cpu?: CpuSnapshot;
+  memory?: MemorySnapshot;
+  disk?: DiskSnapshot;
+  information?: InformationSnapshot;
+  network?: NetworkInterface[];
+  processes?: ProcessesSnapshot;
+  services?: ServicesSnapshot;
+};
 
-export const WS_BASE_URL = 'ws://192.168.1.130:5000/ws';
+const API_URL_STORAGE_KEY = 'linux-monitor-api-origin';
 
-function isDiskSnapshot(value: unknown): value is DiskSnapshot {
-  if (!value || typeof value !== 'object') return false;
-
-  const candidate = value as Record<string, unknown>;
-  return ['totalGb', 'usedGb', 'freeGb', 'usage'].every((key) => typeof candidate[key] === 'number');
-}
-
-function isNetworkSnapshot(value: unknown): value is NetworkSnapshot {
-  return (
-    Array.isArray(value) &&
-    value.every((item) =>
-      typeof item === 'object' &&
-      item !== null &&
-      typeof (item as Network).name === 'string' &&
-      typeof (item as Network).ip === 'string' &&
-      typeof (item as Network).mac === 'string' &&
-      ((item as Network).status === 'up' ||
-        (item as Network).status === 'down') &&
-      typeof (item as Network).speedMbps === 'number'
-    )
-  );
-}
-
-
-function isCpuSnapshot(value: unknown): value is CpuSnapshot {
-  if (!value || typeof value !== 'object') return false;
-
-  const candidate = value as Record<string, unknown>;
-
-  return (
-    typeof candidate.usage === 'number' &&
-    typeof candidate.name === 'string' &&
-    (typeof candidate.core === 'string' || typeof candidate.core === 'number') &&
-    Array.isArray(candidate.charge) &&
-    candidate.charge.every(
-      (item) =>
-        typeof item === 'object' &&
-        item !== null &&
-        typeof (item as CpuCoreLoad).core === 'string' &&
-        typeof (item as CpuCoreLoad).usage === 'number'
-    )
-  );
-}
-function isInformationSnapshot(value: unknown): value is InformationSnapshot {
-  if (!value || typeof value !== 'object') return false;
-
-  const candidate = value as Record<string, unknown>;
-  return (
-    typeof candidate.time === 'string'
-  );
-}
-
-
-function isMemorySnapshot(value: unknown): value is MemorySnapshot {
-  if (!value || typeof value !== 'object') return false;
-
-  const candidate = value as Record<string, unknown>;
-  const hasLegacyShape = typeof candidate.usage === 'number';
-  const hasMbShape =
-    typeof candidate.totalMb === 'number' &&
-    typeof candidate.usedMb === 'number' &&
-    typeof candidate.availableMb === 'number' &&
-    typeof candidate.usagePercent === 'number';
-
-  if (!hasLegacyShape && !hasMbShape) return false;
-
-  const optionalNumberFields = ['usedGb', 'totalGb', 'freeGb', 'usedMb', 'totalMb', 'freeMb', 'usagePercent', 'availableMb'];
-  return optionalNumberFields.every((key) => candidate[key] == null || typeof candidate[key] === 'number');
-}
-
-function isServiceItem(value: unknown): value is ServiceItem {
-  if (!value || typeof value !== 'object') return false;
-
-  const candidate = value as Record<string, unknown>;
-  return typeof candidate.name === 'string' && typeof candidate.state === 'string';
-}
-
-function isServicesSnapshot(value: unknown): value is ServicesSnapshot {
-  if (!value || typeof value !== 'object') return false;
-
-  const candidate = value as Record<string, unknown>;
-  return (
-    typeof candidate.total === 'number' &&
-    typeof candidate.enabled === 'number' &&
-    typeof candidate.disabled === 'number' &&
-    Array.isArray(candidate.list) &&
-    candidate.list.every(isServiceItem)
-  );
-}
-
-function isApiLogEntry(value: unknown): value is ApiLogEntry {
-  if (!value || typeof value !== 'object') return false;
-
-  const candidate = value as Record<string, unknown>;
-  return (
-    typeof candidate.timestamp === 'string' &&
-    typeof candidate.level === 'string' &&
-    typeof candidate.service === 'string' &&
-    typeof candidate.pid === 'string' &&
-    typeof candidate.message === 'string'
-  );
-}
-
-function isLogsSnapshot(value: unknown): value is LogsSnapshot {
-  if (!value || typeof value !== 'object') return false;
-
-  const candidate = value as Record<string, unknown>;
-  return Array.isArray(candidate.logs) && candidate.logs.every(isApiLogEntry);
-}
-
-function unwrapServicesPayload(value: unknown): unknown {
-  if (!value || typeof value !== 'object') return value;
-
-  const candidate = value as Record<string, unknown>;
-  if ('services' in candidate) {
-    return candidate.services;
+export function getConfiguredOrigin(): string {
+  try {
+    const saved = localStorage.getItem(API_URL_STORAGE_KEY)?.trim();
+    if (saved) return saved.replace(/\/+$/, '');
+  } catch {
+    // ignore storage errors
   }
 
-  return value;
+  const envUrl = (import.meta.env.VITE_API_URL as string | undefined)?.trim();
+  if (envUrl) return envUrl.replace(/\/+$/, '');
+
+  return '';
 }
 
-function unwrapLogsPayload(value: unknown): unknown {
-  if (!value || typeof value !== 'object') return value;
+export function setConfiguredOrigin(origin: string): void {
+  const cleaned = origin.trim().replace(/\/+$/, '');
+  try {
+    if (cleaned) {
+      localStorage.setItem(API_URL_STORAGE_KEY, cleaned);
+    } else {
+      localStorage.removeItem(API_URL_STORAGE_KEY);
+    }
+  } catch {
+    // ignore
+  }
+}
 
-  const candidate = value as Record<string, unknown>;
-  if ('logs' in candidate && Array.isArray(candidate.logs)) {
-    return value;
+export function getApiBaseUrl(): string {
+  const origin = getConfiguredOrigin();
+  return origin ? `${origin}/api` : '/api';
+}
+
+export function getWsUrl(path: string): string {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  const configured = getConfiguredOrigin();
+
+  if (configured) {
+    const url = new URL(configured);
+    const wsProtocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${wsProtocol}//${url.host}/ws${normalizedPath}`;
   }
 
-  if ('data' in candidate) {
-    return candidate.data;
-  }
-
-  return value;
+  const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${wsProtocol}//${window.location.host}/ws${normalizedPath}`;
 }
 
 async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, { signal });
-
+  const response = await fetch(`${getApiBaseUrl()}${path}`, { signal });
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
   }
-
   return (await response.json()) as T;
 }
 
-export async function getDiskSnapshot(signal?: AbortSignal): Promise<DiskSnapshot> {
-  const data = await fetchJson<unknown>('/disk', signal);
-
-  if (!isDiskSnapshot(data)) {
-    throw new Error('Réponse API invalide');
-  }
-
-  return data;
+export function getHealth(signal?: AbortSignal) {
+  return fetchJson<{ status: string; version: string; timestamp: string }>('/health', signal);
 }
 
-export async function getNetworkSnapshot(signal?: AbortSignal): Promise<NetworkSnapshot> {
-  const data = await fetchJson<unknown>('/network', signal);
-
-  if (!isNetworkSnapshot(data)) {
-    throw new Error('Réponse API invalide');
-  }
-
-  return data;
+export function getDashboardSnapshot(signal?: AbortSignal) {
+  return fetchJson<DashboardPayload>('/dashboard', signal);
 }
 
-export async function getCpuSnapshot(signal?: AbortSignal): Promise<CpuSnapshot> {
-  const data = await fetchJson<unknown>('/cpu', signal);
+export function getCpuSnapshot(signal?: AbortSignal) {
+  return fetchJson<CpuSnapshot>('/cpu', signal);
+}
 
-  if (!isCpuSnapshot(data)) {
-    throw new Error('Réponse API invalide');
-  }
+export function getMemorySnapshot(signal?: AbortSignal) {
+  return fetchJson<MemorySnapshot>('/memory', signal);
+}
 
+export function getDiskSnapshot(signal?: AbortSignal) {
+  return fetchJson<DiskSnapshot>('/disk', signal);
+}
+
+export function getNetworkSnapshot(signal?: AbortSignal) {
+  return fetchJson<NetworkInterface[]>('/network', signal);
+}
+
+export function getInformationSnapshot(signal?: AbortSignal) {
+  return fetchJson<InformationSnapshot>('/information', signal);
+}
+
+export function getServicesSnapshot(signal?: AbortSignal) {
+  return fetchJson<ServicesSnapshot>('/services', signal);
+}
+
+export async function controlService(
+  name: string,
+  action: 'start' | 'stop' | 'restart'
+): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/services/${encodeURIComponent(name)}/${encodeURIComponent(action)}`,
+    { method: 'POST' }
+  );
+  const data = (await response.json()) as { ok?: boolean; message?: string };
   return {
-    ...data,
-    core: String(data.core),
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'OK' : `Erreur HTTP ${response.status}`),
   };
 }
-export async function getInformationSnapshot(signal?: AbortSignal): Promise<InformationSnapshot> {
-  const data = await fetchJson<unknown>('/information', signal);
 
-  if (!isInformationSnapshot(data)) {
-    throw new Error('Réponse API invalide');
-  }
-  return {
-    ...data,
-    time: String(data.time),
-  };
+export function getProcessesSnapshot(limit = 60, signal?: AbortSignal) {
+  return fetchJson<ProcessesSnapshot>(`/processes?limit=${limit}`, signal);
 }
 
-
-export async function getMemorySnapshot(signal?: AbortSignal): Promise<MemorySnapshot> {
-  const data = await fetchJson<unknown>('/memory', signal);
-
-  if (!isMemorySnapshot(data)) {
-    throw new Error('Réponse API invalide');
-  }
-
-  if (typeof data.usagePercent === 'number' && typeof data.availableMb === 'number') {
-    const usedGb = data.usedMb != null ? data.usedMb / 1024 : undefined;
-    const totalGb = data.totalMb != null ? data.totalMb / 1024 : undefined;
-    const freeGb = data.availableMb / 1024;
-
-    return {
-      usage: data.usagePercent,
-      usedMb: data.usedMb,
-      totalMb: data.totalMb,
-      freeMb: data.availableMb,
-      usedGb,
-      totalGb,
-      freeGb,
-      usagePercent: data.usagePercent,
-      availableMb: data.availableMb,
-    };
-  }
-
-  return data;
+export function getLogsSnapshot(count = 120, signal?: AbortSignal) {
+  return fetchJson<LogsSnapshot>(`/logs?count=${count}`, signal);
 }
-
-export async function getServicesSnapshot(signal?: AbortSignal): Promise<ServicesSnapshot> {
-  const data = await fetchJson<unknown>('/services', signal);
-  const payload = unwrapServicesPayload(data);
-
-  if (!isServicesSnapshot(payload)) {
-    throw new Error('Réponse API invalide');
-  }
-
-  return payload;
-}
-
-export async function getLogsSnapshot(signal?: AbortSignal): Promise<LogsSnapshot> {
-  const data = await fetchJson<unknown>('/logs', signal);
-  const payload = unwrapLogsPayload(data);
-
-  if (!isLogsSnapshot(payload)) {
-    throw new Error('Réponse API invalide');
-  }
-
-  return payload;
-}
-
-export const dashboardSocket = new WebSocket("ws://192.168.1.130:5000/ws/dashboard");

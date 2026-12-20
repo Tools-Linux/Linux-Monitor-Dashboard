@@ -7,13 +7,14 @@ interface SparklineProps {
 }
 
 export function Sparkline({ data, color = '#10b981', height = 40, fill = true, max }: SparklineProps) {
+  const safeData = data.length >= 2 ? data : data.length === 1 ? [data[0], data[0]] : [0, 0];
   const w = 100;
   const h = height;
-  const maxV = max ?? Math.max(...data, 1);
-  const minV = Math.min(...data, 0);
+  const maxV = max ?? Math.max(...safeData, 1);
+  const minV = Math.min(...safeData, 0);
   const range = maxV - minV || 1;
-  const pts = data.map((v, i) => {
-    const x = (i / (data.length - 1)) * w;
+  const pts = safeData.map((v, i) => {
+    const x = (i / (safeData.length - 1)) * w;
     const y = h - ((v - minV) / range) * (h - 4) - 2;
     return [x, y] as const;
   });
@@ -51,9 +52,10 @@ export function Ring({
   label,
   sublabel,
 }: RingProps) {
+  const safeVal = Number.isFinite(value) ? value : 0;
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
-  const offset = c - (Math.min(100, Math.max(0, value)) / 100) * c;
+  const offset = c - (Math.min(100, Math.max(0, safeVal)) / 100) * c;
   return (
     <div className="relative inline-flex items-center justify-center" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
@@ -72,7 +74,7 @@ export function Ring({
         />
       </svg>
       <div className="absolute flex flex-col items-center">
-        <span className="text-xl font-semibold text-white">{label ?? `${Math.round(value)}%`}</span>
+        <span className="text-xl font-semibold text-white">{label ?? `${Math.round(safeVal)}%`}</span>
         {sublabel && <span className="text-[10px] uppercase tracking-wider text-ink-400">{sublabel}</span>}
       </div>
     </div>
@@ -82,14 +84,16 @@ export function Ring({
 interface BarProps {
   value: number;
   className?: string;
+  barClassName?: string;
 }
 
-export function Bar({ value, className = '' }: BarProps) {
+export function Bar({ value, className = '', barClassName = 'bg-brand-500' }: BarProps) {
+  const safeVal = Number.isFinite(value) ? value : 0;
   return (
     <div className={`h-1.5 w-full overflow-hidden rounded-full bg-ink-700 ${className}`}>
       <div
-        className="h-full rounded-full transition-all duration-500"
-        style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
+        className={`h-full rounded-full transition-all duration-500 ${barClassName}`}
+        style={{ width: `${Math.min(100, Math.max(0, safeVal))}%` }}
       />
     </div>
   );

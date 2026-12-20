@@ -1,158 +1,89 @@
-import { useEffect, useState } from 'react';
-import { useLiveData } from '../lib/live';
-import {
-  WS_BASE_URL,
-  type ServiceItem,
-  type ServicesSnapshot,
-} from '../lib/apiService';
-
-const WS_URL = `${WS_BASE_URL}/services`;
+import { useState } from 'react';
+import { Play, RotateCw, Square } from 'lucide-react';
+import { useMonitor } from '../lib/MonitorContext';
+import { controlService } from '../lib/apiService';
 
 const stateMeta = {
   active: {
-    label: "Actif",
-    cls: "bg-brand-500/10 text-brand-300 ring-brand-500/30",
-    dot: "bg-brand-500",
+    label: 'Actif',
+    cls: 'bg-brand-500/10 text-brand-300 ring-brand-500/30',
+    dot: 'bg-brand-500',
   },
   inactive: {
-    label: "Inactif",
-    cls: "bg-ink-700/60 text-ink-300 ring-ink-600",
-    dot: "bg-ink-400",
+    label: 'Inactif',
+    cls: 'bg-ink-700/60 text-ink-300 ring-ink-600',
+    dot: 'bg-ink-400',
   },
   failed: {
-    label: "Échec",
-    cls: "bg-red-500/10 text-red-300 ring-red-500/30",
-    dot: "bg-red-500",
-  },
-  "not-found": {
-    label: "Introuvable",
-    cls: "bg-orange-500/10 text-orange-300 ring-orange-500/30",
-    dot: "bg-orange-500",
+    label: 'Échec',
+    cls: 'bg-err-500/10 text-err-400 ring-err-500/30',
+    dot: 'bg-err-500',
   },
 } as const;
 
+type Filter = 'all' | 'active' | 'inactive' | 'failed';
 
-type Filter =
-  | "all"
-  | "active"
-  | "inactive"
-  | "failed";
-  
 function describeState(state: string) {
   return (
     stateMeta[state as keyof typeof stateMeta] ?? {
       label: state,
-      cls: "bg-ink-700/60 text-ink-300 ring-ink-600",
-      dot: "bg-ink-500",
+      cls: 'bg-ink-700/60 text-ink-300 ring-ink-600',
+      dot: 'bg-ink-500',
     }
   );
 }
 
-
-
-function toFallbackServices(services: Array<{ name: string; enabled: boolean }>): ServiceItem[] {
-  return services.map((service) => ({
-    name: service.name,
-    state: service.enabled ? 'enabled' : 'disabled',
-  }));
-}
-
-function summarizeServices(
-  snapshot: ServicesSnapshot | null,
-  fallback: ServiceItem[]
-) {
-  const list = snapshot?.list ?? fallback;
-
-  return {
-    total: snapshot?.total ?? list.length,
-    active: snapshot?.active ?? list.filter(s => s.state === "active").length,
-    inactive: snapshot?.inactive ?? list.filter(s => s.state === "inactive").length,
-    failed: snapshot?.failed ?? list.filter(s => s.state === "failed").length,
-    list,
-  };
-}
-
-
 export function ServicesPage() {
-  const live = useLiveData();
+  const { services, refreshNow } = useMonitor();
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
-  const [servicesSnapshot, setServicesSnapshot] = useState<ServicesSnapshot | null>(null);
-  const [fallbackServices] = useState(() => toFallbackServices(live.services));
+  const [busyUnit, setBusyUnit] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
+  const list = services?.list ?? [];
+  const total = services?.total ?? list.length;
+  const active = services?.active ?? list.filter((s) => s.state === 'active').length;
+  const inactive = services?.inactive ?? list.filter((s) => s.state === 'inactive').length;
+  const failed = services?.failed ?? list.filter((s) => s.state === 'failed').length;
+  const canControl = Boolean(services?.canControl);
 
-  useEffect(() => {
-  const socket = new WebSocket(WS_URL);
-
-  socket.onopen = () => {
-    console.log("Services WS connecté");
-  };
-
-    socket.onmessage = (event) => {
-      console.log("RAW WS :", event.data);
-
-      let data: any; 
-
-      try {
-        data = JSON.parse(event.data);
-      } catch {
-        console.warn("Message WS invalide :", event.data);
-        return;
-      }
-
-      console.log("SERVICES WS :", data);
-
-      if (!data.services || !Array.isArray(data.services)) {
-        return;
-      }
-
-      const services = data.services.filter(
-        (s: ServiceItem) => s.name !== "*"
-      );
-
-      const snapshot = {
-        total: services.length,
-        active: services.filter((s: ServiceItem) => s.state === "active").length,
-        inactive: services.filter((s: ServiceItem) => s.state === "inactive").length,
-        failed: services.filter((s: ServiceItem) => s.state === "failed").length,
-        activating: services.filter((s: ServiceItem) => s.state === "activating").length,
-        deactivating: services.filter((s: ServiceItem) => s.state === "deactivating").length,
-        list: services,
-      };
-
-      setServicesSnapshot(snapshot);
-    };
-  socket.onerror = (err) => {
-    console.error("Services WS erreur", err);
-  };
-
-  return () => {
-    socket.close();
-  };
-}, []);
-
-  const serviceSummary = summarizeServices(servicesSnapshot, fallbackServices);
-
-  const filtered = serviceSummary.list.filter((service) => {
+  const filtered = list.filter((service) => {
     if (filter !== 'all' && service.state !== filter) return false;
-    if (query && !service.name.toLowerCase().includes(query.toLowerCase())) return false;
+    if (
+      query &&
+      !`${service.name} ${service.description ?? ''}`.toLowerCase().includes(query.toLowerCase())
+    ) {
+      return false;
+    }
     return true;
   });
 
-  
-
-  const counts = {
-    all: serviceSummary.total,
-    active: serviceSummary.active,
-    inactive: serviceSummary.inactive,
-    failed: serviceSummary.failed,
+  const counts: Record<Filter, number> = {
+    all: total,
+    active,
+    inactive,
+    failed,
   };
+
+  async function handleAction(name: string, action: 'start' | 'stop' | 'restart') {
+    setBusyUnit(`${name}:${action}`);
+    setFeedback(null);
+    try {
+      const res = await controlService(name, action);
+      setFeedback({ ok: res.ok, text: res.message });
+      if (res.ok) await refreshNow();
+    } catch (err) {
+      setFeedback({ ok: false, text: err instanceof Error ? err.message : 'Erreur réseau' });
+    } finally {
+      setBusyUnit(null);
+    }
+  }
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
-        {(['all', 'active', 'inactive', 'failed', 'not-found'] as Filter[]).map((f) => {
-          const active = filter === f;
+        {(['all', 'active', 'inactive', 'failed'] as Filter[]).map((f) => {
+          const isActive = filter === f;
           const meta = f === 'all' ? null : stateMeta[f];
 
           return (
@@ -160,30 +91,53 @@ export function ServicesPage() {
               key={f}
               onClick={() => setFilter(f)}
               className={`chip ring-1 ring-inset transition ${
-                active ? 'bg-ink-700 text-white ring-ink-500' : 'bg-ink-850/50 text-ink-300 ring-ink-700 hover:text-white'
+                isActive
+                  ? 'bg-ink-700 text-white ring-ink-500'
+                  : 'bg-ink-850/50 text-ink-300 ring-ink-700 hover:text-white'
               }`}
             >
               {meta && <span className={`dot ${meta.dot}`} />}
               {f === 'all' ? 'Tous' : meta!.label}
-              <span className="ml-1 rounded-full bg-ink-900/80 px-1.5 text-[10px] text-ink-400">{counts[f]}</span>
+              <span className="ml-1 rounded-full bg-ink-900/80 px-1.5 text-[10px] text-ink-400">
+                {counts[f]}
+              </span>
             </button>
           );
         })}
-        <div className="ml-auto relative">
+
+        {services?.source && (
+          <span className="chip bg-ink-850/70 text-[11px] text-ink-400 ring-1 ring-inset ring-ink-700">
+            Source : {services.source}
+          </span>
+        )}
+
+        <div className="relative ml-auto">
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filtrer…"
+            placeholder="Filtrer un service…"
             className="input w-56 py-1.5"
           />
         </div>
       </div>
 
+      {feedback && (
+        <div
+          className={`rounded-xl border px-4 py-2.5 text-xs ${
+            feedback.ok
+              ? 'border-brand-500/30 bg-brand-500/10 text-brand-200'
+              : 'border-err-500/30 bg-err-500/10 text-err-300'
+          }`}
+        >
+          {feedback.text}
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <MetricCard label="Total" value={serviceSummary.total} />
-        <MetricCard label="Activés" value={serviceSummary.active} tone="text-brand-300" />
-        <MetricCard label="Désactivés" value={serviceSummary.inactive} tone="text-ink-300" />
-        <MetricCard label="Échoués" value={serviceSummary.failed} tone="text-red-300" />
+        <MetricCard label="Total" value={total} />
+        <MetricCard label="Actifs" value={active} tone="text-brand-300" />
+        <MetricCard label="Inactifs" value={inactive} tone="text-ink-300" />
+        <MetricCard label="Échoués" value={failed} tone="text-err-400" />
       </div>
 
       <div className="card overflow-hidden">
@@ -193,6 +147,9 @@ export function ServicesPage() {
               <tr className="border-b border-ink-700/60 bg-ink-850/40 text-left text-xs uppercase tracking-wider text-ink-400">
                 <th className="px-4 py-3 font-medium">Service</th>
                 <th className="px-4 py-3 font-medium">État</th>
+                <th className="px-4 py-3 font-medium">Sous-état</th>
+                <th className="hidden px-4 py-3 font-medium md:table-cell">Description</th>
+                {canControl && <th className="px-4 py-3 text-right font-medium">Actions</th>}
               </tr>
             </thead>
             <tbody>
@@ -200,28 +157,66 @@ export function ServicesPage() {
                 const meta = describeState(service.state);
 
                 return (
-                      <tr
-                        key={`${service.name}-${service.state}-${index}`}
-                        className="border-b border-ink-800/60 table-row-hover"
-                      >
+                  <tr
+                    key={`${service.name}-${index}`}
+                    className="table-row-hover border-b border-ink-800/60"
+                  >
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
-                        <span className={`dot ${meta.dot}`} />
-                        <div>
-                          <p className="font-medium text-ink-100">{service.name}</p>
-                        </div>
+                        <span className={`dot shrink-0 ${meta.dot}`} />
+                        <p className="font-mono text-xs font-medium text-ink-100">{service.name}</p>
                       </div>
                     </td>
                     <td className="px-4 py-3">
                       <span className={`chip ring-1 ring-inset ${meta.cls}`}>{meta.label}</span>
                     </td>
+                    <td className="px-4 py-3 font-mono text-xs text-ink-300">
+                      {service.sub || '—'}
+                    </td>
+                    <td className="hidden max-w-md truncate px-4 py-3 text-xs text-ink-400 md:table-cell">
+                      {service.description || '—'}
+                    </td>
+                    {canControl && (
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            disabled={busyUnit !== null}
+                            onClick={() => void handleAction(service.name, 'start')}
+                            className="rounded-lg p-1.5 text-brand-300 hover:bg-ink-700/60 disabled:opacity-40"
+                            title="Démarrer"
+                          >
+                            <Play size={14} />
+                          </button>
+                          <button
+                            disabled={busyUnit !== null}
+                            onClick={() => void handleAction(service.name, 'restart')}
+                            className="rounded-lg p-1.5 text-accent-400 hover:bg-ink-700/60 disabled:opacity-40"
+                            title="Redémarrer"
+                          >
+                            <RotateCw size={14} />
+                          </button>
+                          <button
+                            disabled={busyUnit !== null}
+                            onClick={() => void handleAction(service.name, 'stop')}
+                            className="rounded-lg p-1.5 text-err-400 hover:bg-ink-700/60 disabled:opacity-40"
+                            title="Arrêter"
+                          >
+                            <Square size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 );
               })}
             </tbody>
           </table>
         </div>
-        {filtered.length === 0 && <p className="py-10 text-center text-sm text-ink-400">Aucun service ne correspond.</p>}
+        {filtered.length === 0 && (
+          <p className="py-10 text-center text-sm text-ink-400">
+            {list.length === 0 ? 'Chargement des services…' : 'Aucun service ne correspond.'}
+          </p>
+        )}
       </div>
     </div>
   );

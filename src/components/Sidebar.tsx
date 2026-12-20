@@ -2,143 +2,51 @@ import {
   Activity,
   Cpu,
   HardDrive,
+  ListTree,
   Network,
   ScrollText,
   Settings,
+  ShieldCheck,
   Terminal,
-
-  ListTree
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
 import type { Route } from '../lib/router';
-import { useLiveData } from '../lib/live';
-import { fmtBytes, pct, usageTone } from '../lib/format';
+import { useMonitor } from '../lib/MonitorContext';
+import { usageTone } from '../lib/format';
+
 interface SidebarProps {
   route: Route;
   navigate: (r: Route) => void;
 }
 
 const NAV: Array<{ id: Route; label: string; icon: React.ReactNode }> = [
-  { id: 'dashboard', label: 'Vue d\'ensemble', icon: <Activity size={18} /> },
-  { id: 'services', label: 'Services', icon: <ListTree size={18} /> },
+  { id: 'dashboard', label: "Vue d'ensemble", icon: <Activity size={18} /> },
+  { id: 'services', label: 'Services', icon: <ShieldCheck size={18} /> },
   { id: 'disks', label: 'Disques', icon: <HardDrive size={18} /> },
+  { id: 'processes', label: 'Processus', icon: <ListTree size={18} /> },
   { id: 'network', label: 'Réseau', icon: <Network size={18} /> },
   { id: 'logs', label: 'Journaux', icon: <ScrollText size={18} /> },
   { id: 'settings', label: 'Paramètres', icon: <Settings size={18} /> },
 ];
 
 export function Sidebar({ route, navigate }: SidebarProps) {
-  const live = useLiveData();
-  const [fallbackCpuPct] = useState(() => live.cpuHistory[live.cpuHistory.length - 1] ?? 0);
-  const [cpuPct, setCpuPct] = useState(fallbackCpuPct);
-  const [memPct, setMemPct] = useState(
-    pct(live.sys.memUsedGB, live.sys.memTotalGB)
-  );
+  const { cpu, memory, disk, status } = useMonitor();
 
-  const [hostname, setHostname] = useState(live.sys.hostname);
+  const cpuPct = cpu?.usage ?? 0;
+  const memPct = memory?.usage ?? 0;
+  const diskPct = disk?.usage ?? 0;
+  const hostname = cpu?.host || 'Connexion…';
 
-  const [diskSnapshot, setDiskSnapshot] = useState(() => {
-    const totalGb = live.disks.reduce((sum, d) => sum + d.sizeGB, 0);
-    const usedGb = live.disks.reduce((sum, d) => sum + d.usedGB, 0);
+  const statusDot =
+    status === 'connected'
+      ? 'bg-brand-500'
+      : status === 'connecting'
+        ? 'bg-warn-500 animate-pulseSoft'
+        : 'bg-err-500';
 
-    return {
-      totalGb,
-      usedGb,
-      freeGb: totalGb - usedGb,
-      usage: pct(usedGb, totalGb),
-      disks: live.disks,
-    };
-  });
-
-  useEffect(() => {
-
-  const socket = new WebSocket(
-    "ws://192.168.1.130:5000/ws/dashboard"
-  );
-
-
-  socket.onopen = () => {
-    console.log("Sidebar WebSocket connecté");
-  };
-
-
-  socket.onmessage = (event) => {
-  const message = JSON.parse(event.data);
-
-  console.log("WS JSON :", message);
-
-  if(message.type === "dashboard") {
-
-    const memory = message.memory;
-    const cpu = message.cpu;
-    const disk = message.disk;
-
-    if (disk) {
-        setDiskSnapshot({
-          totalGb: Number(disk.totalGb ?? disk.TotalGb ?? 0),
-          usedGb: Number(disk.usedGb ?? disk.UsedGb ?? 0),
-          freeGb: Number(disk.freeGb ?? disk.FreeGb ?? 0),
-          usage: Number(disk.usage ?? disk.Usage ?? 0),
-
-          disks: (disk.disks ?? disk.Disks ?? []).map((d: any) => ({
-            model: d.model ?? d.Model ?? "Unknown",
-            device: d.device ?? d.Device ?? "-",
-            fstype: d.fstype ?? d.Fstype ?? "-",
-            health: d.health ?? d.Health ?? "ok",
-            usedGB: Number(d.usedGB ?? d.UsedGB ?? d.usedGb ?? d.UsedGb ?? 0),
-            sizeGB: Number(d.sizeGB ?? d.SizeGB ?? d.sizeGb ?? d.SizeGb ?? 0),
-            tempC: Number(d.tempC ?? d.TempC ?? 0),
-            readMBps: Number(d.readMBps ?? d.ReadMBps ?? 0),
-            writeMBps: Number(d.writeMBps ?? d.WriteMBps ?? 0),
-          })),
-        });
-      }
-
-    setMemPct(memory.Usage);
-    setCpuPct(cpu.usage ?? cpu.Usage);
-    setHostname(cpu.host ?? cpu.Host);
-  }
-};
-
-
-
-  socket.onerror = (error) => {
-    console.error(
-      "Sidebar WebSocket erreur",
-      error
-    );
-  };
-
-
-  socket.onclose = () => {
-    console.log(
-      "Sidebar WebSocket fermé"
-    );
-  };
-
-
-  return () => {
-    socket.close();
-  };
-
-
-}, []);
   const widgets = [
-    {
-      name: 'CPU',
-      icon: Cpu,
-      value: cpuPct,
-    },
-    {
-      name: 'RAM',
-      icon: Activity,
-      value: memPct,
-    },
-    {
-      name: 'DISK',
-      icon: HardDrive,
-      value: diskSnapshot.usage,
-    },
+    { name: 'CPU', icon: Cpu, value: cpuPct },
+    { name: 'RAM', icon: Activity, value: memPct },
+    { name: 'DISK', icon: HardDrive, value: diskPct },
   ];
 
   return (
@@ -148,12 +56,11 @@ export function Sidebar({ route, navigate }: SidebarProps) {
           <Terminal className="text-brand-300" size={20} />
         </div>
 
-        <div>
-          <p className="text-sm font-semibold text-white">
-            Linux-Monitor
-          </p>
-          <p className="text-[11px] text-ink-400">
-            {hostname}
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-white">Linux-Monitor</p>
+          <p className="flex items-center gap-1.5 truncate text-[11px] text-ink-400">
+            <span className={`dot shrink-0 ${statusDot}`} />
+            <span className="truncate">{hostname}</span>
           </p>
         </div>
       </div>
@@ -174,6 +81,7 @@ export function Sidebar({ route, navigate }: SidebarProps) {
       <div className="mt-auto space-y-3">
         {widgets.map(({ name, icon: Icon, value }) => {
           const tone = usageTone(value).bar;
+          const clamped = Math.min(100, Math.max(0, value));
 
           return (
             <div className="card p-3" key={name}>
@@ -183,24 +91,20 @@ export function Sidebar({ route, navigate }: SidebarProps) {
                   {name}
                 </span>
 
-                <span className="font-mono text-ink-100">
-                  {value.toFixed(1)}%
-                </span>
+                <span className="font-mono text-ink-100">{value.toFixed(1)}%</span>
               </div>
 
               <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-ink-700">
                 <div
-                  className={`h-full rounded-full ${tone} transition-all`}
-                  style={{ width: `${value}%` }}
+                  className={`h-full rounded-full ${tone} transition-all duration-500`}
+                  style={{ width: `${clamped}%` }}
                 />
               </div>
             </div>
           );
         })}
 
-        <p className="px-2 text-[10px] text-ink-500">
-          Linux-Monitor v1.0
-        </p>
+        <p className="px-2 text-[10px] text-ink-500">Linux-Monitor v1.0</p>
       </div>
     </aside>
   );
