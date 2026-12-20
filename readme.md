@@ -30,10 +30,22 @@ Thanks to a panel created specifically for this tool, reading and understanding 
 - Lightweight footprint — optimized for minimal resource usage
 
 
-## Download
+## Installation rapide (API + Panel)
 
+Exécutez cette commande sur votre serveur Linux (Debian/Ubuntu/Fedora) :
 
-...
+```bash
+curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard/master/install.sh | sudo bash
+```
+
+Options utiles :
+```bash
+# Installer sur un port personnalisé (ex: 8080)
+curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard/master/install.sh | sudo bash -s -- --port 8080
+
+# Désinstaller
+curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard/master/install.sh | sudo bash -s -- --uninstall
+```
 
 ## Contributors
 

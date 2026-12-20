@@ -256,3 +256,53 @@ export function getProcessesSnapshot(limit = 60, signal?: AbortSignal) {
 export function getLogsSnapshot(count = 120, signal?: AbortSignal) {
   return fetchJson<LogsSnapshot>(`/logs?count=${count}`, signal);
 }
+
+export type AlertThresholdsConfig = {
+  cpu: number;
+  memory: number;
+  disk: number;
+  temp: number;
+  notifyFailedServices: boolean;
+};
+
+export type AlertConfig = {
+  enabled: boolean;
+  discordWebhookUrl: string;
+  cooldownMinutes: number;
+  thresholds: AlertThresholdsConfig;
+};
+
+export function getAlertConfig(signal?: AbortSignal) {
+  return fetchJson<AlertConfig>('/alerts/config', signal);
+}
+
+export async function saveAlertConfig(
+  config: AlertConfig
+): Promise<{ ok: boolean; message: string; config?: AlertConfig }> {
+  const response = await fetch(`${getApiBaseUrl()}/alerts/config`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(config),
+  });
+  const data = (await response.json()) as { ok?: boolean; message?: string; config?: AlertConfig };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Enregistré.' : `Erreur HTTP ${response.status}`),
+    config: data.config,
+  };
+}
+
+export async function testDiscordWebhook(
+  discordWebhookUrl?: string
+): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/alerts/test`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ discordWebhookUrl }),
+  });
+  const data = (await response.json()) as { ok?: boolean; message?: string };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Test envoyé !' : `Erreur HTTP ${response.status}`),
+  };
+}
