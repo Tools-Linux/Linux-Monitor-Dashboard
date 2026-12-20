@@ -14,6 +14,10 @@ export type DiskItem = {
   readMBps: number;
   writeMBps: number;
   health: 'ok' | 'warn' | 'critical' | string;
+  healthPercent: number;
+  healthReliable: boolean;
+  healthSource?: string;
+  healthNote?: string | null;
 };
 
 export type DiskSnapshot = {

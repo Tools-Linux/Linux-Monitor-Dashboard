@@ -270,7 +270,7 @@ export function DashboardPage() {
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-sm font-semibold text-ink-100">{d.model}</span>
                       <span className={`chip px-1.5 py-0.5 text-[10px] ring-1 ring-inset ${health.cls}`}>
-                        {health.text}
+                        {health.text} · {d.healthPercent ?? 100}%{!d.healthReliable ? ' (est.)' : ''}
                       </span>
                       <span className="font-mono text-[11px] text-ink-400">{d.mount}</span>
                     </div>

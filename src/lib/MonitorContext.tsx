@@ -162,6 +162,10 @@ function normalizeDisk(raw: any): DiskSnapshot {
       readMBps: Number(d.readMBps ?? d.ReadMBps ?? 0),
       writeMBps: Number(d.writeMBps ?? d.WriteMBps ?? 0),
       health: String(d.health ?? d.Health ?? 'ok'),
+      healthPercent: Number(d.healthPercent ?? d.HealthPercent ?? 100),
+      healthReliable: Boolean(d.healthReliable ?? d.HealthReliable ?? false),
+      healthSource: String(d.healthSource ?? d.HealthSource ?? 'estimation'),
+      healthNote: d.healthNote ?? d.HealthNote ?? null,
     })),
   };
 }
