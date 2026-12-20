@@ -1,5 +1,6 @@
 import {
   Activity,
+  ArrowUpCircle,
   Cpu,
   HardDrive,
   ListTree,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { Route } from '../lib/router';
 import { useMonitor } from '../lib/MonitorContext';
+import { PANEL_VERSION } from '../lib/apiService';
 import { usageTone } from '../lib/format';
 
 interface SidebarProps {
@@ -29,12 +31,14 @@ const NAV: Array<{ id: Route; label: string; icon: React.ReactNode }> = [
 ];
 
 export function Sidebar({ route, navigate }: SidebarProps) {
-  const { cpu, memory, disk, status } = useMonitor();
+  const { cpu, memory, disk, status, versionInfo } = useMonitor();
 
   const cpuPct = cpu?.usage ?? 0;
   const memPct = memory?.usage ?? 0;
   const diskPct = disk?.usage ?? 0;
   const hostname = cpu?.host || 'Connexion…';
+
+  const hasUpdate = Boolean(versionInfo?.dashboard.updateAvailable || versionInfo?.api.updateAvailable);
 
   const statusDot =
     status === 'connected'
@@ -104,7 +108,21 @@ export function Sidebar({ route, navigate }: SidebarProps) {
           );
         })}
 
-        <p className="px-2 text-[10px] text-ink-500">Linux-Monitor v1.0</p>
+        <button
+          onClick={() => navigate('settings')}
+          className="flex w-full items-center justify-between rounded-lg px-2 py-1 text-left font-mono text-[10px] text-ink-400 transition hover:bg-ink-800/60 hover:text-ink-200"
+          title="Voir les versions et mises à jour"
+        >
+          <span>
+            Panel {PANEL_VERSION}
+            {versionInfo?.api.current ? ` · API ${versionInfo.api.current}` : ''}
+          </span>
+          {hasUpdate && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-warn-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-warn-300 ring-1 ring-inset ring-warn-500/30">
+              <ArrowUpCircle size={10} /> MAJ
+            </span>
+          )}
+        </button>
       </div>
     </aside>
   );

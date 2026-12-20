@@ -1,3 +1,5 @@
+export const PANEL_VERSION: string = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v1.0.0';
+
 export type DiskItem = {
   device: string;
   model: string;
@@ -146,14 +148,67 @@ export type DashboardPayload = {
   services?: ServicesSnapshot;
 };
 
+export type AlertThresholdsConfig = {
+  cpu: number;
+  memory: number;
+  disk: number;
+  temp: number;
+  notifyFailedServices: boolean;
+};
+
+export type AlertConfig = {
+  enabled: boolean;
+  discordWebhookUrl: string;
+  cooldownMinutes: number;
+  thresholds: AlertThresholdsConfig;
+};
+
+export type ComponentVersionInfo = {
+  current: string;
+  latest: string | null;
+  updateAvailable: boolean;
+  releaseUrl: string;
+};
+
+export type SystemVersionInfo = {
+  api: ComponentVersionInfo;
+  dashboard: ComponentVersionInfo;
+  checkedAt: string;
+};
+
+export type AuthStatusResponse = {
+  enabled: boolean;
+  authenticated: boolean;
+  hasPassword: boolean;
+  username: string | null;
+};
+
 const API_URL_STORAGE_KEY = 'linux-monitor-api-origin';
+const AUTH_TOKEN_STORAGE_KEY = 'linux-monitor-auth-token';
+
+export function getStoredToken(): string | null {
+  try {
+    return sessionStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredToken(token: string | null): void {
+  try {
+    if (token) sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+    else sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
 
 export function getConfiguredOrigin(): string {
   try {
     const saved = localStorage.getItem(API_URL_STORAGE_KEY)?.trim();
     if (saved) return saved.replace(/\/+$/, '');
   } catch {
-    // ignore storage errors
+    // ignore
   }
 
   const envUrl = (import.meta.env.VITE_API_URL as string | undefined)?.trim();
@@ -183,19 +238,32 @@ export function getApiBaseUrl(): string {
 export function getWsUrl(path: string): string {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   const configured = getConfiguredOrigin();
+  const token = getStoredToken();
+  const qs = token ? `?token=${encodeURIComponent(token)}` : '';
 
   if (configured) {
     const url = new URL(configured);
     const wsProtocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${wsProtocol}//${url.host}/ws${normalizedPath}`;
+    return `${wsProtocol}//${url.host}/ws${normalizedPath}${qs}`;
   }
 
   const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${wsProtocol}//${window.location.host}/ws${normalizedPath}`;
+  return `${wsProtocol}//${window.location.host}/ws${normalizedPath}${qs}`;
+}
+
+function authHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { ...(extra ?? {}) };
+  const token = getStoredToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
 }
 
 async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`${getApiBaseUrl()}${path}`, { signal });
+  const response = await fetch(`${getApiBaseUrl()}${path}`, {
+    signal,
+    credentials: 'include',
+    headers: authHeaders(),
+  });
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
   }
@@ -203,7 +271,89 @@ async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 
 export function getHealth(signal?: AbortSignal) {
-  return fetchJson<{ status: string; version: string; timestamp: string }>('/health', signal);
+  return fetchJson<{ status: string; version: string; dashboardVersion?: string; timestamp: string }>(
+    '/health',
+    signal
+  );
+}
+
+export function getVersionInfo(force = false, signal?: AbortSignal) {
+  return fetchJson<SystemVersionInfo>(`/version${force ? '?force=true' : ''}`, signal);
+}
+
+export function getAuthStatus(signal?: AbortSignal) {
+  return fetchJson<AuthStatusResponse>('/auth/status', signal);
+}
+
+export async function login(
+  username: string,
+  password: string
+): Promise<{ ok: boolean; message: string; username?: string; token?: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/auth/login`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password }),
+  });
+  const data = (await response.json()) as {
+    ok?: boolean;
+    message?: string;
+    username?: string;
+    token?: string;
+  };
+  if (response.ok && data.ok && data.token) {
+    setStoredToken(data.token);
+  }
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Connecté.' : 'Identifiants invalides.'),
+    username: data.username,
+    token: data.token,
+  };
+}
+
+export async function logout(): Promise<void> {
+  setStoredToken(null);
+  try {
+    await fetch(`${getApiBaseUrl()}/auth/logout`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: authHeaders(),
+    });
+  } catch {
+    // ignore
+  }
+}
+
+export async function updateAuthConfig(payload: {
+  enabled: boolean;
+  username: string;
+  password?: string;
+}): Promise<{ ok: boolean; message: string; enabled?: boolean; hasPassword?: boolean; username?: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/auth/config`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const data = (await response.json()) as {
+    ok?: boolean;
+    message?: string;
+    enabled?: boolean;
+    hasPassword?: boolean;
+    username?: string;
+    token?: string;
+  };
+  if (response.ok && data.ok) {
+    setStoredToken(data.token ?? null);
+  }
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Enregistré.' : `Erreur HTTP ${response.status}`),
+    enabled: data.enabled,
+    hasPassword: data.hasPassword,
+    username: data.username,
+  };
 }
 
 export function getDashboardSnapshot(signal?: AbortSignal) {
@@ -240,7 +390,7 @@ export async function controlService(
 ): Promise<{ ok: boolean; message: string }> {
   const response = await fetch(
     `${getApiBaseUrl()}/services/${encodeURIComponent(name)}/${encodeURIComponent(action)}`,
-    { method: 'POST' }
+    { method: 'POST', credentials: 'include', headers: authHeaders() }
   );
   const data = (await response.json()) as { ok?: boolean; message?: string };
   return {
@@ -257,21 +407,6 @@ export function getLogsSnapshot(count = 120, signal?: AbortSignal) {
   return fetchJson<LogsSnapshot>(`/logs?count=${count}`, signal);
 }
 
-export type AlertThresholdsConfig = {
-  cpu: number;
-  memory: number;
-  disk: number;
-  temp: number;
-  notifyFailedServices: boolean;
-};
-
-export type AlertConfig = {
-  enabled: boolean;
-  discordWebhookUrl: string;
-  cooldownMinutes: number;
-  thresholds: AlertThresholdsConfig;
-};
-
 export function getAlertConfig(signal?: AbortSignal) {
   return fetchJson<AlertConfig>('/alerts/config', signal);
 }
@@ -281,7 +416,8 @@ export async function saveAlertConfig(
 ): Promise<{ ok: boolean; message: string; config?: AlertConfig }> {
   const response = await fetch(`${getApiBaseUrl()}/alerts/config`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(config),
   });
   const data = (await response.json()) as { ok?: boolean; message?: string; config?: AlertConfig };
@@ -297,7 +433,8 @@ export async function testDiscordWebhook(
 ): Promise<{ ok: boolean; message: string }> {
   const response = await fetch(`${getApiBaseUrl()}/alerts/test`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ discordWebhookUrl }),
   });
   const data = (await response.json()) as { ok?: boolean; message?: string };

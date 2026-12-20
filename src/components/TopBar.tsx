@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Bell, CheckCircle2, RefreshCw, Search, Terminal } from 'lucide-react';
+import { AlertTriangle, Bell, CheckCircle2, LogOut, RefreshCw, Search, Terminal } from 'lucide-react';
 import { useMonitor } from '../lib/MonitorContext';
 import { fmtMbps } from '../lib/format';
 import type { Route } from '../lib/router';
@@ -11,8 +11,19 @@ interface TopBarProps {
 }
 
 export function TopBar({ title, subtitle, navigate }: TopBarProps) {
-  const { status, cpu, totalRxMbps, totalTxMbps, isRefreshing, refreshNow, alerts, services, processes } =
-    useMonitor();
+  const {
+    status,
+    cpu,
+    totalRxMbps,
+    totalTxMbps,
+    isRefreshing,
+    refreshNow,
+    alerts,
+    services,
+    processes,
+    auth,
+    logoutUser,
+  } = useMonitor();
 
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -219,6 +230,16 @@ export function TopBar({ title, subtitle, navigate }: TopBarProps) {
             </div>
           )}
         </div>
+
+        {auth.enabled && (
+          <button
+            onClick={() => void logoutUser()}
+            className="btn btn-ghost text-xs text-ink-300 hover:text-err-300"
+            title={`Déconnexion (${auth.username ?? 'admin'})`}
+          >
+            <LogOut size={15} />
+          </button>
+        )}
       </div>
     </header>
   );

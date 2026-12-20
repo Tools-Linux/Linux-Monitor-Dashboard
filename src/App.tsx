@@ -1,7 +1,19 @@
-import { Activity, HardDrive, ListTree, Network, ScrollText, Settings, ShieldCheck } from 'lucide-react';
+import { useState } from 'react';
+import {
+  Activity,
+  ArrowUpCircle,
+  HardDrive,
+  ListTree,
+  Loader2,
+  Network,
+  ScrollText,
+  Settings,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
-import { MonitorProvider } from './lib/MonitorContext';
+import { MonitorProvider, useMonitor } from './lib/MonitorContext';
 import { useRouter, type Route } from './lib/router';
 import { DashboardPage } from './pages/DashboardPage';
 import { ServicesPage } from './pages/ServicesPage';
@@ -10,6 +22,7 @@ import { ProcessesPage } from './pages/ProcessesPage';
 import { NetworkPage } from './pages/NetworkPage';
 import { LogsPage } from './pages/LogsPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { LoginPage } from './pages/LoginPage';
 
 const META: Record<Route, { title: string; subtitle: string }> = {
   dashboard: { title: "Vue d'ensemble", subtitle: 'Supervision temps réel du serveur Linux' },
@@ -18,7 +31,7 @@ const META: Record<Route, { title: string; subtitle: string }> = {
   processes: { title: 'Processus', subtitle: 'Top des processus actifs par ressource' },
   network: { title: 'Réseau', subtitle: 'Interfaces, trafic et connexions' },
   logs: { title: 'Journaux système', subtitle: 'Flux en direct des journaux unifiés' },
-  settings: { title: 'Paramètres', subtitle: 'Préférences, alertes et profil système' },
+  settings: { title: 'Paramètres', subtitle: 'Préférences, sécurité, alertes et versions' },
 };
 
 const MOBILE_NAV: Array<{ id: Route; icon: React.ReactNode; label: string }> = [
@@ -33,7 +46,28 @@ const MOBILE_NAV: Array<{ id: Route; icon: React.ReactNode; label: string }> = [
 
 function Shell() {
   const { route, navigate } = useRouter();
+  const { auth, versionInfo } = useMonitor();
+  const [dismissedBanner, setDismissedBanner] = useState(false);
+
+  if (auth.loading) {
+    return (
+      <div className="flex h-screen items-center justify-center">
+        <div className="flex items-center gap-2.5 text-sm text-ink-300">
+          <Loader2 size={18} className="animate-spin text-brand-400" />
+          Chargement de Linux-Monitor…
+        </div>
+      </div>
+    );
+  }
+
+  if (auth.enabled && !auth.authenticated) {
+    return <LoginPage />;
+  }
+
   const meta = META[route];
+  const panelOutdated = Boolean(versionInfo?.dashboard.updateAvailable);
+  const apiOutdated = Boolean(versionInfo?.api.updateAvailable);
+  const showUpdateBanner = !dismissedBanner && (panelOutdated || apiOutdated);
 
   return (
     <div className="flex h-screen overflow-hidden">
@@ -41,7 +75,54 @@ function Shell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar title={meta.title} subtitle={meta.subtitle} navigate={navigate} />
         <main className="flex-1 overflow-y-auto p-4 pb-24 md:p-6 md:pb-6">
-          <div className="mx-auto max-w-7xl animate-slideIn">
+          <div className="mx-auto max-w-7xl animate-slideIn space-y-5">
+            {showUpdateBanner && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warn-500/35 bg-warn-500/10 px-4 py-3 text-xs text-warn-200">
+                <div className="flex items-center gap-2.5">
+                  <ArrowUpCircle size={16} className="shrink-0 text-warn-400" />
+                  <div>
+                    <span className="font-semibold text-white">Mise à jour disponible : </span>
+                    {panelOutdated && (
+                      <span>
+                        Panel{' '}
+                        <span className="font-mono text-ink-300">{versionInfo?.dashboard.current}</span> →{' '}
+                        <span className="font-mono font-semibold text-warn-300">
+                          {versionInfo?.dashboard.latest}
+                        </span>
+                      </span>
+                    )}
+                    {panelOutdated && apiOutdated && <span className="mx-1.5">·</span>}
+                    {apiOutdated && (
+                      <span>
+                        API <span className="font-mono text-ink-300">{versionInfo?.api.current}</span> →{' '}
+                        <span className="font-mono font-semibold text-warn-300">
+                          {versionInfo?.api.latest}
+                        </span>
+                      </span>
+                    )}
+                    <span className="ml-2 hidden text-ink-300 sm:inline">
+                      (SSH : <code className="rounded bg-ink-900/70 px-1.5 py-0.5 font-mono">sudo linux-monitor update</code>)
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => navigate('settings')}
+                    className="rounded-lg bg-warn-500/20 px-2.5 py-1 font-medium text-warn-200 hover:bg-warn-500/30"
+                  >
+                    Détails
+                  </button>
+                  <button
+                    onClick={() => setDismissedBanner(true)}
+                    className="rounded-lg p-1 text-ink-400 hover:text-white"
+                    title="Masquer"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              </div>
+            )}
+
             {route === 'dashboard' && <DashboardPage />}
             {route === 'services' && <ServicesPage />}
             {route === 'disks' && <DisksPage />}

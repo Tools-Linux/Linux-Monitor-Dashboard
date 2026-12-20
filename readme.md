@@ -1,10 +1,8 @@
-# Linux-Monitor
+# Linux-Monitor Dashboard
 
-**linux-monitor** is a Linux software designed to deeply monitor your machine’s status.  
-It provides highly detailed information about the system, performance metrics, resource usage, and active processes.  
-Thanks to a panel created specifically for this tool, reading and understanding the data is simple, clear, and user‑friendly.
+**Linux-Monitor** est un tableau de bord web temps réel conçu pour superviser votre serveur Linux (CPU, RAM, Swap, Disques, Réseau, Services, Processus et Journaux) avec alertes Discord et authentification optionnelle.
 
-## Pictures 
+## Aperçu
 
 ![Screenshot](asset/image.png)
 
@@ -12,42 +10,58 @@ Thanks to a panel created specifically for this tool, reading and understanding 
 
 ![Screenshot](asset/image2.png)
 
-## Functionalities
+## Fonctionnalités
 
-- Real‑time system monitoring — CPU, RAM, disk, network and processes
-- Advanced system metrics — detailed kernel, I/O and hardware statistics
-- Custom monitoring panels — clear, modern and easy‑to‑read interface
-- Automatic background scanning — periodic checks of system activity
-- Multi‑channel alerts — notifications when thresholds are exceeded:
-  - Discord (webhook)
-  - Telegram (bot + chat ID)
-  - Email (SMTP)
-  - HTTP Webhook
-- Resource usage history — long‑term graphs and trends
-- Process inspection — detailed view of active tasks and their consumption
-- System health overview — global status with warnings and critical alerts
-- Persistent configuration — settings and state stored in `data/`
-- Lightweight footprint — optimized for minimal resource usage
+- **Supervision temps réel (WebSockets)** — CPU (global + par cœur), RAM & Swap, disques & I/O, réseau, services `systemd` et processus actifs
+- **Alertes Discord (Webhook Embed)** — Configurable directement dans *Paramètres*, avec seuils personnalisés, cooldown et bouton de test
+- **Page de connexion optionnelle** — Protection du panel et de l’API activable depuis *Paramètres* (session signée côté serveur)
+- **Suivi automatique des versions (`vX.Y.Z`)** — Affichage de la version du Panel et de l’API + bannière automatique lorsqu’une nouvelle release GitHub `latest` est disponible
+- **CLI SSH intégrée** — Vérification des versions, mise à jour et statut directement depuis le terminal
 
+---
 
-## Installation rapide (API + Panel)
+## Installation, Mise à jour & Suppression (`install.sh`)
 
-Exécutez cette commande sur votre serveur Linux (Debian/Ubuntu/Fedora) :
+Le script `install.sh` déploie automatiquement l’**API (.NET 8)** et le **Panel (React)** depuis les dernières releases GitHub taguées (`vX.Y.Z`) sous forme de service `systemd`.
+
+### Menu interactif (3 options : Installer / Mise à jour / Supprimer)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard/master/install.sh | sudo bash
 ```
 
-Options utiles :
-```bash
-# Installer sur un port personnalisé (ex: 8080)
-curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard/master/install.sh | sudo bash -s -- --port 8080
+### Commandes directes (les 3 options)
 
-# Désinstaller
-curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard/master/install.sh | sudo bash -s -- --uninstall
+```bash
+# 1. Installer (dernière version latest vX.Y.Z)
+curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard/master/install.sh | sudo bash -s -- --install
+
+# 2. Mettre à jour vers la dernière release vX.Y.Z (conserve vos paramètres et données)
+curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard/master/install.sh | sudo bash -s -- --update
+
+# 3. Supprimer complètement Linux-Monitor du serveur
+curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard/master/install.sh | sudo bash -s -- --remove
 ```
 
-## Contributors
+Option de port personnalisé (défaut `5000`) :
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard/master/install.sh | sudo bash -s -- --install --port 8080
+```
+
+### Commandes SSH après installation
+
+```bash
+linux-monitor version     # Affiche la version de l'API & du Panel (+ détection de MAJ)
+sudo linux-monitor update # Met à jour sur la dernière release GitHub vX.Y.Z
+sudo linux-monitor remove # Désinstalle Linux-Monitor
+linux-monitor status      # Statut du service systemd
+linux-monitor logs        # Logs en direct
+```
+
+---
+
+## Contributeurs
 
 <a href="https://github.com/Tools-Linux/Linux-Monitor-Dashboard/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=Tools-Linux/Linux-Monitor-Dashboard" />

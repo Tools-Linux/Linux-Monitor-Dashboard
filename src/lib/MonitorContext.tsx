@@ -1,9 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  getAuthStatus,
   getConfiguredOrigin,
   getDashboardSnapshot,
   getServicesSnapshot,
+  getVersionInfo,
   getWsUrl,
+  logout as apiLogout,
+  PANEL_VERSION,
   setConfiguredOrigin,
   type CpuSnapshot,
   type DashboardPayload,
@@ -14,6 +18,7 @@ import {
   type ProcessesSnapshot,
   type ServiceItem,
   type ServicesSnapshot,
+  type SystemVersionInfo,
 } from './apiService';
 
 export type ConnectionStatus = 'connected' | 'connecting' | 'disconnected';
@@ -38,6 +43,14 @@ export interface SystemAlert {
   detail: string;
 }
 
+export interface AuthState {
+  loading: boolean;
+  enabled: boolean;
+  authenticated: boolean;
+  hasPassword: boolean;
+  username: string | null;
+}
+
 interface MonitorContextValue {
   status: ConnectionStatus;
   lastUpdated: Date | null;
@@ -57,9 +70,15 @@ interface MonitorContextValue {
   totalTxMbps: number;
   alerts: SystemAlert[];
   settings: MonitorSettings;
+  versionInfo: SystemVersionInfo | null;
+  checkingVersion: boolean;
+  auth: AuthState;
   updateSettings: (patch: Partial<MonitorSettings>) => void;
   updateThresholds: (patch: Partial<MonitorSettings['thresholds']>) => void;
   refreshNow: () => Promise<void>;
+  refreshVersionInfo: (force?: boolean) => Promise<void>;
+  refreshAuth: () => Promise<void>;
+  logoutUser: () => Promise<void>;
 }
 
 const SETTINGS_KEY = 'linux-monitor-settings-v1';
@@ -149,9 +168,10 @@ function normalizeDisk(raw: any): DiskSnapshot {
 
 function normalizeCpu(raw: any): CpuSnapshot {
   const charges = Array.isArray(raw.charge ?? raw.Charge) ? (raw.charge ?? raw.Charge) : [];
-  const loadArr = Array.isArray(raw.load) && raw.load.length >= 3
-    ? [Number(raw.load[0]), Number(raw.load[1]), Number(raw.load[2])] as [number, number, number]
-    : [0, 0, 0] as [number, number, number];
+  const loadArr =
+    Array.isArray(raw.load) && raw.load.length >= 3
+      ? ([Number(raw.load[0]), Number(raw.load[1]), Number(raw.load[2])] as [number, number, number])
+      : ([0, 0, 0] as [number, number, number]);
 
   return {
     usage: Number(raw.usage ?? raw.Usage ?? 0),
@@ -222,6 +242,20 @@ function normalizeServices(raw: any): ServicesSnapshot {
   };
 }
 
+function isSemverNewer(latest: string | null | undefined, current: string): boolean {
+  if (!latest) return false;
+  const parse = (v: string) => {
+    const m = /v?(\d+)\.(\d+)\.(\d+)/i.exec(v);
+    return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+  };
+  const a = parse(latest);
+  const b = parse(current);
+  if (!a || !b) return false;
+  if (a[0] !== b[0]) return a[0] > b[0];
+  if (a[1] !== b[1]) return a[1] > b[1];
+  return a[2] > b[2];
+}
+
 const MonitorContext = createContext<MonitorContextValue | null>(null);
 
 export function MonitorProvider({ children }: { children: React.ReactNode }) {
@@ -243,6 +277,17 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
   const [netRxHistory, setNetRxHistory] = useState<number[]>([]);
   const [netTxHistory, setNetTxHistory] = useState<number[]>([]);
 
+  const [versionInfo, setVersionInfo] = useState<SystemVersionInfo | null>(null);
+  const [checkingVersion, setCheckingVersion] = useState(false);
+
+  const [auth, setAuth] = useState<AuthState>({
+    loading: true,
+    enabled: false,
+    authenticated: true,
+    hasPassword: false,
+    username: null,
+  });
+
   const reconnectVersionRef = useRef(0);
   const [reconnectTrigger, setReconnectTrigger] = useState(0);
 
@@ -256,6 +301,52 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       // ignore
     }
   }, [settings]);
+
+  const refreshAuth = useCallback(async () => {
+    try {
+      const res = await getAuthStatus();
+      setAuth({
+        loading: false,
+        enabled: res.enabled,
+        authenticated: res.authenticated,
+        hasPassword: res.hasPassword,
+        username: res.username,
+      });
+    } catch {
+      setAuth((prev) => ({ ...prev, loading: false, authenticated: true }));
+    }
+  }, []);
+
+  const logoutUser = useCallback(async () => {
+    await apiLogout();
+    await refreshAuth();
+  }, [refreshAuth]);
+
+  const refreshVersionInfo = useCallback(async (force = false) => {
+    setCheckingVersion(true);
+    try {
+      const infoRes = await getVersionInfo(force);
+      // Always compare against the compiled PANEL_VERSION on the client
+      setVersionInfo({
+        ...infoRes,
+        dashboard: {
+          ...infoRes.dashboard,
+          current: PANEL_VERSION,
+          updateAvailable: isSemverNewer(infoRes.dashboard.latest, PANEL_VERSION),
+        },
+      });
+    } catch {
+      // ignore network error
+    } finally {
+      setCheckingVersion(false);
+    }
+  }, []);
+
+  // Load auth status + version info on boot & API origin changes
+  useEffect(() => {
+    void refreshAuth();
+    void refreshVersionInfo(false);
+  }, [refreshAuth, refreshVersionInfo, reconnectTrigger]);
 
   const applyDashboardPayload = useCallback((payload: DashboardPayload) => {
     if (payload.cpu) {
@@ -293,7 +384,10 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
     setLastUpdated(new Date());
   }, []);
 
+  const canConnectProtected = !auth.loading && (!auth.enabled || auth.authenticated);
+
   const refreshNow = useCallback(async () => {
+    if (!canConnectProtected) return;
     setIsRefreshing(true);
     try {
       const [dash, svc] = await Promise.all([
@@ -303,19 +397,27 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       applyDashboardPayload(dash);
       if (svc) setServices(normalizeServices(svc));
     } catch (err) {
-      console.error('Erreur lors du rafraîchissement :', err);
+      if (err instanceof Error && err.message === 'HTTP 401') {
+        void refreshAuth();
+      }
     } finally {
       setIsRefreshing(false);
     }
-  }, [applyDashboardPayload]);
+  }, [applyDashboardPayload, canConnectProtected, refreshAuth]);
 
-  // Initial REST bootstrap
+  // Initial REST bootstrap when authenticated
   useEffect(() => {
+    if (!canConnectProtected) return;
     void refreshNow();
-  }, [refreshNow, reconnectTrigger]);
+  }, [refreshNow, reconnectTrigger, canConnectProtected]);
 
   // Shared Dashboard WebSocket with auto-reconnect
   useEffect(() => {
+    if (!canConnectProtected) {
+      setStatus('disconnected');
+      return;
+    }
+
     let closed = false;
     let socket: WebSocket | null = null;
     let retryTimer: number | null = null;
@@ -370,10 +472,12 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       if (retryTimer) window.clearTimeout(retryTimer);
       socket?.close();
     };
-  }, [applyDashboardPayload, reconnectTrigger]);
+  }, [applyDashboardPayload, reconnectTrigger, canConnectProtected]);
 
   // Shared Services WebSocket with auto-reconnect
   useEffect(() => {
+    if (!canConnectProtected) return;
+
     let closed = false;
     let socket: WebSocket | null = null;
     let retryTimer: number | null = null;
@@ -412,7 +516,7 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       if (retryTimer) window.clearTimeout(retryTimer);
       socket?.close();
     };
-  }, [reconnectTrigger]);
+  }, [reconnectTrigger, canConnectProtected]);
 
   const updateSettings = useCallback((patch: Partial<MonitorSettings>) => {
     setSettings((prev) => {
@@ -516,9 +620,15 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       totalTxMbps,
       alerts,
       settings,
+      versionInfo,
+      checkingVersion,
+      auth,
       updateSettings,
       updateThresholds,
       refreshNow,
+      refreshVersionInfo,
+      refreshAuth,
+      logoutUser,
     }),
     [
       status,
@@ -539,9 +649,15 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       totalTxMbps,
       alerts,
       settings,
+      versionInfo,
+      checkingVersion,
+      auth,
       updateSettings,
       updateThresholds,
       refreshNow,
+      refreshVersionInfo,
+      refreshAuth,
+      logoutUser,
     ]
   );
 

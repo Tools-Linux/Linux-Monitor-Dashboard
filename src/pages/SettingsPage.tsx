@@ -1,15 +1,42 @@
 import { useEffect, useState } from 'react';
-import { BellRing, Check, Loader2, Save, Send } from 'lucide-react';
+import {
+  ArrowUpCircle,
+  BellRing,
+  Check,
+  CheckCircle2,
+  ExternalLink,
+  Loader2,
+  Lock,
+  RefreshCw,
+  Save,
+  Send,
+  Tag,
+} from 'lucide-react';
 import { useMonitor } from '../lib/MonitorContext';
 import {
   getAlertConfig,
   getApiBaseUrl,
+  PANEL_VERSION,
   saveAlertConfig,
   testDiscordWebhook,
+  updateAuthConfig,
 } from '../lib/apiService';
 
 export function SettingsPage() {
-  const { cpu, info, status, settings, updateSettings, updateThresholds } = useMonitor();
+  const {
+    cpu,
+    info,
+    status,
+    settings,
+    versionInfo,
+    checkingVersion,
+    auth,
+    updateSettings,
+    updateThresholds,
+    refreshVersionInfo,
+    refreshAuth,
+  } = useMonitor();
+
   const [apiInput, setApiInput] = useState(settings.apiOrigin);
   const [savedNotice, setSavedNotice] = useState(false);
 
@@ -22,6 +49,19 @@ export function SettingsPage() {
   const [savingAlerts, setSavingAlerts] = useState(false);
   const [testingWebhook, setTestingWebhook] = useState(false);
   const [alertFeedback, setAlertFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // Auth / Login page settings state
+  const [loginEnabled, setLoginEnabled] = useState(auth.enabled);
+  const [loginUsername, setLoginUsername] = useState(auth.username || 'admin');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginPasswordConfirm, setLoginPasswordConfirm] = useState('');
+  const [savingAuth, setSavingAuth] = useState(false);
+  const [authFeedback, setAuthFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    setLoginEnabled(auth.enabled);
+    if (auth.username) setLoginUsername(auth.username);
+  }, [auth.enabled, auth.username]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -104,6 +144,43 @@ export function SettingsPage() {
     }
   }
 
+  async function handleSaveAuth() {
+    setAuthFeedback(null);
+    if (loginPassword && loginPassword !== loginPasswordConfirm) {
+      setAuthFeedback({ ok: false, text: 'Les mots de passe ne correspondent pas.' });
+      return;
+    }
+    if (loginEnabled && !auth.hasPassword && !loginPassword) {
+      setAuthFeedback({
+        ok: false,
+        text: 'Définissez un mot de passe pour activer la page de connexion.',
+      });
+      return;
+    }
+
+    setSavingAuth(true);
+    try {
+      const res = await updateAuthConfig({
+        enabled: loginEnabled,
+        username: loginUsername.trim() || 'admin',
+        password: loginPassword || undefined,
+      });
+      setAuthFeedback({ ok: res.ok, text: res.message });
+      if (res.ok) {
+        setLoginPassword('');
+        setLoginPasswordConfirm('');
+        await refreshAuth();
+      }
+    } catch (err) {
+      setAuthFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Erreur lors de la mise à jour de la sécurité.',
+      });
+    } finally {
+      setSavingAuth(false);
+    }
+  }
+
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -157,6 +234,82 @@ export function SettingsPage() {
                 {savedNotice ? <Check size={14} /> : 'Appliquer'}
               </button>
             </div>
+          </div>
+        </Section>
+
+        <Section
+          title="Sécurité & Page de connexion"
+          icon={<Lock size={16} className="text-brand-300" />}
+        >
+          <p className="text-xs text-ink-400">
+            Activez une page de connexion protégée par session signée côté API pour sécuriser l’accès au panel web et
+            aux flux temps réel.
+          </p>
+
+          <ToggleRow
+            label="Activer la page de connexion"
+            value={loginEnabled}
+            onChange={setLoginEnabled}
+          />
+
+          <div className="rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2.5">
+            <label className="block text-xs font-medium text-ink-200">Nom d&apos;utilisateur</label>
+            <input
+              type="text"
+              value={loginUsername}
+              onChange={(e) => setLoginUsername(e.target.value)}
+              placeholder="admin"
+              className="input mt-1.5 py-1.5 text-xs"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2.5">
+              <label className="block text-xs font-medium text-ink-200">
+                {auth.hasPassword ? 'Nouveau mot de passe (optionnel)' : 'Mot de passe'}
+              </label>
+              <input
+                type="password"
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                placeholder="••••••••"
+                className="input mt-1.5 py-1.5 text-xs"
+              />
+            </div>
+
+            <div className="rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2.5">
+              <label className="block text-xs font-medium text-ink-200">Confirmer</label>
+              <input
+                type="password"
+                value={loginPasswordConfirm}
+                onChange={(e) => setLoginPasswordConfirm(e.target.value)}
+                placeholder="••••••••"
+                className="input mt-1.5 py-1.5 text-xs"
+              />
+            </div>
+          </div>
+
+          {authFeedback && (
+            <div
+              className={`rounded-lg border px-3 py-2 text-xs ${
+                authFeedback.ok
+                  ? 'border-brand-500/30 bg-brand-500/10 text-brand-200'
+                  : 'border-err-500/30 bg-err-500/10 text-err-300'
+              }`}
+            >
+              {authFeedback.text}
+            </div>
+          )}
+
+          <div className="pt-1">
+            <button
+              onClick={() => void handleSaveAuth()}
+              disabled={savingAuth}
+              className="btn btn-primary py-2 text-xs disabled:opacity-50"
+            >
+              {savingAuth ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+              Enregistrer la sécurité
+            </button>
           </div>
         </Section>
 
@@ -271,24 +424,52 @@ export function SettingsPage() {
           </p>
         </Section>
 
-        <div className="lg:col-span-2">
-          <Section title="À propos">
-            <p className="text-sm text-ink-300">
-              <span className="font-semibold text-white">Linux-Monitor</span> est un tableau de bord de supervision
-              Linux connecté en temps réel à <span className="font-mono text-brand-300">Linux-Monitor-API</span> (.NET 8 +
-              WebSockets + alertes Discord).
-            </p>
-            <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-              <Meta k="Version" v="1.0.0" />
-              <Meta
-                k="État API"
-                v={status === 'connected' ? 'Connecté (WS)' : status === 'connecting' ? 'Connexion…' : 'Hors ligne'}
-              />
-              <Meta k="Endpoint" v={getApiBaseUrl()} />
-              <Meta k="Licence" v="MIT" />
+        <Section
+          title="Versions & Mises à jour"
+          icon={<Tag size={16} className="text-brand-300" />}
+          action={
+            <button
+              onClick={() => void refreshVersionInfo(true)}
+              disabled={checkingVersion}
+              className="btn btn-ghost border border-ink-700 py-1 text-xs"
+            >
+              <RefreshCw size={13} className={checkingVersion ? 'animate-spin text-brand-300' : ''} />
+              Vérifier
+            </button>
+          }
+        >
+          <VersionRow
+            label="Panel Web (Dashboard)"
+            current={PANEL_VERSION}
+            latest={versionInfo?.dashboard.latest ?? null}
+            updateAvailable={Boolean(versionInfo?.dashboard.updateAvailable)}
+            releaseUrl={versionInfo?.dashboard.releaseUrl}
+          />
+
+          <VersionRow
+            label="API Linux (.NET 8)"
+            current={versionInfo?.api.current ?? '—'}
+            latest={versionInfo?.api.latest ?? null}
+            updateAvailable={Boolean(versionInfo?.api.updateAvailable)}
+            releaseUrl={versionInfo?.api.releaseUrl}
+          />
+
+          <div className="rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2.5 text-xs">
+            <p className="text-ink-300">Commandes SSH utiles :</p>
+            <div className="mt-1.5 space-y-1 font-mono text-[11px] text-brand-300">
+              <p>linux-monitor version</p>
+              <p>sudo linux-monitor update</p>
             </div>
-          </Section>
-        </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
+            <Meta
+              k="État API"
+              v={status === 'connected' ? 'Connecté (WS)' : status === 'connecting' ? 'Connexion…' : 'Hors ligne'}
+            />
+            <Meta k="Endpoint" v={getApiBaseUrl()} />
+          </div>
+        </Section>
       </div>
     </div>
   );
@@ -297,19 +478,80 @@ export function SettingsPage() {
 function Section({
   title,
   icon,
+  action,
   children,
 }: {
   title: string;
   icon?: React.ReactNode;
+  action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <div className="card card-pad">
-      <div className="flex items-center gap-2">
-        {icon}
-        <h2 className="text-sm font-semibold text-white">{title}</h2>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          {icon}
+          <h2 className="text-sm font-semibold text-white">{title}</h2>
+        </div>
+        {action}
       </div>
       <div className="mt-4 space-y-2.5">{children}</div>
+    </div>
+  );
+}
+
+function VersionRow({
+  label,
+  current,
+  latest,
+  updateAvailable,
+  releaseUrl,
+}: {
+  label: string;
+  current: string;
+  latest: string | null;
+  updateAvailable: boolean;
+  releaseUrl?: string;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2.5">
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-ink-100">{label}</p>
+        <p className="mt-0.5 font-mono text-xs text-ink-400">
+          Installée : <span className="text-ink-100">{current}</span>
+          {latest && (
+            <>
+              {' · '}Dernière : <span className="text-brand-300">{latest}</span>
+            </>
+          )}
+        </p>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        {updateAvailable ? (
+          <span className="chip bg-warn-500/10 text-warn-300 ring-1 ring-inset ring-warn-500/30">
+            <ArrowUpCircle size={12} /> MAJ dispo
+          </span>
+        ) : latest ? (
+          <span className="chip bg-brand-500/10 text-brand-300 ring-1 ring-inset ring-brand-500/30">
+            <CheckCircle2 size={12} /> À jour
+          </span>
+        ) : (
+          <span className="chip bg-ink-700/60 text-ink-300 ring-1 ring-inset ring-ink-600">
+            Local
+          </span>
+        )}
+        {releaseUrl && (
+          <a
+            href={releaseUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-700/60 hover:text-white"
+            title="Voir la release GitHub"
+          >
+            <ExternalLink size={13} />
+          </a>
+        )}
+      </div>
     </div>
   );
 }
