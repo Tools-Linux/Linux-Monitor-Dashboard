@@ -4,6 +4,7 @@ import {
   BellRing,
   Check,
   CheckCircle2,
+  Download,
   ExternalLink,
   Loader2,
   Lock,
@@ -16,10 +17,13 @@ import { useMonitor } from '../lib/MonitorContext';
 import {
   getAlertConfig,
   getApiBaseUrl,
+  getWebUpdateStatus,
   PANEL_VERSION,
   saveAlertConfig,
   testDiscordWebhook,
+  triggerWebUpdate,
   updateAuthConfig,
+  type UpdateStatusSnapshot,
 } from '../lib/apiService';
 
 export function SettingsPage() {
@@ -57,6 +61,61 @@ export function SettingsPage() {
   const [loginPasswordConfirm, setLoginPasswordConfirm] = useState('');
   const [savingAuth, setSavingAuth] = useState(false);
   const [authFeedback, setAuthFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // Web 1-click update state
+  const [updatingServer, setUpdatingServer] = useState(false);
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatusSnapshot | null>(null);
+  const [updateFeedback, setUpdateFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    getWebUpdateStatus()
+      .then((s) => setUpdateStatus(s))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!updatingServer) return;
+    let cancelled = false;
+    const poll = window.setInterval(async () => {
+      try {
+        const s = await getWebUpdateStatus();
+        if (cancelled) return;
+        setUpdateStatus(s);
+        if (s.state === 'succeeded') {
+          setUpdatingServer(false);
+          setUpdateFeedback({ ok: true, text: 'Mise à jour terminée ! Rechargement du panel…' });
+          window.setTimeout(() => window.location.reload(), 2000);
+        } else if (s.state === 'failed') {
+          setUpdatingServer(false);
+          setUpdateFeedback({ ok: false, text: s.message || 'Échec de la mise à jour.' });
+        }
+      } catch {
+        // Service is restarting during update; keep polling until it comes back
+      }
+    }, 3000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(poll);
+    };
+  }, [updatingServer]);
+
+  async function handleWebUpdate() {
+    setUpdateFeedback(null);
+    setUpdatingServer(true);
+    try {
+      const res = await triggerWebUpdate();
+      setUpdateFeedback({ ok: res.ok, text: res.message });
+      if (res.status) setUpdateStatus(res.status);
+      if (!res.ok) setUpdatingServer(false);
+    } catch (err) {
+      setUpdatingServer(false);
+      setUpdateFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Erreur lors du lancement de la mise à jour.',
+      });
+    }
+  }
 
   useEffect(() => {
     setLoginEnabled(auth.enabled);
@@ -266,7 +325,7 @@ export function SettingsPage() {
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div className="rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2.5">
               <label className="block text-xs font-medium text-ink-200">
-                {auth.hasPassword ? 'Nouveau mot de passe (optionnel)' : 'Mot de passe'}
+                {auth.hasPassword ? 'Nouveau mot de passe (min. 8 car.)' : 'Mot de passe (min. 8 car.)'}
               </label>
               <input
                 type="password"
@@ -453,6 +512,51 @@ export function SettingsPage() {
             updateAvailable={Boolean(versionInfo?.api.updateAvailable)}
             releaseUrl={versionInfo?.api.releaseUrl}
           />
+
+          <div className="rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2.5 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-medium text-ink-100">Mise à jour depuis le panel web</p>
+                <p className="text-[11px] text-ink-400">
+                  {versionInfo?.canWebUpdate || updateStatus?.canWebUpdate
+                    ? 'Met à jour automatiquement le Panel et l’API vers la dernière release GitHub (vX.Y.Z).'
+                    : 'Disponible automatiquement lorsque installé sur serveur via install.sh.'}
+                </p>
+              </div>
+              <button
+                onClick={() => void handleWebUpdate()}
+                disabled={updatingServer}
+                className="btn btn-primary py-1.5 text-xs disabled:opacity-50"
+              >
+                {updatingServer ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Download size={14} />
+                )}
+                {versionInfo?.api.updateAvailable || versionInfo?.dashboard.updateAvailable
+                  ? 'Installer la mise à jour'
+                  : 'Mettre à jour Panel & API'}
+              </button>
+            </div>
+
+            {updateFeedback && (
+              <div
+                className={`rounded-lg border px-2.5 py-2 text-xs ${
+                  updateFeedback.ok
+                    ? 'border-brand-500/30 bg-brand-500/10 text-brand-200'
+                    : 'border-err-500/30 bg-err-500/10 text-err-300'
+                }`}
+              >
+                {updateFeedback.text}
+              </div>
+            )}
+
+            {updateStatus?.logTail && (
+              <pre className="max-h-32 overflow-auto rounded-lg bg-ink-950/80 p-2 font-mono text-[10px] text-ink-300">
+                {updateStatus.logTail}
+              </pre>
+            )}
+          </div>
 
           <div className="rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2.5 text-xs">
             <p className="text-ink-300">Commandes SSH utiles :</p>

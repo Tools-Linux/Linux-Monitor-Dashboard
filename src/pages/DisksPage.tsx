@@ -1,5 +1,18 @@
-import { AlertTriangle, CheckCircle2, HardDrive, ShieldAlert } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowUp,
+  CheckCircle2,
+  ChevronRight,
+  Folder,
+  FolderSearch,
+  HardDrive,
+  Loader2,
+  RefreshCw,
+  ShieldAlert,
+} from 'lucide-react';
 import { useMonitor } from '../lib/MonitorContext';
+import { getDiskFolders, type DiskFoldersSnapshot } from '../lib/apiService';
 import { fmtBytes, pct, usageTone } from '../lib/format';
 
 const healthMeta: Record<string, { cls: string; text: string }> = {
@@ -8,14 +21,46 @@ const healthMeta: Record<string, { cls: string; text: string }> = {
   critical: { cls: 'bg-err-500/10 text-err-300 ring-err-500/30', text: 'Critique' },
 };
 
+const QUICK_PATHS = ['/', '/var', '/usr', '/home', '/opt', '/root', '/tmp'];
+
 function healthPercentTone(p: number): { bar: string; text: string } {
   if (p < 50) return { bar: 'bg-err-500', text: 'text-err-400' };
   if (p < 80) return { bar: 'bg-warn-500', text: 'text-warn-400' };
   return { bar: 'bg-brand-500', text: 'text-brand-300' };
 }
 
+function fmtSizeFromBytes(bytes: number): string {
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
+  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${bytes} B`;
+}
+
 export function DisksPage() {
   const { disk, status } = useMonitor();
+
+  const [scanPath, setScanPath] = useState('/');
+  const [foldersData, setFoldersData] = useState<DiskFoldersSnapshot | null>(null);
+  const [loadingFolders, setLoadingFolders] = useState(false);
+  const [folderError, setFolderError] = useState<string | null>(null);
+
+  const loadFolders = useCallback(async (targetPath: string) => {
+    setLoadingFolders(true);
+    setFolderError(null);
+    try {
+      const res = await getDiskFolders(targetPath, 15);
+      setFoldersData(res);
+      setScanPath(res.path);
+    } catch (err) {
+      setFolderError(err instanceof Error ? err.message : "Impossible d'analyser ce dossier.");
+    } finally {
+      setLoadingFolders(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadFolders('/');
+  }, [loadFolders]);
 
   const totalGb = disk?.totalGb ?? 0;
   const usedGb = disk?.usedGb ?? 0;
@@ -30,6 +75,11 @@ export function DisksPage() {
   const hasUnreliableHealth = disks.some((d) => !d.healthReliable);
   const avgHealthTone = healthPercentTone(avgHealth);
   const tone = usageTone(usage);
+
+  const breadcrumbs =
+    scanPath === '/'
+      ? ['/']
+      : ['/', ...scanPath.split('/').filter(Boolean)];
 
   return (
     <div className="space-y-5">
@@ -233,6 +283,151 @@ export function DisksPage() {
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* Interactive Largest Folders Analyzer */}
+      <div className="card card-pad space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="grid h-9 w-9 place-items-center rounded-xl bg-brand-500/10 text-brand-300 ring-1 ring-inset ring-brand-500/30">
+              <FolderSearch size={18} />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-white">
+                Analyseur de dossiers les plus volumineux
+              </h2>
+              <p className="text-xs text-ink-400">
+                Cliquez sur un dossier pour explorer ce qui consomme le plus d&apos;espace
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {foldersData?.parentPath && (
+              <button
+                onClick={() => void loadFolders(foldersData.parentPath!)}
+                disabled={loadingFolders}
+                className="btn btn-ghost border border-ink-700 py-1.5 text-xs"
+              >
+                <ArrowUp size={13} /> Parent
+              </button>
+            )}
+            <button
+              onClick={() => void loadFolders(scanPath)}
+              disabled={loadingFolders}
+              className="btn btn-ghost border border-ink-700 py-1.5 text-xs"
+            >
+              <RefreshCw size={13} className={loadingFolders ? 'animate-spin text-brand-300' : ''} />
+              Analyser
+            </button>
+          </div>
+        </div>
+
+        {/* Quick shortcuts + Breadcrumbs */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-y border-ink-800/80 py-2.5">
+          <div className="flex flex-wrap items-center gap-1 font-mono text-xs">
+            {breadcrumbs.map((segment, idx) => {
+              const target =
+                idx === 0 ? '/' : `/${breadcrumbs.slice(1, idx + 1).join('/')}`;
+              const isLast = idx === breadcrumbs.length - 1;
+              return (
+                <span key={target} className="inline-flex items-center gap-1">
+                  {idx > 0 && <ChevronRight size={12} className="text-ink-500" />}
+                  <button
+                    onClick={() => void loadFolders(target)}
+                    disabled={loadingFolders}
+                    className={`rounded px-1.5 py-0.5 transition ${
+                      isLast
+                        ? 'bg-brand-500/15 font-semibold text-brand-300'
+                        : 'text-ink-300 hover:bg-ink-800 hover:text-white'
+                    }`}
+                  >
+                    {segment}
+                  </button>
+                </span>
+              );
+            })}
+            {foldersData && (
+              <span className="ml-2 text-[11px] text-ink-400">
+                (Total : {fmtSizeFromBytes(foldersData.totalBytes)})
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {QUICK_PATHS.map((p) => (
+              <button
+                key={p}
+                onClick={() => void loadFolders(p)}
+                disabled={loadingFolders}
+                className={`rounded-md px-2 py-0.5 font-mono text-[11px] transition ${
+                  scanPath === p
+                    ? 'bg-ink-700 text-white'
+                    : 'bg-ink-850/60 text-ink-400 hover:bg-ink-800 hover:text-ink-100'
+                }`}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {folderError && (
+          <div className="rounded-lg border border-err-500/30 bg-err-500/10 px-3 py-2 text-xs text-err-300">
+            {folderError}
+          </div>
+        )}
+
+        {loadingFolders && !foldersData ? (
+          <div className="flex items-center justify-center gap-2 py-8 text-xs text-ink-400">
+            <Loader2 size={16} className="animate-spin text-brand-400" />
+            Analyse du dossier {scanPath} en cours…
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {(foldersData?.folders ?? []).map((f) => {
+              const barTone = usageTone(f.percent);
+              return (
+                <button
+                  key={f.path}
+                  onClick={() => void loadFolders(f.path)}
+                  disabled={loadingFolders}
+                  className="group block w-full rounded-xl border border-ink-700/50 bg-ink-850/40 px-3.5 py-2.5 text-left transition hover:border-brand-500/40 hover:bg-ink-800/60"
+                >
+                  <div className="flex items-center justify-between gap-3 text-xs">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Folder size={15} className="shrink-0 text-warn-400 group-hover:text-brand-300" />
+                      <span className="truncate font-mono font-medium text-ink-100 group-hover:text-white">
+                        {f.name}
+                      </span>
+                      <span className="hidden truncate font-mono text-[11px] text-ink-500 sm:inline">
+                        {f.path}
+                      </span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-3 font-mono">
+                      <span className="text-ink-100">{fmtSizeFromBytes(f.sizeBytes)}</span>
+                      <span className={`w-12 text-right font-semibold ${barTone.text}`}>
+                        {f.percent.toFixed(1)}%
+                      </span>
+                    </div>
+                  </div>
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-ink-700">
+                    <div
+                      className={`h-full rounded-full ${barTone.bar} transition-all duration-500`}
+                      style={{ width: `${Math.min(100, Math.max(1, f.percent))}%` }}
+                    />
+                  </div>
+                </button>
+              );
+            })}
+
+            {!loadingFolders && (foldersData?.folders.length ?? 0) === 0 && !folderError && (
+              <p className="py-6 text-center text-xs text-ink-400">
+                Aucun sous-dossier trouvé dans <code className="font-mono">{scanPath}</code>.
+              </p>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

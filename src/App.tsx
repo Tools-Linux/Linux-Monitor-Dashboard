@@ -110,7 +110,7 @@ function Shell() {
                     onClick={() => navigate('settings')}
                     className="rounded-lg bg-warn-500/20 px-2.5 py-1 font-medium text-warn-200 hover:bg-warn-500/30"
                   >
-                    Détails
+                    {versionInfo?.canWebUpdate ? 'Mettre à jour' : 'Détails'}
                   </button>
                   <button
                     onClick={() => setDismissedBanner(true)}

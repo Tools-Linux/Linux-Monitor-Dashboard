@@ -178,6 +178,34 @@ export type SystemVersionInfo = {
   api: ComponentVersionInfo;
   dashboard: ComponentVersionInfo;
   checkedAt: string;
+  canWebUpdate?: boolean;
+};
+
+export type UpdateStatusSnapshot = {
+  canWebUpdate: boolean;
+  state: 'idle' | 'running' | 'succeeded' | 'failed' | string;
+  message: string;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  logTail?: string;
+};
+
+export type DiskFolderEntry = {
+  name: string;
+  path: string;
+  sizeBytes: number;
+  sizeMB: number;
+  sizeGB: number;
+  percent: number;
+};
+
+export type DiskFoldersSnapshot = {
+  path: string;
+  parentPath: string | null;
+  totalBytes: number;
+  totalGB: number;
+  truncated: boolean;
+  folders: DiskFolderEntry[];
 };
 
 export type AuthStatusResponse = {
@@ -242,17 +270,18 @@ export function getApiBaseUrl(): string {
 export function getWsUrl(path: string): string {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   const configured = getConfiguredOrigin();
-  const token = getStoredToken();
-  const qs = token ? `?token=${encodeURIComponent(token)}` : '';
 
   if (configured) {
+    const token = getStoredToken();
+    const qs = token ? `?token=${encodeURIComponent(token)}` : '';
     const url = new URL(configured);
     const wsProtocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     return `${wsProtocol}//${url.host}/ws${normalizedPath}${qs}`;
   }
 
+  // Same-origin WebSocket automatically sends the HttpOnly session cookie (no token in URL)
   const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${wsProtocol}//${window.location.host}/ws${normalizedPath}${qs}`;
+  return `${wsProtocol}//${window.location.host}/ws${normalizedPath}`;
 }
 
 function authHeaders(extra?: Record<string, string>): Record<string, string> {
@@ -374,6 +403,39 @@ export function getMemorySnapshot(signal?: AbortSignal) {
 
 export function getDiskSnapshot(signal?: AbortSignal) {
   return fetchJson<DiskSnapshot>('/disk', signal);
+}
+
+export function getDiskFolders(path = '/', limit = 15, signal?: AbortSignal) {
+  return fetchJson<DiskFoldersSnapshot>(
+    `/disk/folders?path=${encodeURIComponent(path)}&limit=${limit}`,
+    signal
+  );
+}
+
+export function getWebUpdateStatus(signal?: AbortSignal) {
+  return fetchJson<UpdateStatusSnapshot>('/version/update-status', signal);
+}
+
+export async function triggerWebUpdate(): Promise<{
+  ok: boolean;
+  message: string;
+  status?: UpdateStatusSnapshot;
+}> {
+  const response = await fetch(`${getApiBaseUrl()}/version/update`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const data = (await response.json()) as {
+    ok?: boolean;
+    message?: string;
+    status?: UpdateStatusSnapshot;
+  };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Mise à jour lancée.' : `Erreur HTTP ${response.status}`),
+    status: data.status,
+  };
 }
 
 export function getNetworkSnapshot(signal?: AbortSignal) {
