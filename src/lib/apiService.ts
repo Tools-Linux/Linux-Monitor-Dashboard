@@ -522,6 +522,37 @@ export function getLogsSnapshot(count = 120, signal?: AbortSignal) {
   return fetchJson<LogsSnapshot>(`/logs?count=${count}`, signal);
 }
 
+export type AccountItem = {
+  username: string;
+  uid: number;
+  home?: string;
+  shell?: string;
+  isSystem?: boolean;
+  lastLogin?: string | null;
+};
+
+export type AccountsSnapshot = {
+  accounts: AccountItem[];
+};
+
+export type AccountLogsSnapshot = {
+  username: string;
+  count?: number;
+  source?: string;
+  logs: ApiLogEntry[];
+};
+
+export function getAccounts(signal?: AbortSignal) {
+  return fetchJson<AccountsSnapshot>('/accounts', signal);
+}
+
+export function getAccountLogs(username: string, count = 200, signal?: AbortSignal) {
+  return fetchJson<AccountLogsSnapshot>(
+    `/accounts/${encodeURIComponent(username)}/logs?count=${count}`,
+    signal,
+  );
+}
+
 export function getAlertConfig(signal?: AbortSignal) {
   return fetchJson<AlertConfig>('/alerts/config', signal);
 }

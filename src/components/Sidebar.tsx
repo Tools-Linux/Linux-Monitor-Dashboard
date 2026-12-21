@@ -10,6 +10,7 @@ import {
   Settings,
   ShieldCheck,
   Terminal,
+  UserSearch,
 } from 'lucide-react';
 import type { Route } from '../lib/router';
 import { useMonitor } from '../lib/MonitorContext';
@@ -29,6 +30,7 @@ const NAV: Array<{ id: Route; label: string; icon: React.ReactNode }> = [
   { id: 'network', label: 'Réseau', icon: <Network size={18} /> },
   { id: 'logs', label: 'Journaux', icon: <ScrollText size={18} /> },
   { id: 'modules', label: 'Modules', icon: <Blocks size={18} /> },
+  { id: 'accountLogs', label: 'Logs comptes', icon: <UserSearch size={18} /> },
   { id: 'settings', label: 'Paramètres', icon: <Settings size={18} /> },
 ];
 

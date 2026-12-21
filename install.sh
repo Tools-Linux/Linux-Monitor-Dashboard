@@ -2,21 +2,21 @@
 set -euo pipefail
 
 # ==============================================================================
-# Linux-Monitor — Installation, Mise à jour (latest vX.Y.Z) & Suppression
+# Linux-Monitor — Installation, Mise à jour & Suppression
 # Organisation : https://github.com/Tools-Linux
 # ==============================================================================
+
+# >>> Version à installer : modifier uniquement cette ligne à chaque release <<<
+VERSION="1.1.0"
+TAG="v${VERSION}"
 
 INSTALL_DIR="/opt/linux-monitor"
 SERVICE_NAME="linux-monitor"
 CLI_PATH="/usr/local/bin/linux-monitor"
 PORT="5000"
 
-API_REPO_SLUG="Tools-Linux/Linux-Monitor-API"
-DASHBOARD_REPO_SLUG="Tools-Linux/Linux-Monitor-Dashboard"
-API_REPO="https://github.com/${API_REPO_SLUG}.git"
-DASHBOARD_REPO="https://github.com/${DASHBOARD_REPO_SLUG}.git"
-API_FALLBACK_BRANCH="main"
-DASHBOARD_FALLBACK_BRANCH="master"
+API_REPO="https://github.com/Tools-Linux/Linux-Monitor-API.git"
+DASHBOARD_REPO="https://github.com/Tools-Linux/Linux-Monitor-Dashboard.git"
 
 ACTION=""
 
@@ -38,10 +38,10 @@ usage() {
 Usage: sudo bash install.sh [action] [options]
 
 Actions (3 options) :
-  --install          Installe l'API et le Panel (dernière release vX.Y.Z)
-  --update           Met à jour l'API et le Panel vers la dernière release vX.Y.Z
+  --install          Installe l'API et le Panel (${TAG})
+  --update           Met à jour l'API et le Panel vers ${TAG}
   --remove           Supprime complètement Linux-Monitor (alias: --uninstall)
-  --version          Affiche les versions installées et les dernières releases GitHub
+  --version          Affiche la version installée et la version du script
 
 Options :
   --port <PORT>      Port d'écoute HTTP (défaut: 5000)
@@ -90,33 +90,6 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-# ------------------------------------------------------------------------------
-# Résolution de la dernière version taguée (format vX.Y.Z) via GitHub Releases
-# ------------------------------------------------------------------------------
-get_latest_tag() {
-  local repo_slug="$1"
-  local tag=""
-
-  # 1. Priorité à la release GitHub "latest"
-  tag="$(curl -fsSL -H "User-Agent: Linux-Monitor-Installer" \
-    "https://api.github.com/repos/${repo_slug}/releases/latest" 2>/dev/null \
-    | grep -m1 '"tag_name"' \
-    | sed -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/' || true)"
-
-  # 2. Repli sur le tag semver vX.Y.Z le plus récent
-  if [[ -z "$tag" ]]; then
-    tag="$(curl -fsSL -H "User-Agent: Linux-Monitor-Installer" \
-      "https://api.github.com/repos/${repo_slug}/tags?per_page=30" 2>/dev/null \
-      | grep '"name"' \
-      | sed -E 's/.*"name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/' \
-      | grep -E '^[vV][0-9]+\.[0-9]+\.[0-9]+$' \
-      | sort -V \
-      | tail -n 1 || true)"
-  fi
-
-  echo "$tag"
-}
-
 show_versions() {
   local cur_api="non installée"
   local cur_dash="non installé"
@@ -128,19 +101,15 @@ show_versions() {
     cur_dash="${DASHBOARD_VERSION:-inconnue}"
   fi
 
-  local latest_api latest_dash
-  latest_api="$(get_latest_tag "$API_REPO_SLUG")"
-  latest_dash="$(get_latest_tag "$DASHBOARD_REPO_SLUG")"
-
   echo ""
   echo -e "${BOLD}=== Versions Linux-Monitor ===${NC}"
-  echo -e "  API (.NET 8)    : installée ${CYAN}${cur_api}${NC} | dernière ${GREEN}${latest_api:-indisponible}${NC}"
-  echo -e "  Panel Dashboard : installée ${CYAN}${cur_dash}${NC} | dernière ${GREEN}${latest_dash:-indisponible}${NC}"
-  if [[ -n "$latest_api" && "$cur_api" != "non installée" && "$cur_api" != "$latest_api" ]]; then
-    echo -e "  ${YELLOW}→ Mise à jour API disponible : ${cur_api} → ${latest_api}${NC}"
+  echo -e "  API (.NET 8)    : installée ${CYAN}${cur_api}${NC} | disponible ${GREEN}${TAG}${NC}"
+  echo -e "  Panel Dashboard : installée ${CYAN}${cur_dash}${NC} | disponible ${GREEN}${TAG}${NC}"
+  if [[ "$cur_api" != "non installée" && "$cur_api" != "$TAG" ]]; then
+    echo -e "  ${YELLOW}→ Mise à jour API disponible : ${cur_api} → ${TAG}${NC}"
   fi
-  if [[ -n "$latest_dash" && "$cur_dash" != "non installé" && "$cur_dash" != "$latest_dash" ]]; then
-    echo -e "  ${YELLOW}→ Mise à jour Panel disponible : ${cur_dash} → ${latest_dash}${NC}"
+  if [[ "$cur_dash" != "non installé" && "$cur_dash" != "$TAG" ]]; then
+    echo -e "  ${YELLOW}→ Mise à jour Panel disponible : ${cur_dash} → ${TAG}${NC}"
   fi
   echo ""
 }
@@ -157,8 +126,10 @@ if [[ -z "$ACTION" ]]; then
     echo -e "${GREEN}${BOLD}====================================================${NC}"
     echo -e "${GREEN}${BOLD}       Linux-Monitor — Gestionnaire Serveur         ${NC}"
     echo -e "${GREEN}${BOLD}====================================================${NC}"
-    echo "  1) Installer Linux-Monitor (API + Panel)"
-    echo "  2) Mettre à jour (vers la dernière version vX.Y.Z)"
+    echo -e "  Version : ${CYAN}${TAG}${NC}"
+    echo ""
+    echo "  1) Installer Linux-Monitor ${TAG} (API + Panel)"
+    echo "  2) Mettre à jour (vers ${TAG})"
     echo "  3) Supprimer Linux-Monitor"
     echo ""
     read -r -p "Votre choix [1-3] : " choice < /dev/tty
@@ -238,27 +209,22 @@ install_packages() {
   fi
 }
 
-sync_repo_to_ref() {
+sync_repo_to_tag() {
   local repo_url="$1"
   local target_dir="$2"
-  local ref="$3"
-  local is_tag="$4"
+  local tag="$3"
 
   if [[ -d "$target_dir/.git" ]]; then
-    log "Récupération des mises à jour de $(basename "$target_dir") (${ref})..."
+    log "Récupération de $(basename "$target_dir") (${tag})..."
     git -C "$target_dir" fetch --all --tags --prune --force
   else
-    log "Clonage de $(basename "$target_dir")..."
+    log "Clonage de $(basename "$target_dir") (${tag})..."
     git clone "$repo_url" "$target_dir"
     git -C "$target_dir" fetch --tags --force
   fi
 
-  if [[ "$is_tag" == "true" ]]; then
-    git -C "$target_dir" checkout --force "tags/${ref}"
-  else
-    git -C "$target_dir" checkout --force "$ref"
-    git -C "$target_dir" reset --hard "origin/${ref}"
-  fi
+  git -C "$target_dir" checkout --force "tags/${tag}" \
+    || err "Le tag ${tag} n'existe pas dans ${repo_url}"
 }
 
 install_cli_helper() {
@@ -295,9 +261,9 @@ case "\${1:-help}" in
     journalctl -u "\$SERVICE_NAME" -f
     ;;
   *)
-    echo "Commandes disponibles :"
-    echo "  linux-monitor version    Affiche les versions API & Panel (installée vs latest)"
-    echo "  linux-monitor update     Met à jour vers la dernière release vX.Y.Z"
+    echo "Linux-Monitor ${TAG} — Commandes disponibles :"
+    echo "  linux-monitor version    Affiche les versions API & Panel"
+    echo "  linux-monitor update     Met à jour Linux-Monitor"
     echo "  linux-monitor remove     Supprime Linux-Monitor du serveur"
     echo "  linux-monitor status     Statut du service systemd"
     echo "  linux-monitor restart    Redémarre le service"
@@ -309,7 +275,7 @@ EOF
 }
 
 # ------------------------------------------------------------------------------
-# Actions 1 & 2 : INSTALLER ou METTRE À JOUR (sur les tags latest vX.Y.Z)
+# Actions 1 & 2 : INSTALLER ou METTRE À JOUR (vers ${TAG})
 # ------------------------------------------------------------------------------
 if [[ "$ACTION" == "update" ]]; then
   if [[ ! -d "$INSTALL_DIR" ]]; then
@@ -329,34 +295,12 @@ fi
 
 install_packages
 ok "Dépendances prêtes : node $(node -v), dotnet $(dotnet --version)"
-
-LATEST_API_TAG="$(get_latest_tag "$API_REPO_SLUG")"
-LATEST_DASH_TAG="$(get_latest_tag "$DASHBOARD_REPO_SLUG")"
-
-if [[ -n "$LATEST_API_TAG" ]]; then
-  API_REF="$LATEST_API_TAG"
-  API_IS_TAG="true"
-  ok "Version latest API détectée : ${LATEST_API_TAG}"
-else
-  API_REF="$API_FALLBACK_BRANCH"
-  API_IS_TAG="false"
-  warn "Aucun tag vX.Y.Z trouvé pour l'API, utilisation de la branche ${API_FALLBACK_BRANCH}."
-fi
-
-if [[ -n "$LATEST_DASH_TAG" ]]; then
-  DASH_REF="$LATEST_DASH_TAG"
-  DASH_IS_TAG="true"
-  ok "Version latest Panel détectée : ${LATEST_DASH_TAG}"
-else
-  DASH_REF="$DASHBOARD_FALLBACK_BRANCH"
-  DASH_IS_TAG="false"
-  warn "Aucun tag vX.Y.Z trouvé pour le Panel, utilisation de la branche ${DASHBOARD_FALLBACK_BRANCH}."
-fi
+ok "Version à installer : ${TAG}"
 
 mkdir -p "$INSTALL_DIR/src" "$INSTALL_DIR/data" "$INSTALL_DIR/publish"
 
-sync_repo_to_ref "$API_REPO" "$INSTALL_DIR/src/api" "$API_REF" "$API_IS_TAG"
-sync_repo_to_ref "$DASHBOARD_REPO" "$INSTALL_DIR/src/dashboard" "$DASH_REF" "$DASH_IS_TAG"
+sync_repo_to_tag "$API_REPO" "$INSTALL_DIR/src/api" "$TAG"
+sync_repo_to_tag "$DASHBOARD_REPO" "$INSTALL_DIR/src/dashboard" "$TAG"
 
 # Conserver une copie locale du script pour les futures commandes `linux-monitor update`
 if [[ -f "$INSTALL_DIR/src/api/install.sh" ]]; then
@@ -364,13 +308,13 @@ if [[ -f "$INSTALL_DIR/src/api/install.sh" ]]; then
   chmod +x "$INSTALL_DIR/install.sh"
 fi
 
-log "Compilation du Dashboard (${DASH_REF})..."
+log "Compilation du Dashboard (${TAG})..."
 cd "$INSTALL_DIR/src/dashboard"
 npm ci --no-audit --no-fund || npm install --no-audit --no-fund
 npm run build
 ok "Dashboard compilé."
 
-log "Compilation et publication de l'API .NET 8 (${API_REF})..."
+log "Compilation et publication de l'API .NET 8 (${TAG})..."
 dotnet publish "$INSTALL_DIR/src/api/Linux-Monitor-API/Linux-Monitor-API.csproj" \
   -c Release \
   -o "$INSTALL_DIR/publish"
@@ -379,16 +323,14 @@ rm -rf "$INSTALL_DIR/publish/wwwroot"
 cp -r "$INSTALL_DIR/src/dashboard/dist" "$INSTALL_DIR/publish/wwwroot"
 
 # Enregistrer les versions installées (pour le panel web & la CLI SSH)
-RESOLVED_DASH_VER="${LATEST_DASH_TAG:-v1.0.0}"
-RESOLVED_API_VER="${LATEST_API_TAG:-v1.0.0}"
 cat > "$INSTALL_DIR/publish/wwwroot/version.json" <<EOF
 {
-  "version": "${RESOLVED_DASH_VER}"
+  "version": "${TAG}"
 }
 EOF
 cat > "$INSTALL_DIR/versions.env" <<EOF
-API_VERSION=${RESOLVED_API_VER}
-DASHBOARD_VERSION=${RESOLVED_DASH_VER}
+API_VERSION=${TAG}
+DASHBOARD_VERSION=${TAG}
 UPDATED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 EOF
 
@@ -438,8 +380,7 @@ else
 fi
 echo -e "${GREEN}======================================================================${NC}"
 echo -e "  Panel & API   : ${BLUE}http://${SERVER_IP}:${PORT}${NC}"
-echo -e "  Version API   : ${CYAN}${RESOLVED_API_VER}${NC}"
-echo -e "  Version Panel : ${CYAN}${RESOLVED_DASH_VER}${NC}"
+echo -e "  Version       : ${CYAN}${TAG}${NC}"
 echo -e "  Données       : ${INSTALL_DIR}/data (conservées lors des MAJ)"
 echo -e "  Version SSH   : linux-monitor version"
 echo -e "  Mise à jour   : sudo linux-monitor update"

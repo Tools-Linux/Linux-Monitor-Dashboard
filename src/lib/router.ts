@@ -8,7 +8,9 @@ export type Route =
   | 'network'
   | 'logs'
   | 'modules'
+  | 'accountLogs'
   | 'settings';
+
 
 const ROUTES: Route[] = [
   'dashboard',
@@ -18,8 +20,11 @@ const ROUTES: Route[] = [
   'network',
   'logs',
   'modules',
+  'accountLogs',
   'settings',
 ];
+
+const ROUTES: Route[] = ['dashboard', 'services', 'disks', 'processes', 'network', 'logs', 'accountLogs', 'settings'];
 
 function parseHash(): Route {
   const h = window.location.hash.replace(/^#\/?/, '') as Route;
