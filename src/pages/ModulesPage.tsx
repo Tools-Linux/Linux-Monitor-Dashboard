@@ -159,6 +159,9 @@ export function ModulesPage() {
 
   const installed = Boolean(summary?.installed);
   const running = Boolean(summary?.running);
+  const updateAvailable = Boolean(summary?.updateAvailable);
+  const updating = isBusy && summary?.busyAction === 'update';
+  const upToDate = installed && !updateAvailable && Boolean(summary?.latestVersion);
 
   return (
     <div className="space-y-6">
@@ -226,9 +229,15 @@ export function ModulesPage() {
                   </span>
                 )}
 
-                {summary?.updateAvailable && (
+                {installed && updateAvailable && (
                   <span className="chip bg-warn-500/15 text-[10px] text-warn-300 ring-1 ring-inset ring-warn-500/30">
-                    <ArrowUpCircle size={12} /> MAJ dispo ({summary.latestVersion})
+                    <ArrowUpCircle size={12} /> MAJ dispo ({summary?.latestVersion})
+                  </span>
+                )}
+
+                {upToDate && (
+                  <span className="chip bg-brand-500/10 text-[10px] text-brand-300 ring-1 ring-inset ring-brand-500/30">
+                    <CheckCircle2 size={12} /> À jour
                   </span>
                 )}
               </div>
@@ -310,24 +319,20 @@ export function ModulesPage() {
                   </>
                 )}
 
-                <button
-                  onClick={() => void handleUpdate()}
-                  disabled={isBusy}
-                  className={`btn py-1.5 text-xs disabled:opacity-50 ${
-                    summary?.updateAvailable
-                      ? 'bg-warn-500 text-ink-950 hover:bg-warn-400'
-                      : 'btn-ghost border border-ink-700'
-                  }`}
-                >
-                  {isBusy && summary?.busyAction === 'update' ? (
-                    <Loader2 size={13} className="animate-spin" />
-                  ) : (
-                    <ArrowUpCircle size={13} />
-                  )}
-                  {summary?.updateAvailable
-                    ? `Mettre à jour (${summary.latestVersion})`
-                    : 'Mettre à jour'}
-                </button>
+                {(updateAvailable || updating) && (
+                  <button
+                    onClick={() => void handleUpdate()}
+                    disabled={isBusy}
+                    className="btn bg-warn-500 py-1.5 text-xs text-ink-950 hover:bg-warn-400 disabled:opacity-50"
+                  >
+                    {updating ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <ArrowUpCircle size={13} />
+                    )}
+                    {updating ? 'Mise à jour…' : `Mettre à jour (${summary?.latestVersion})`}
+                  </button>
+                )}
 
                 {!confirmUninstall ? (
                   <button
