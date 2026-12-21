@@ -1,10 +1,12 @@
 import {
   Activity,
+  ArrowUpCircle,
   Cpu,
   HardDrive,
   Network,
   Power,
   Server,
+  Shield,
   Thermometer,
   Zap,
 } from 'lucide-react';
@@ -12,6 +14,7 @@ import { useMonitor } from '../lib/MonitorContext';
 import { fmtBytes, fmtMbps, pct, usageTone } from '../lib/format';
 import { Ring, Sparkline } from '../components/Charts';
 import { StatTile } from '../components/StatTile';
+import type { Route } from '../lib/router';
 
 const diskHealthMeta: Record<string, { cls: string; text: string }> = {
   ok: { cls: 'bg-brand-500/10 text-brand-300 ring-brand-500/30', text: 'Sain' },
@@ -19,7 +22,7 @@ const diskHealthMeta: Record<string, { cls: string; text: string }> = {
   critical: { cls: 'bg-err-500/10 text-err-300 ring-err-500/30', text: 'Critique' },
 };
 
-export function DashboardPage() {
+export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
   const {
     cpu,
     memory,
@@ -27,6 +30,7 @@ export function DashboardPage() {
     info,
     network,
     services,
+    sshMonitor,
     cpuHistory,
     memHistory,
     totalRxMbps,
@@ -248,6 +252,95 @@ export function DashboardPage() {
           )}
         </div>
       </div>
+
+      {/* Installed Modules Summary Card (SSH Monitor) */}
+      {sshMonitor?.summary.installed && (
+        <div className="card card-pad">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-500/10 text-brand-300 ring-1 ring-inset ring-brand-500/30">
+                <Shield size={18} />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm font-semibold text-white">Module : SSH Monitor</h2>
+                  <span
+                    className={`chip py-0.5 text-[10px] ring-1 ring-inset ${
+                      sshMonitor.summary.running
+                        ? 'bg-brand-500/10 text-brand-300 ring-brand-500/30'
+                        : 'bg-ink-700/60 text-ink-300 ring-ink-600'
+                    }`}
+                  >
+                    <span
+                      className={`dot ${
+                        sshMonitor.summary.running ? 'bg-brand-500' : 'bg-ink-400'
+                      }`}
+                    />
+                    {sshMonitor.summary.running ? 'Actif' : 'Arrêté'}
+                  </span>
+                  {sshMonitor.summary.installedVersion && (
+                    <span className="font-mono text-[11px] text-ink-400">
+                      {sshMonitor.summary.installedVersion}
+                    </span>
+                  )}
+                  {sshMonitor.summary.updateAvailable && (
+                    <span className="chip bg-warn-500/15 py-0.5 text-[10px] text-warn-300 ring-1 ring-inset ring-warn-500/30">
+                      <ArrowUpCircle size={11} /> MAJ {sshMonitor.summary.latestVersion}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 text-xs text-ink-400">
+                  Surveillance temps réel des connexions SSH & alertes Discord
+                </p>
+              </div>
+            </div>
+
+            {navigate && (
+              <button
+                onClick={() => navigate('modules')}
+                className="btn btn-ghost border border-ink-700 py-1.5 text-xs"
+              >
+                Gérer le module
+              </button>
+            )}
+          </div>
+
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-xl border border-ink-700/50 bg-ink-850/40 px-3 py-2.5">
+              <p className="text-[10px] uppercase tracking-wider text-ink-500">Sessions SSH</p>
+              <p className="mt-0.5 font-mono text-lg font-semibold text-accent-400">
+                {sshMonitor.stats.activeSessionsCount}
+              </p>
+            </div>
+            <div className="rounded-xl border border-ink-700/50 bg-ink-850/40 px-3 py-2.5">
+              <p className="text-[10px] uppercase tracking-wider text-ink-500">IPs Whitelist</p>
+              <p className="mt-0.5 font-mono text-lg font-semibold text-brand-300">
+                {sshMonitor.stats.whitelistCount}
+              </p>
+            </div>
+            <div className="rounded-xl border border-ink-700/50 bg-ink-850/40 px-3 py-2.5">
+              <p className="text-[10px] uppercase tracking-wider text-ink-500">Alertes récentes</p>
+              <p
+                className={`mt-0.5 font-mono text-lg font-semibold ${
+                  sshMonitor.stats.recentAlertsCount > 0 ? 'text-warn-400' : 'text-ink-200'
+                }`}
+              >
+                {sshMonitor.stats.recentAlertsCount}
+              </p>
+            </div>
+            <div className="rounded-xl border border-ink-700/50 bg-ink-850/40 px-3 py-2.5">
+              <p className="text-[10px] uppercase tracking-wider text-ink-500">Webhook Discord</p>
+              <p
+                className={`mt-0.5 text-sm font-semibold ${
+                  sshMonitor.stats.webhookConfigured ? 'text-brand-300' : 'text-warn-400'
+                }`}
+              >
+                {sshMonitor.stats.webhookConfigured ? 'Configuré' : 'Non configuré'}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-4">
         <div className="card card-pad">

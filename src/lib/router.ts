@@ -7,8 +7,22 @@ export type Route =
   | 'processes'
   | 'network'
   | 'logs'
+  | 'modules'
   | 'accountLogs'
   | 'settings';
+
+
+const ROUTES: Route[] = [
+  'dashboard',
+  'services',
+  'disks',
+  'processes',
+  'network',
+  'logs',
+  'modules',
+  'accountLogs',
+  'settings',
+];
 
 const ROUTES: Route[] = ['dashboard', 'services', 'disks', 'processes', 'network', 'logs', 'accountLogs', 'settings'];
 

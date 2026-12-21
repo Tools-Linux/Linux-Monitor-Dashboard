@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   Activity,
   ArrowUpCircle,
+  Blocks,
   HardDrive,
   ListTree,
   Loader2,
@@ -22,6 +23,8 @@ import { DisksPage } from './pages/DisksPage';
 import { ProcessesPage } from './pages/ProcessesPage';
 import { NetworkPage } from './pages/NetworkPage';
 import { LogsPage } from './pages/LogsPage';
+
+import { ModulesPage } from './pages/ModulesPage';
 import { AccountLogsPage } from './pages/AccountLogsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { LoginPage } from './pages/LoginPage';
@@ -33,6 +36,8 @@ const META: Record<Route, { title: string; subtitle: string }> = {
   processes: { title: 'Processus', subtitle: 'Top des processus actifs par ressource' },
   network: { title: 'Réseau', subtitle: 'Interfaces, trafic et connexions' },
   logs: { title: 'Journaux système', subtitle: 'Flux en direct des journaux unifiés' },
+
+  modules: { title: 'Modules', subtitle: 'Installer et piloter les outils de l’organisation Tools-Linux' },
   accountLogs: { title: 'Logs des comptes', subtitle: 'Journaux filtrés par compte utilisateur de la machine' },
   settings: { title: 'Paramètres', subtitle: 'Préférences, sécurité, alertes et versions' },
 };
@@ -44,6 +49,7 @@ const MOBILE_NAV: Array<{ id: Route; icon: React.ReactNode; label: string }> = [
   { id: 'processes', icon: <ListTree size={18} />, label: 'Proc.' },
   { id: 'network', icon: <Network size={18} />, label: 'Réseau' },
   { id: 'logs', icon: <ScrollText size={18} />, label: 'Logs' },
+  { id: 'modules', icon: <Blocks size={18} />, label: 'Modules' },
   { id: 'accountLogs', icon: <UserSearch size={18} />, label: 'Comptes' },
   { id: 'settings', icon: <Settings size={18} />, label: 'Réglages' },
 ];
@@ -127,12 +133,13 @@ function Shell() {
               </div>
             )}
 
-            {route === 'dashboard' && <DashboardPage />}
+            {route === 'dashboard' && <DashboardPage navigate={navigate} />}
             {route === 'services' && <ServicesPage />}
             {route === 'disks' && <DisksPage />}
             {route === 'processes' && <ProcessesPage />}
             {route === 'network' && <NetworkPage />}
             {route === 'logs' && <LogsPage />}
+            {route === 'modules' && <ModulesPage />}
             {route === 'accountLogs' && <AccountLogsPage />}
             {route === 'settings' && <SettingsPage />}
           </div>

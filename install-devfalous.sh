@@ -1,0 +1,349 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ==============================================================================
+# Linux-Monitor — Installation DEV (branches dev de l'API et du Panel)
+# Organisation : https://github.com/Tools-Linux
+# ==============================================================================
+
+BRANCH="devfalous"
+
+INSTALL_DIR="/opt/linux-monitor"
+SERVICE_NAME="linux-monitor"
+CLI_PATH="/usr/local/bin/linux-monitor"
+PORT="5000"
+
+API_REPO="https://github.com/Tools-Linux/Linux-Monitor-API.git"
+DASHBOARD_REPO="https://github.com/Tools-Linux/Linux-Monitor-Dashboard.git"
+
+ACTION=""
+
+GREEN='\033[0;32m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+YELLOW='\033[1;33m'
+RED='\033[0;31m'
+BOLD='\033[1m'
+NC='\033[0m'
+
+log()  { echo -e "${BLUE}[Linux-Monitor DEV]${NC} $*"; }
+ok()   { echo -e "${GREEN}[OK]${NC} $*"; }
+warn() { echo -e "${YELLOW}[WARN]${NC} $*"; }
+err()  { echo -e "${RED}[ERREUR]${NC} $*" >&2; exit 1; }
+
+usage() {
+  cat <<EOF
+Usage: sudo bash install-devfalous.sh [action] [options]
+
+Actions :
+  --install          Installe l'API et le Panel depuis la branche ${BRANCH}
+  --update           Met à jour depuis la branche ${BRANCH}
+  --remove           Supprime complètement Linux-Monitor (alias: --uninstall)
+  --version          Affiche les versions installées
+
+Options :
+  --port <PORT>      Port d'écoute HTTP (défaut: 5000)
+  --dir <PATH>       Répertoire d'installation (défaut: /opt/linux-monitor)
+  -h, --help         Affiche cette aide
+
+Sans argument, un menu interactif est proposé.
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --install|install) ACTION="install"; shift ;;
+    --update|update) ACTION="update"; shift ;;
+    --remove|remove|--uninstall|uninstall) ACTION="remove"; shift ;;
+    --version|version) ACTION="version"; shift ;;
+    --port)
+      PORT="${2:-}"
+      [[ "$PORT" =~ ^[0-9]+$ ]] || err "Port invalide : $PORT"
+      shift 2
+      ;;
+    --dir)
+      INSTALL_DIR="${2:-}"
+      [[ -n "$INSTALL_DIR" ]] || err "Répertoire invalide"
+      shift 2
+      ;;
+    -h|--help) usage; exit 0 ;;
+    *) err "Option inconnue : $1 (utilisez --help)" ;;
+  esac
+done
+
+show_versions() {
+  if [[ -f "${INSTALL_DIR}/versions.env" ]]; then
+    # shellcheck disable=SC1090
+    source "${INSTALL_DIR}/versions.env"
+    echo ""
+    echo -e "${BOLD}=== Versions Linux-Monitor ===${NC}"
+    echo -e "  API (.NET 8)    : ${CYAN}${API_VERSION:-inconnue}${NC}"
+    echo -e "  Panel Dashboard : ${CYAN}${DASHBOARD_VERSION:-inconnue}${NC}"
+    echo -e "  Mise à jour     : ${UPDATED_AT:-inconnue}"
+    echo ""
+  else
+    echo "Linux-Monitor n'est pas installé."
+  fi
+}
+
+if [[ "$ACTION" == "version" ]]; then
+  show_versions
+  exit 0
+fi
+
+if [[ -z "$ACTION" ]]; then
+  if [[ -r /dev/tty ]]; then
+    echo ""
+    echo -e "${YELLOW}${BOLD}====================================================${NC}"
+    echo -e "${YELLOW}${BOLD}    Linux-Monitor — Installation DEV (${BRANCH})      ${NC}"
+    echo -e "${YELLOW}${BOLD}====================================================${NC}"
+    echo "  1) Installer Linux-Monitor (branche ${BRANCH})"
+    echo "  2) Mettre à jour (branche ${BRANCH})"
+    echo "  3) Supprimer Linux-Monitor"
+    echo ""
+    read -r -p "Votre choix [1-3] : " choice < /dev/tty
+    case "$choice" in
+      1) ACTION="install" ;;
+      2) ACTION="update" ;;
+      3) ACTION="remove" ;;
+      *) err "Choix invalide : $choice" ;;
+    esac
+  else
+    usage
+    err "Mode non-interactif : précisez --install, --update ou --remove."
+  fi
+fi
+
+if [[ "${EUID}" -ne 0 ]]; then
+  err "Ce script doit être exécuté en root (ex: sudo bash install-devfalous.sh --${ACTION})."
+fi
+
+# ------------------------------------------------------------------------------
+# SUPPRIMER
+# ------------------------------------------------------------------------------
+if [[ "$ACTION" == "remove" ]]; then
+  log "Suppression complète de Linux-Monitor..."
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl stop "$SERVICE_NAME" 2>/dev/null || true
+    systemctl disable "$SERVICE_NAME" 2>/dev/null || true
+    rm -f "/etc/systemd/system/${SERVICE_NAME}.service"
+    systemctl daemon-reload 2>/dev/null || true
+  fi
+  rm -f "$CLI_PATH"
+  rm -rf "$INSTALL_DIR"
+  ok "Linux-Monitor (API, Panel, service systemd et CLI) a été supprimé."
+  exit 0
+fi
+
+# ------------------------------------------------------------------------------
+# Dépendances système (git, curl, Node.js 20, .NET 8 SDK)
+# ------------------------------------------------------------------------------
+install_packages() {
+  if command -v apt-get >/dev/null 2>&1; then
+    log "Vérification des paquets APT..."
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -qq
+    apt-get install -y -qq curl git ca-certificates gnupg
+
+    if ! command -v node >/dev/null 2>&1 || [[ "$(node -v | tr -d 'v' | cut -d. -f1)" -lt 18 ]]; then
+      log "Installation de Node.js 20 LTS..."
+      curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+      apt-get install -y -qq nodejs
+    fi
+
+    if ! command -v dotnet >/dev/null 2>&1 || ! dotnet --list-sdks | grep -q '^8\.'; then
+      log "Installation du SDK .NET 8..."
+      if apt-cache show dotnet-sdk-8.0 >/dev/null 2>&1; then
+        apt-get install -y -qq dotnet-sdk-8.0
+      else
+        curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
+        chmod +x /tmp/dotnet-install.sh
+        /tmp/dotnet-install.sh --channel 8.0 --install-dir /usr/share/dotnet
+        ln -sf /usr/share/dotnet/dotnet /usr/local/bin/dotnet
+        rm -f /tmp/dotnet-install.sh
+      fi
+    fi
+  elif command -v dnf >/dev/null 2>&1; then
+    log "Installation des dépendances via DNF..."
+    dnf install -y git curl nodejs npm dotnet-sdk-8.0
+  else
+    warn "Gestionnaire de paquets non reconnu (apt/dnf). Vérification des outils existants..."
+    for cmd in git curl node npm dotnet; do
+      command -v "$cmd" >/dev/null 2>&1 || err "Outil requis introuvable : $cmd"
+    done
+  fi
+}
+
+sync_repo_to_branch() {
+  local repo_url="$1"
+  local target_dir="$2"
+
+  if [[ -d "$target_dir/.git" ]]; then
+    log "Récupération de $(basename "$target_dir") (branche ${BRANCH})..."
+    git -C "$target_dir" fetch --force origin "${BRANCH}"
+  else
+    log "Clonage de $(basename "$target_dir") (branche ${BRANCH})..."
+    git clone --branch "${BRANCH}" "$repo_url" "$target_dir" \
+      || err "Impossible de cloner la branche ${BRANCH} de ${repo_url}"
+    git -C "$target_dir" fetch --force origin "${BRANCH}"
+  fi
+
+  git -C "$target_dir" checkout --force -B "${BRANCH}" FETCH_HEAD
+}
+
+repo_version() {
+  echo "${BRANCH}-$(git -C "$1" rev-parse --short HEAD)"
+}
+
+install_cli_helper() {
+  cat > "$CLI_PATH" <<EOF
+#!/usr/bin/env bash
+set -euo pipefail
+INSTALL_DIR="${INSTALL_DIR}"
+SERVICE_NAME="${SERVICE_NAME}"
+
+case "\${1:-help}" in
+  version|-v|--version)
+    bash "\${INSTALL_DIR}/install.sh" --version
+    ;;
+  update)
+    shift || true
+    exec bash "\${INSTALL_DIR}/install.sh" --update "\$@"
+    ;;
+  remove|uninstall)
+    shift || true
+    exec bash "\${INSTALL_DIR}/install.sh" --remove "\$@"
+    ;;
+  status)
+    systemctl status "\$SERVICE_NAME" --no-pager
+    ;;
+  restart)
+    systemctl restart "\$SERVICE_NAME"
+    echo "Service \$SERVICE_NAME redémarré."
+    ;;
+  logs)
+    journalctl -u "\$SERVICE_NAME" -f
+    ;;
+  *)
+    echo "Linux-Monitor (branche ${BRANCH}) — Commandes disponibles :"
+    echo "  linux-monitor version    Affiche les versions API & Panel"
+    echo "  linux-monitor update     Met à jour depuis la branche ${BRANCH}"
+    echo "  linux-monitor remove     Supprime Linux-Monitor du serveur"
+    echo "  linux-monitor status     Statut du service systemd"
+    echo "  linux-monitor restart    Redémarre le service"
+    echo "  linux-monitor logs       Affiche les logs en direct"
+    ;;
+esac
+EOF
+  chmod +x "$CLI_PATH"
+}
+
+# ------------------------------------------------------------------------------
+# INSTALLER ou METTRE À JOUR (branche dev)
+# ------------------------------------------------------------------------------
+if [[ "$ACTION" == "update" ]]; then
+  if [[ ! -d "$INSTALL_DIR" ]]; then
+    warn "Aucune installation détectée dans ${INSTALL_DIR}. Bascule en mode installation..."
+    ACTION="install"
+  elif [[ -f "/etc/systemd/system/${SERVICE_NAME}.service" ]]; then
+    # Conserver le port déjà configuré
+    EXISTING_PORT="$(grep -E '^Environment=PORT=' "/etc/systemd/system/${SERVICE_NAME}.service" | cut -d= -f3 || true)"
+    if [[ -n "$EXISTING_PORT" ]]; then PORT="$EXISTING_PORT"; fi
+  fi
+fi
+
+install_packages
+ok "Dépendances prêtes : node $(node -v), dotnet $(dotnet --version)"
+
+mkdir -p "$INSTALL_DIR/src" "$INSTALL_DIR/data" "$INSTALL_DIR/publish"
+
+sync_repo_to_branch "$API_REPO" "$INSTALL_DIR/src/api"
+sync_repo_to_branch "$DASHBOARD_REPO" "$INSTALL_DIR/src/dashboard"
+
+API_VER="$(repo_version "$INSTALL_DIR/src/api")"
+DASH_VER="$(repo_version "$INSTALL_DIR/src/dashboard")"
+ok "API : ${API_VER} · Panel : ${DASH_VER}"
+
+# Garder ce script pour `linux-monitor update` (reste sur la branche dev)
+if [[ -f "$INSTALL_DIR/src/api/install-devfalous.sh" ]]; then
+  cp "$INSTALL_DIR/src/api/install-devfalous.sh" "$INSTALL_DIR/install.sh"
+  chmod +x "$INSTALL_DIR/install.sh"
+fi
+
+log "Compilation du Dashboard (${DASH_VER})..."
+cd "$INSTALL_DIR/src/dashboard"
+npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+npm run build
+ok "Dashboard compilé."
+
+log "Compilation et publication de l'API .NET 8 (${API_VER})..."
+dotnet publish "$INSTALL_DIR/src/api/Linux-Monitor-API/Linux-Monitor-API.csproj" \
+  -c Release \
+  -o "$INSTALL_DIR/publish"
+
+rm -rf "$INSTALL_DIR/publish/wwwroot"
+cp -r "$INSTALL_DIR/src/dashboard/dist" "$INSTALL_DIR/publish/wwwroot"
+
+cat > "$INSTALL_DIR/publish/wwwroot/version.json" <<EOF
+{
+  "version": "${DASH_VER}"
+}
+EOF
+cat > "$INSTALL_DIR/versions.env" <<EOF
+API_VERSION=${API_VER}
+DASHBOARD_VERSION=${DASH_VER}
+UPDATED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+EOF
+
+install_cli_helper
+ok "CLI SSH installée : ${CLI_PATH}"
+
+if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
+  log "Configuration du service systemd (${SERVICE_NAME}.service)..."
+  cat > "/etc/systemd/system/${SERVICE_NAME}.service" <<EOF
+[Unit]
+Description=Linux-Monitor (API + Web Dashboard)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=${INSTALL_DIR}/publish
+ExecStart=$(command -v dotnet) ${INSTALL_DIR}/publish/Linux-Monitor-API.dll
+Restart=always
+RestartSec=5
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=PORT=${PORT}
+Environment=FRONTEND_DIST_PATH=${INSTALL_DIR}/publish/wwwroot
+Environment=DATA_DIR=${INSTALL_DIR}/data
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+  systemctl daemon-reload
+  systemctl enable "${SERVICE_NAME}.service"
+  systemctl restart "${SERVICE_NAME}.service"
+  ok "Service ${SERVICE_NAME}.service démarré !"
+else
+  warn "systemd n'est pas actif sur cet environnement. Lancement manuel possible via :"
+  echo "  PORT=${PORT} FRONTEND_DIST_PATH=${INSTALL_DIR}/publish/wwwroot DATA_DIR=${INSTALL_DIR}/data dotnet ${INSTALL_DIR}/publish/Linux-Monitor-API.dll"
+fi
+
+SERVER_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
+SERVER_IP="${SERVER_IP:-localhost}"
+
+echo ""
+echo -e "${YELLOW}======================================================================${NC}"
+if [[ "$ACTION" == "update" ]]; then
+  echo -e "${YELLOW}  Linux-Monitor DEV mis à jour avec succès !${NC}"
+else
+  echo -e "${YELLOW}  Linux-Monitor DEV installé avec succès !${NC}"
+fi
+echo -e "${YELLOW}======================================================================${NC}"
+echo -e "  Panel & API   : ${BLUE}http://${SERVER_IP}:${PORT}${NC}"
+echo -e "  Version API   : ${CYAN}${API_VER}${NC}"
+echo -e "  Version Panel : ${CYAN}${DASH_VER}${NC}"
+echo -e "  Données       : ${INSTALL_DIR}/data (conservées lors des MAJ)"
+echo -e "  Mise à jour   : sudo linux-monitor update"
+echo -e "  Suppression   : sudo linux-monitor remove"
+echo -e "${YELLOW}======================================================================${NC}"
