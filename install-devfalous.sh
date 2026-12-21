@@ -6,7 +6,7 @@ set -euo pipefail
 # Organisation : https://github.com/Tools-Linux
 # ==============================================================================
 
-BRANCH="dev"
+BRANCH="devfalous"
 
 INSTALL_DIR="/opt/linux-monitor"
 SERVICE_NAME="linux-monitor"
