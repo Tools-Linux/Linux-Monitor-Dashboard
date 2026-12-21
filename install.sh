@@ -63,7 +63,7 @@ get_latest_tag() {
 }
 
 fetch_latest_versions() {
-  log "Récupération de la dernière version sur GitHub..."
+  log "Récupération de la dernière version sur GitHub..." >&2
   LATEST_API_TAG="$(get_latest_tag "$API_REPO_SLUG")"
   LATEST_DASH_TAG="$(get_latest_tag "$DASHBOARD_REPO_SLUG")"
   LATEST_LABEL="${LATEST_API_TAG:-inconnue}"
