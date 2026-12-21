@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ==============================================================================
-# Linux-Monitor — Installation, Mise à jour (latest vX.Y.Z) & Suppression
+# Linux-Monitor — Installation, Mise à jour (dernière release) & Suppression
 # Organisation : https://github.com/Tools-Linux
 # ==============================================================================
 
@@ -33,13 +33,48 @@ ok()   { echo -e "${GREEN}[OK]${NC} $*"; }
 warn() { echo -e "${YELLOW}[WARN]${NC} $*"; }
 err()  { echo -e "${RED}[ERREUR]${NC} $*" >&2; exit 1; }
 
+# ------------------------------------------------------------------------------
+# Résolution de la dernière version taguée (format vX.Y.Z) via GitHub Releases
+# ------------------------------------------------------------------------------
+get_latest_tag() {
+  local repo_slug="$1"
+  local tag=""
+
+  command -v curl >/dev/null 2>&1 || { echo ""; return 0; }
+
+  # 1. Priorité à la release GitHub "latest"
+  tag="$(curl -fsSL -H "User-Agent: Linux-Monitor-Installer" \
+    "https://api.github.com/repos/${repo_slug}/releases/latest" 2>/dev/null \
+    | grep -m1 '"tag_name"' \
+    | sed -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/' || true)"
+
+  # 2. Repli sur le tag semver vX.Y.Z le plus récent
+  if [[ -z "$tag" ]]; then
+    tag="$(curl -fsSL -H "User-Agent: Linux-Monitor-Installer" \
+      "https://api.github.com/repos/${repo_slug}/tags?per_page=30" 2>/dev/null \
+      | grep '"name"' \
+      | sed -E 's/.*"name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/' \
+      | grep -E '^[vV][0-9]+\.[0-9]+\.[0-9]+$' \
+      | sort -V \
+      | tail -n 1 || true)"
+  fi
+
+  echo "$tag"
+}
+
+fetch_latest_versions() {
+  LATEST_API_TAG="$(get_latest_tag "$API_REPO_SLUG")"
+  LATEST_DASH_TAG="$(get_latest_tag "$DASHBOARD_REPO_SLUG")"
+  LATEST_LABEL="${LATEST_API_TAG:-inconnue}"
+}
+
 usage() {
   cat <<EOF
 Usage: sudo bash install.sh [action] [options]
 
 Actions (3 options) :
-  --install          Installe l'API et le Panel (dernière release vX.Y.Z)
-  --update           Met à jour l'API et le Panel vers la dernière release vX.Y.Z
+  --install          Installe l'API et le Panel (dernière release ${LATEST_LABEL})
+  --update           Met à jour l'API et le Panel vers la dernière release ${LATEST_LABEL}
   --remove           Supprime complètement Linux-Monitor (alias: --uninstall)
   --version          Affiche les versions installées et les dernières releases GitHub
 
@@ -81,8 +116,8 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     -h|--help)
-      usage
-      exit 0
+      ACTION="help"
+      shift
       ;;
     *)
       err "Option inconnue : $1 (utilisez --help)"
@@ -90,32 +125,18 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-# ------------------------------------------------------------------------------
-# Résolution de la dernière version taguée (format vX.Y.Z) via GitHub Releases
-# ------------------------------------------------------------------------------
-get_latest_tag() {
-  local repo_slug="$1"
-  local tag=""
+# Récupération de la dernière version dès le lancement (sauf suppression)
+LATEST_API_TAG=""
+LATEST_DASH_TAG=""
+LATEST_LABEL="inconnue"
+if [[ "$ACTION" != "remove" ]]; then
+  fetch_latest_versions
+fi
 
-  # 1. Priorité à la release GitHub "latest"
-  tag="$(curl -fsSL -H "User-Agent: Linux-Monitor-Installer" \
-    "https://api.github.com/repos/${repo_slug}/releases/latest" 2>/dev/null \
-    | grep -m1 '"tag_name"' \
-    | sed -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/' || true)"
-
-  # 2. Repli sur le tag semver vX.Y.Z le plus récent
-  if [[ -z "$tag" ]]; then
-    tag="$(curl -fsSL -H "User-Agent: Linux-Monitor-Installer" \
-      "https://api.github.com/repos/${repo_slug}/tags?per_page=30" 2>/dev/null \
-      | grep '"name"' \
-      | sed -E 's/.*"name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/' \
-      | grep -E '^[vV][0-9]+\.[0-9]+\.[0-9]+$' \
-      | sort -V \
-      | tail -n 1 || true)"
-  fi
-
-  echo "$tag"
-}
+if [[ "$ACTION" == "help" ]]; then
+  usage
+  exit 0
+fi
 
 show_versions() {
   local cur_api="non installée"
@@ -128,9 +149,8 @@ show_versions() {
     cur_dash="${DASHBOARD_VERSION:-inconnue}"
   fi
 
-  local latest_api latest_dash
-  latest_api="$(get_latest_tag "$API_REPO_SLUG")"
-  latest_dash="$(get_latest_tag "$DASHBOARD_REPO_SLUG")"
+  local latest_api="$LATEST_API_TAG"
+  local latest_dash="$LATEST_DASH_TAG"
 
   echo ""
   echo -e "${BOLD}=== Versions Linux-Monitor ===${NC}"
@@ -157,8 +177,10 @@ if [[ -z "$ACTION" ]]; then
     echo -e "${GREEN}${BOLD}====================================================${NC}"
     echo -e "${GREEN}${BOLD}       Linux-Monitor — Gestionnaire Serveur         ${NC}"
     echo -e "${GREEN}${BOLD}====================================================${NC}"
-    echo "  1) Installer Linux-Monitor (API + Panel)"
-    echo "  2) Mettre à jour (vers la dernière version vX.Y.Z)"
+    echo -e "  Dernière version disponible : ${CYAN}${LATEST_LABEL}${NC}"
+    echo ""
+    echo "  1) Installer Linux-Monitor ${LATEST_LABEL} (API + Panel)"
+    echo "  2) Mettre à jour (vers la dernière version ${LATEST_LABEL})"
     echo "  3) Supprimer Linux-Monitor"
     echo ""
     read -r -p "Votre choix [1-3] : " choice < /dev/tty
@@ -295,9 +317,10 @@ case "\${1:-help}" in
     journalctl -u "\$SERVICE_NAME" -f
     ;;
   *)
+    LATEST="\$(curl -fsSL -H "User-Agent: Linux-Monitor-CLI" "https://api.github.com/repos/${API_REPO_SLUG}/releases/latest" 2>/dev/null | grep -m1 '"tag_name"' | cut -d'"' -f4 || true)"
     echo "Commandes disponibles :"
     echo "  linux-monitor version    Affiche les versions API & Panel (installée vs latest)"
-    echo "  linux-monitor update     Met à jour vers la dernière release vX.Y.Z"
+    echo "  linux-monitor update     Met à jour vers la dernière release \${LATEST:-inconnue}"
     echo "  linux-monitor remove     Supprime Linux-Monitor du serveur"
     echo "  linux-monitor status     Statut du service systemd"
     echo "  linux-monitor restart    Redémarre le service"
@@ -309,7 +332,7 @@ EOF
 }
 
 # ------------------------------------------------------------------------------
-# Actions 1 & 2 : INSTALLER ou METTRE À JOUR (sur les tags latest vX.Y.Z)
+# Actions 1 & 2 : INSTALLER ou METTRE À JOUR (sur la dernière release)
 # ------------------------------------------------------------------------------
 if [[ "$ACTION" == "update" ]]; then
   if [[ ! -d "$INSTALL_DIR" ]]; then
@@ -330,8 +353,10 @@ fi
 install_packages
 ok "Dépendances prêtes : node $(node -v), dotnet $(dotnet --version)"
 
-LATEST_API_TAG="$(get_latest_tag "$API_REPO_SLUG")"
-LATEST_DASH_TAG="$(get_latest_tag "$DASHBOARD_REPO_SLUG")"
+# Nouvelle tentative si curl n'était pas encore installé au lancement
+if [[ -z "$LATEST_API_TAG" || -z "$LATEST_DASH_TAG" ]]; then
+  fetch_latest_versions
+fi
 
 if [[ -n "$LATEST_API_TAG" ]]; then
   API_REF="$LATEST_API_TAG"
