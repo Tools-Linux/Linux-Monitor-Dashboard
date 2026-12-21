@@ -559,10 +559,11 @@ export function SettingsPage() {
           </div>
 
           <div className="rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2.5 text-xs">
-            <p className="text-ink-300">Commandes SSH utiles :</p>
+            <p className="text-ink-300">Commandes utiles :</p>
             <div className="mt-1.5 space-y-1 font-mono text-[11px] text-brand-300">
               <p>linux-monitor version</p>
               <p>sudo linux-monitor update</p>
+              <p>linux-monitor</p>
             </div>
           </div>
 

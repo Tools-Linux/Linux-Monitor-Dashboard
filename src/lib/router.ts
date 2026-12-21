@@ -12,18 +12,6 @@ export type Route =
   | 'settings';
 
 
-const ROUTES: Route[] = [
-  'dashboard',
-  'services',
-  'disks',
-  'processes',
-  'network',
-  'logs',
-  'modules',
-  'accountLogs',
-  'settings',
-];
-
 const ROUTES: Route[] = ['dashboard', 'services', 'disks', 'processes', 'network', 'logs', 'accountLogs', 'settings'];
 
 function parseHash(): Route {
