@@ -208,6 +208,55 @@ export type DiskFoldersSnapshot = {
   folders: DiskFolderEntry[];
 };
 
+export type ModuleSummary = {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  repo: string;
+  repoUrl: string;
+  installed: boolean;
+  running: boolean;
+  serviceStatus: string;
+  installedVersion: string | null;
+  latestVersion: string | null;
+  updateAvailable: boolean;
+  releaseUrl: string;
+  busy: boolean;
+  busyAction: string | null;
+  lastTaskState: string;
+  lastTaskMessage: string;
+  lastTaskLog: string;
+};
+
+export type SshMonitorConfig = {
+  webhookUrl: string;
+  whitelist: string[];
+};
+
+export type SshConnectedUser = {
+  user: string;
+  ip: string;
+  tty: string;
+  since: string;
+  duration: string;
+};
+
+export type SshMonitorStats = {
+  whitelistCount: number;
+  activeSessionsCount: number;
+  recentAlertsCount: number;
+  webhookConfigured: boolean;
+};
+
+export type SshMonitorDetails = {
+  summary: ModuleSummary;
+  config: SshMonitorConfig;
+  stats: SshMonitorStats;
+  connectedUsers: SshConnectedUser[];
+  recentLogs: string[];
+};
+
 export type AuthStatusResponse = {
   enabled: boolean;
   authenticated: boolean;
@@ -507,5 +556,99 @@ export async function testDiscordWebhook(
   return {
     ok: response.ok && Boolean(data.ok),
     message: data.message ?? (response.ok ? 'Test envoyé !' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+// --- Modules (Tools-Linux) ---
+
+export function getModules(force = false, signal?: AbortSignal) {
+  return fetchJson<{ modules: ModuleSummary[] }>(`/modules${force ? '?force=true' : ''}`, signal);
+}
+
+export function getSshMonitorDetails(force = false, signal?: AbortSignal) {
+  return fetchJson<SshMonitorDetails>(`/modules/ssh-monitor${force ? '?force=true' : ''}`, signal);
+}
+
+async function postModuleAction(path: string, body?: unknown): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(`${getApiBaseUrl()}${path}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(body !== undefined ? { 'Content-Type': 'application/json' } : undefined),
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const data = (await response.json()) as { ok?: boolean; message?: string };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'OK' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+export function installSshMonitor() {
+  return postModuleAction('/modules/ssh-monitor/install');
+}
+
+export function updateSshMonitor() {
+  return postModuleAction('/modules/ssh-monitor/update');
+}
+
+export function uninstallSshMonitor() {
+  return postModuleAction('/modules/ssh-monitor/uninstall');
+}
+
+export function controlSshMonitorService(action: 'start' | 'stop' | 'restart') {
+  return postModuleAction(`/modules/ssh-monitor/service/${encodeURIComponent(action)}`);
+}
+
+export async function updateSshMonitorConfig(payload: {
+  webhookUrl?: string;
+  whitelist?: string[];
+}): Promise<{ ok: boolean; message: string; config?: SshMonitorConfig }> {
+  const response = await fetch(`${getApiBaseUrl()}/modules/ssh-monitor/config`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const data = (await response.json()) as { ok?: boolean; message?: string; config?: SshMonitorConfig };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Enregistré.' : `Erreur HTTP ${response.status}`),
+    config: data.config,
+  };
+}
+
+export async function addSshWhitelistIp(
+  ip: string
+): Promise<{ ok: boolean; message: string; config?: SshMonitorConfig }> {
+  const response = await fetch(`${getApiBaseUrl()}/modules/ssh-monitor/whitelist`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ ip }),
+  });
+  const data = (await response.json()) as { ok?: boolean; message?: string; config?: SshMonitorConfig };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'IP ajoutée.' : `Erreur HTTP ${response.status}`),
+    config: data.config,
+  };
+}
+
+export async function removeSshWhitelistIp(
+  ip: string
+): Promise<{ ok: boolean; message: string; config?: SshMonitorConfig }> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/modules/ssh-monitor/whitelist/${encodeURIComponent(ip)}`,
+    {
+      method: 'DELETE',
+      credentials: 'include',
+      headers: authHeaders(),
+    }
+  );
+  const data = (await response.json()) as { ok?: boolean; message?: string; config?: SshMonitorConfig };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'IP retirée.' : `Erreur HTTP ${response.status}`),
+    config: data.config,
   };
 }

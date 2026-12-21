@@ -3,7 +3,9 @@ import {
   getAuthStatus,
   getConfiguredOrigin,
   getDashboardSnapshot,
+  getModules,
   getServicesSnapshot,
+  getSshMonitorDetails,
   getVersionInfo,
   getWsUrl,
   logout as apiLogout,
@@ -14,10 +16,12 @@ import {
   type DiskSnapshot,
   type InformationSnapshot,
   type MemorySnapshot,
+  type ModuleSummary,
   type NetworkInterface,
   type ProcessesSnapshot,
   type ServiceItem,
   type ServicesSnapshot,
+  type SshMonitorDetails,
   type SystemVersionInfo,
 } from './apiService';
 
@@ -72,11 +76,14 @@ interface MonitorContextValue {
   settings: MonitorSettings;
   versionInfo: SystemVersionInfo | null;
   checkingVersion: boolean;
+  modules: ModuleSummary[];
+  sshMonitor: SshMonitorDetails | null;
   auth: AuthState;
   updateSettings: (patch: Partial<MonitorSettings>) => void;
   updateThresholds: (patch: Partial<MonitorSettings['thresholds']>) => void;
   refreshNow: () => Promise<void>;
   refreshVersionInfo: (force?: boolean) => Promise<void>;
+  refreshModules: (force?: boolean) => Promise<void>;
   refreshAuth: () => Promise<void>;
   logoutUser: () => Promise<void>;
 }
@@ -284,6 +291,9 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
   const [versionInfo, setVersionInfo] = useState<SystemVersionInfo | null>(null);
   const [checkingVersion, setCheckingVersion] = useState(false);
 
+  const [modules, setModules] = useState<ModuleSummary[]>([]);
+  const [sshMonitor, setSshMonitor] = useState<SshMonitorDetails | null>(null);
+
   const [auth, setAuth] = useState<AuthState>({
     loading: true,
     enabled: false,
@@ -390,6 +400,23 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
 
   const canConnectProtected = !auth.loading && (!auth.enabled || auth.authenticated);
 
+  const refreshModules = useCallback(
+    async (force = false) => {
+      if (!canConnectProtected) return;
+      try {
+        const [modsRes, sshRes] = await Promise.all([
+          getModules(force),
+          getSshMonitorDetails(force),
+        ]);
+        setModules(modsRes.modules);
+        setSshMonitor(sshRes);
+      } catch {
+        // ignore transient errors
+      }
+    },
+    [canConnectProtected]
+  );
+
   const refreshNow = useCallback(async () => {
     if (!canConnectProtected) return;
     setIsRefreshing(true);
@@ -400,6 +427,7 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       ]);
       applyDashboardPayload(dash);
       if (svc) setServices(normalizeServices(svc));
+      void refreshModules(false);
     } catch (err) {
       if (err instanceof Error && err.message === 'HTTP 401') {
         void refreshAuth();
@@ -407,7 +435,7 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsRefreshing(false);
     }
-  }, [applyDashboardPayload, canConnectProtected, refreshAuth]);
+  }, [applyDashboardPayload, canConnectProtected, refreshAuth, refreshModules]);
 
   // Initial REST bootstrap when authenticated
   useEffect(() => {
@@ -626,11 +654,14 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       settings,
       versionInfo,
       checkingVersion,
+      modules,
+      sshMonitor,
       auth,
       updateSettings,
       updateThresholds,
       refreshNow,
       refreshVersionInfo,
+      refreshModules,
       refreshAuth,
       logoutUser,
     }),
@@ -655,11 +686,14 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       settings,
       versionInfo,
       checkingVersion,
+      modules,
+      sshMonitor,
       auth,
       updateSettings,
       updateThresholds,
       refreshNow,
       refreshVersionInfo,
+      refreshModules,
       refreshAuth,
       logoutUser,
     ]

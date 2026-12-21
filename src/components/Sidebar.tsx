@@ -1,6 +1,7 @@
 import {
   Activity,
   ArrowUpCircle,
+  Blocks,
   Cpu,
   HardDrive,
   ListTree,
@@ -27,11 +28,12 @@ const NAV: Array<{ id: Route; label: string; icon: React.ReactNode }> = [
   { id: 'processes', label: 'Processus', icon: <ListTree size={18} /> },
   { id: 'network', label: 'Réseau', icon: <Network size={18} /> },
   { id: 'logs', label: 'Journaux', icon: <ScrollText size={18} /> },
+  { id: 'modules', label: 'Modules', icon: <Blocks size={18} /> },
   { id: 'settings', label: 'Paramètres', icon: <Settings size={18} /> },
 ];
 
 export function Sidebar({ route, navigate }: SidebarProps) {
-  const { cpu, memory, disk, status, versionInfo } = useMonitor();
+  const { cpu, memory, disk, status, versionInfo, modules } = useMonitor();
 
   const cpuPct = cpu?.usage ?? 0;
   const memPct = memory?.usage ?? 0;
@@ -39,6 +41,7 @@ export function Sidebar({ route, navigate }: SidebarProps) {
   const hostname = cpu?.host || 'Connexion…';
 
   const hasUpdate = Boolean(versionInfo?.dashboard.updateAvailable || versionInfo?.api.updateAvailable);
+  const hasModuleUpdate = modules.some((m) => m.installed && m.updateAvailable);
 
   const statusDot =
     status === 'connected'
@@ -74,10 +77,17 @@ export function Sidebar({ route, navigate }: SidebarProps) {
           <button
             key={item.id}
             onClick={() => navigate(item.id)}
-            className={`nav-link ${route === item.id ? 'nav-link-active' : ''}`}
+            className={`nav-link justify-between ${route === item.id ? 'nav-link-active' : ''}`}
           >
-            <span className={route === item.id ? 'text-brand-300' : 'text-ink-400'}>{item.icon}</span>
-            {item.label}
+            <span className="flex items-center gap-3">
+              <span className={route === item.id ? 'text-brand-300' : 'text-ink-400'}>{item.icon}</span>
+              {item.label}
+            </span>
+            {item.id === 'modules' && hasModuleUpdate && (
+              <span className="rounded-full bg-warn-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-warn-300">
+                MAJ
+              </span>
+            )}
           </button>
         ))}
       </nav>
