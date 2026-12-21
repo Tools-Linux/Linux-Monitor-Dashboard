@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, RefreshCw, User } from 'lucide-react';
-import { getAccountLogs, getAccounts, type AccountItem, type ApiLogEntry } from '../lib/apiService';
+import { getAccounts, getWsUrl, type AccountItem, type ApiLogEntry } from '../lib/apiService';
 
 type LogLevel = 'info' | 'warn' | 'error' | 'debug';
 type Filter = 'all' | LogLevel;
@@ -20,8 +20,6 @@ type UiLogEntry = {
   unit: string;
   message: string;
 };
-
-const REFRESH_MS = 5000;
 
 function normalizeLevel(value: string): LogLevel {
   const level = (value ?? '').toLowerCase();
@@ -91,36 +89,59 @@ export function AccountLogsPage() {
     return () => controller.abort();
   }, []);
 
-  // Logs du compte sélectionné (rafraîchis toutes les 5 s sauf en pause)
+  // Commandes du compte sélectionné : WebSocket, l'API n'envoie que quand il y a du nouveau
   useEffect(() => {
     if (!selected) return;
-    let controller = new AbortController();
-
-    const load = (showSpinner: boolean) => {
-      controller.abort();
-      controller = new AbortController();
-      if (showSpinner) setLoading(true);
-      getAccountLogs(selected, 200, controller.signal)
-        .then((res) => {
-          if (res.source) setSource(res.source);
-          setLogs(Array.isArray(res.logs) ? mapLogs(res.logs) : []);
-          setLogsError(false);
-        })
-        .catch((e) => {
-          if (e?.name !== 'AbortError') setLogsError(true);
-        })
-        .finally(() => setLoading(false));
-    };
+    let closed = false;
+    let socket: WebSocket | null = null;
+    let retryTimer: number | null = null;
 
     setLogs([]);
-    load(true);
-    const timer = window.setInterval(() => {
-      if (!pausedRef.current) load(false);
-    }, REFRESH_MS);
+    setSource('');
+    setLogsError(false);
+    setLoading(true);
+
+    const connect = () => {
+      if (closed) return;
+      try {
+        socket = new WebSocket(getWsUrl(`/accounts/${encodeURIComponent(selected)}/commands`));
+      } catch {
+        retryTimer = window.setTimeout(connect, 3000);
+        return;
+      }
+
+      socket.onopen = () => setLogsError(false);
+
+      socket.onmessage = (event) => {
+        if (pausedRef.current) return;
+        try {
+          const message = JSON.parse(event.data);
+          const payload = message.commands;
+          if (message.type === 'commands' && payload && Array.isArray(payload.logs)) {
+            setSource(payload.source ?? '');
+            setLogs(mapLogs(payload.logs));
+            setLoading(false);
+          }
+        } catch {
+          // ignore
+        }
+      };
+
+      socket.onerror = () => socket?.close();
+      socket.onclose = () => {
+        if (closed) return;
+        setLoading(false);
+        setLogsError(true);
+        retryTimer = window.setTimeout(connect, 3000);
+      };
+    };
+
+    connect();
 
     return () => {
-      window.clearInterval(timer);
-      controller.abort();
+      closed = true;
+      if (retryTimer) window.clearTimeout(retryTimer);
+      socket?.close();
     };
   }, [selected, refreshKey]);
 
@@ -232,7 +253,7 @@ export function AccountLogsPage() {
             {selected ? (
               <>
                 <span className="font-semibold text-ink-200">{selected}</span> · {filteredLogs.length} entrées ·{' '}
-                {paused ? 'flux en pause' : 'rafraîchi toutes les 5 s'}
+                {paused ? 'flux en pause' : 'flux en direct'}
               </>
             ) : (
               'Aucun compte sélectionné'
@@ -262,11 +283,11 @@ export function AccountLogsPage() {
             {filteredLogs.length === 0 && (
               <p className="py-10 text-center font-sans text-sm text-ink-400">
                 {logsError
-                  ? 'Impossible de charger les journaux de ce compte.'
+                  ? 'Connexion au flux perdue, nouvelle tentative…'
                   : loading
-                    ? 'Chargement des journaux…'
+                    ? 'Chargement des commandes…'
                     : logs.length === 0
-                      ? 'Aucun journal pour ce compte.'
+                      ? 'Aucune commande pour ce compte.'
                       : 'Aucune entrée ne correspond.'}
               </p>
             )}
