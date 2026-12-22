@@ -3,6 +3,7 @@ import {
   Activity,
   ArrowUpCircle,
   Blocks,
+  FileClock,
   HardDrive,
   ListTree,
   Loader2,
@@ -27,6 +28,7 @@ import { LogsPage } from './pages/LogsPage';
 import { ModulesPage } from './pages/ModulesPage';
 import { SshMonitorPage } from './pages/SshMonitorPage';
 import { AccountLogsPage } from './pages/AccountLogsPage';
+import { AuditPage } from './pages/AuditPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { LoginPage } from './pages/LoginPage';
 
@@ -38,6 +40,7 @@ const META: Record<Route, { title: string; subtitle: string }> = {
   network: { title: 'Réseau', subtitle: 'Interfaces, trafic et connexions' },
   logs: { title: 'Journaux système', subtitle: 'Flux en direct des journaux unifiés' },
   accountLogs: { title: 'Logs des comptes', subtitle: 'Journaux filtrés par compte utilisateur de la machine' },
+  audit: { title: "Journal d'audit", subtitle: 'Connexions au panel, tentatives échouées, actions services, modules et sécurité' },
   modules: { title: 'Modules', subtitle: 'Catalogue, installation et mise à jour des outils Tools-Linux' },
   'ssh-monitor': { title: 'SSH Monitor', subtitle: 'Surveillance temps réel des connexions SSH, whitelist et alertes Discord' },
   settings: { title: 'Paramètres', subtitle: 'Préférences, sécurité, alertes et versions' },
@@ -51,6 +54,7 @@ const BASE_MOBILE_NAV: Array<{ id: Route; icon: React.ReactNode; label: string }
   { id: 'network', icon: <Network size={18} />, label: 'Réseau' },
   { id: 'logs', icon: <ScrollText size={18} />, label: 'Logs' },
   { id: 'accountLogs', icon: <UserSearch size={18} />, label: 'Comptes' },
+  { id: 'audit', icon: <FileClock size={18} />, label: 'Audit' },
   { id: 'modules', icon: <Blocks size={18} />, label: 'Modules' },
   { id: 'settings', icon: <Settings size={18} />, label: 'Réglages' },
 ];
@@ -150,6 +154,7 @@ function Shell() {
             {route === 'network' && <NetworkPage />}
             {route === 'logs' && <LogsPage />}
             {route === 'accountLogs' && <AccountLogsPage />}
+            {route === 'audit' && <AuditPage />}
             {route === 'modules' && <ModulesPage navigate={navigate} />}
             {route === 'ssh-monitor' && <SshMonitorPage navigate={navigate} />}
             {route === 'settings' && <SettingsPage />}

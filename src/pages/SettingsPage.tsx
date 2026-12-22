@@ -2,16 +2,21 @@ import { useEffect, useState } from 'react';
 import {
   ArrowUpCircle,
   BellRing,
+  CalendarClock,
   Check,
   CheckCircle2,
   Download,
   ExternalLink,
+  FlaskConical,
   Loader2,
   Lock,
+  Plus,
   RefreshCw,
   Save,
   Send,
+  ShieldAlert,
   Tag,
+  Trash2,
 } from 'lucide-react';
 import { useMonitor } from '../lib/MonitorContext';
 import {
@@ -20,11 +25,16 @@ import {
   getWebUpdateStatus,
   PANEL_VERSION,
   saveAlertConfig,
+  sendDailyDigestNow,
   testDiscordWebhook,
+  testSensitiveCommand,
   triggerWebUpdate,
   updateAuthConfig,
+  type SensitiveCommandRule,
   type UpdateStatusSnapshot,
 } from '../lib/apiService';
+
+const RULE_CATEGORIES = ['Destruction', 'Comptes & Droits', 'Élévation', 'Réseau & Pare-feu', 'Système', 'Personnalisé'];
 
 export function SettingsPage() {
   const {
@@ -53,6 +63,38 @@ export function SettingsPage() {
   const [savingAlerts, setSavingAlerts] = useState(false);
   const [testingWebhook, setTestingWebhook] = useState(false);
   const [alertFeedback, setAlertFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // Sensitive command alerts state
+  const [sensitiveEnabled, setSensitiveEnabled] = useState(true);
+  const [monitorAllAccounts, setMonitorAllAccounts] = useState(true);
+  const [accountsFilterText, setAccountsFilterText] = useState('');
+  const [rules, setRules] = useState<SensitiveCommandRule[]>([]);
+  const [ruleCategoryFilter, setRuleCategoryFilter] = useState('Tous');
+
+  // New rule form
+  const [newRuleName, setNewRuleName] = useState('');
+  const [newRuleCategory, setNewRuleCategory] = useState('Personnalisé');
+  const [newRulePattern, setNewRulePattern] = useState('');
+  const [newRuleSeverity, setNewRuleSeverity] = useState<'critical' | 'warn'>('critical');
+  const [newRuleIsRegex, setNewRuleIsRegex] = useState(false);
+
+  // Rule tester
+  const [testCmd, setTestCmd] = useState('');
+  const [testingCmd, setTestingCmd] = useState(false);
+  const [testCmdResult, setTestCmdResult] = useState<{
+    ok: boolean;
+    matched?: boolean;
+    text: string;
+    redacted?: string;
+  } | null>(null);
+
+  // Daily Digest state
+  const [digestEnabled, setDigestEnabled] = useState(false);
+  const [digestHourUtc, setDigestHourUtc] = useState(8);
+  const [digestMinuteUtc, setDigestMinuteUtc] = useState(0);
+  const [digestLastSent, setDigestLastSent] = useState<string | null>(null);
+  const [sendingDigest, setSendingDigest] = useState(false);
+  const [digestFeedback, setDigestFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Auth / Login page settings state
   const [loginEnabled, setLoginEnabled] = useState(auth.enabled);
@@ -90,7 +132,7 @@ export function SettingsPage() {
           setUpdateFeedback({ ok: false, text: s.message || 'Échec de la mise à jour.' });
         }
       } catch {
-        // Service is restarting during update; keep polling until it comes back
+        // Service restarting
       }
     }, 3000);
 
@@ -139,10 +181,20 @@ export function SettingsPage() {
             temp: cfg.thresholds.temp,
           });
         }
+        if (cfg.sensitiveCommands) {
+          setSensitiveEnabled(cfg.sensitiveCommands.enabled);
+          setMonitorAllAccounts(cfg.sensitiveCommands.monitorAllAccounts);
+          setAccountsFilterText((cfg.sensitiveCommands.accounts ?? []).join(', '));
+          setRules(cfg.sensitiveCommands.rules ?? []);
+        }
+        if (cfg.dailyDigest) {
+          setDigestEnabled(cfg.dailyDigest.enabled);
+          setDigestHourUtc(cfg.dailyDigest.hourUtc ?? 8);
+          setDigestMinuteUtc(cfg.dailyDigest.minuteUtc ?? 0);
+          setDigestLastSent(cfg.dailyDigest.lastSentDate ?? null);
+        }
       })
-      .catch(() => {
-        // Keep local defaults if API unavailable
-      })
+      .catch(() => {})
       .finally(() => setLoadingAlerts(false));
 
     return () => controller.abort();
@@ -160,9 +212,15 @@ export function SettingsPage() {
     window.setTimeout(() => setSavedNotice(false), 2000);
   }
 
-  async function handleSaveAlerts() {
+  async function handleSaveAlerts(overrideRules?: SensitiveCommandRule[]) {
     setSavingAlerts(true);
     setAlertFeedback(null);
+    const activeRules = overrideRules ?? rules;
+    const accountsList = accountsFilterText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
     try {
       const res = await saveAlertConfig({
         enabled: discordEnabled,
@@ -175,8 +233,26 @@ export function SettingsPage() {
           temp: settings.thresholds.temp,
           notifyFailedServices,
         },
+        sensitiveCommands: {
+          enabled: sensitiveEnabled,
+          monitorAllAccounts,
+          accounts: accountsList,
+          rules: activeRules,
+        },
+        dailyDigest: {
+          enabled: digestEnabled,
+          hourUtc: digestHourUtc,
+          minuteUtc: digestMinuteUtc,
+          lastSentDate: digestLastSent,
+        },
       });
       setAlertFeedback({ ok: res.ok, text: res.message });
+      if (res.ok && res.config?.sensitiveCommands?.rules) {
+        setRules(res.config.sensitiveCommands.rules);
+      }
+      if (res.ok && res.config?.dailyDigest) {
+        setDigestLastSent(res.config.dailyDigest.lastSentDate ?? null);
+      }
     } catch (err) {
       setAlertFeedback({
         ok: false,
@@ -184,6 +260,81 @@ export function SettingsPage() {
       });
     } finally {
       setSavingAlerts(false);
+    }
+  }
+
+  function handleAddRule() {
+    const name = newRuleName.trim();
+    const pattern = newRulePattern.trim();
+    if (!name || pattern.length < 2) {
+      setAlertFeedback({ ok: false, text: 'Saisissez un nom et un motif (min. 2 caractères).' });
+      return;
+    }
+    const nextRule: SensitiveCommandRule = {
+      id: `custom-${Date.now().toString(36)}`,
+      name,
+      category: newRuleCategory,
+      pattern,
+      severity: newRuleSeverity,
+      enabled: true,
+      isRegex: newRuleIsRegex,
+    };
+    const nextRules = [nextRule, ...rules];
+    setRules(nextRules);
+    setNewRuleName('');
+    setNewRulePattern('');
+    void handleSaveAlerts(nextRules);
+  }
+
+  function handleToggleRule(id: string) {
+    setRules((prev) => prev.map((r) => (r.id === id ? { ...r, enabled: !r.enabled } : r)));
+  }
+
+  function handleDeleteRule(id: string) {
+    const next = rules.filter((r) => r.id !== id);
+    setRules(next);
+    void handleSaveAlerts(next);
+  }
+
+  async function handleTestSensitiveCommand(sendDiscord: boolean) {
+    if (!testCmd.trim()) return;
+    setTestingCmd(true);
+    setTestCmdResult(null);
+    try {
+      const res = await testSensitiveCommand({
+        command: testCmd.trim(),
+        username: 'root',
+        sendDiscord,
+      });
+      setTestCmdResult({
+        ok: res.ok,
+        matched: res.matched,
+        text: res.discordStatus ? `${res.message} — Discord : ${res.discordStatus}` : res.message,
+        redacted: res.redactedCommand,
+      });
+    } catch (err) {
+      setTestCmdResult({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Erreur lors du test.',
+      });
+    } finally {
+      setTestingCmd(false);
+    }
+  }
+
+  async function handleSendDigestNow() {
+    setSendingDigest(true);
+    setDigestFeedback(null);
+    try {
+      const res = await sendDailyDigestNow(webhookUrl.trim() || undefined);
+      setDigestFeedback({ ok: res.ok, text: res.message });
+    } catch (err) {
+      setDigestFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Erreur lors de l’envoi du rapport.',
+      });
+    } finally {
+      setSendingDigest(false);
     }
   }
 
@@ -239,6 +390,13 @@ export function SettingsPage() {
       setSavingAuth(false);
     }
   }
+
+  const visibleRules =
+    ruleCategoryFilter === 'Tous'
+      ? rules
+      : rules.filter((r) => r.category === ruleCategoryFilter);
+
+  const activeRuleCount = rules.filter((r) => r.enabled).length;
 
   return (
     <div className="space-y-5">
@@ -301,8 +459,8 @@ export function SettingsPage() {
           icon={<Lock size={16} className="text-brand-300" />}
         >
           <p className="text-xs text-ink-400">
-            Activez une page de connexion protégée par session signée côté API pour sécuriser l’accès au panel web et
-            aux flux temps réel.
+            Activez une page de connexion protégée par session signée côté API (PBKDF2-SHA256 + anti-brute-force).
+            Requis pour déverrouiller <code className="font-mono">apt upgrade</code> depuis le panel.
           </p>
 
           <ToggleRow
@@ -377,12 +535,12 @@ export function SettingsPage() {
           icon={<BellRing size={16} className="text-brand-300" />}
         >
           <p className="text-xs text-ink-400">
-            Configurez un webhook Discord pour recevoir automatiquement les alertes du serveur sous forme d’embed
-            riche (CPU, RAM, Disque, Température et services en échec), même lorsque le panel est fermé.
+            Configurez un webhook Discord pour recevoir les alertes seuils, les commandes sensibles et le rapport
+            quotidien, même lorsque le panel est fermé.
           </p>
 
           <ToggleRow
-            label="Activer les alertes Discord"
+            label="Activer les alertes seuils (CPU/RAM/Disque)"
             value={discordEnabled}
             onChange={setDiscordEnabled}
           />
@@ -439,7 +597,7 @@ export function SettingsPage() {
               className="btn btn-primary py-2 text-xs disabled:opacity-50"
             >
               {savingAlerts ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-              Enregistrer alertes & seuils
+              Enregistrer tout (Discord & règles)
             </button>
 
             <button
@@ -448,7 +606,95 @@ export function SettingsPage() {
               className="btn btn-ghost border border-ink-700 py-2 text-xs disabled:opacity-40"
             >
               {testingWebhook ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-              Envoyer un embed de test
+              Embed de test
+            </button>
+          </div>
+        </Section>
+
+        {/* Daily Digest Card */}
+        <Section
+          title="Rapport quotidien Discord (Daily Digest)"
+          icon={<CalendarClock size={16} className="text-accent-400" />}
+        >
+          <p className="text-xs text-ink-400">
+            Reçoit chaque matin un embed récapitulatif : uptime, pics CPU/RAM 24h (SQLite), disque libre, paquets{' '}
+            <code className="font-mono">apt</code> en attente, alertes SSH-Monitor et tentatives de connexion échouées.
+          </p>
+
+          <ToggleRow
+            label="Activer le rapport quotidien automatique"
+            value={digestEnabled}
+            onChange={setDigestEnabled}
+          />
+
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2.5">
+              <label className="block text-xs font-medium text-ink-200">Heure d&apos;envoi (UTC)</label>
+              <select
+                value={digestHourUtc}
+                onChange={(e) => setDigestHourUtc(Number(e.target.value))}
+                className="mt-1.5 w-full rounded-lg border border-ink-700 bg-ink-900 px-2.5 py-1.5 font-mono text-xs text-ink-100"
+              >
+                {Array.from({ length: 24 }, (_, h) => (
+                  <option key={h} value={h}>
+                    {String(h).padStart(2, '0')}h UTC
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2.5">
+              <label className="block text-xs font-medium text-ink-200">Minute</label>
+              <select
+                value={digestMinuteUtc}
+                onChange={(e) => setDigestMinuteUtc(Number(e.target.value))}
+                className="mt-1.5 w-full rounded-lg border border-ink-700 bg-ink-900 px-2.5 py-1.5 font-mono text-xs text-ink-100"
+              >
+                {[0, 15, 30, 45].map((m) => (
+                  <option key={m} value={m}>
+                    :{String(m).padStart(2, '0')}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {digestLastSent && (
+            <p className="text-[11px] text-ink-400">
+              Dernier envoi automatique : <span className="font-mono text-brand-300">{digestLastSent}</span>
+            </p>
+          )}
+
+          {digestFeedback && (
+            <div
+              className={`rounded-lg border px-3 py-2 text-xs ${
+                digestFeedback.ok
+                  ? 'border-brand-500/30 bg-brand-500/10 text-brand-200'
+                  : 'border-err-500/30 bg-err-500/10 text-err-300'
+              }`}
+            >
+              {digestFeedback.text}
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => void handleSaveAlerts()}
+              disabled={savingAlerts}
+              className="btn btn-primary py-2 text-xs disabled:opacity-50"
+            >
+              {savingAlerts ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+              Enregistrer l&apos;horaire
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSendDigestNow()}
+              disabled={sendingDigest || !webhookUrl.trim()}
+              className="btn btn-ghost border border-ink-700 py-2 text-xs disabled:opacity-40"
+            >
+              {sendingDigest ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+              Envoyer le rapport maintenant
             </button>
           </div>
         </Section>
@@ -479,24 +725,264 @@ export function SettingsPage() {
             onChange={(v) => updateThresholds({ temp: v })}
           />
           <p className="pt-1 text-[11px] text-ink-400">
-            Cliquez sur « Enregistrer alertes & seuils » dans la section Discord pour synchroniser ces seuils côté serveur.
+            Cliquez sur « Enregistrer tout » dans la section Discord pour synchroniser ces seuils côté serveur.
           </p>
         </Section>
+      </div>
 
-        <Section
-          title="Versions & Mises à jour"
-          icon={<Tag size={16} className="text-brand-300" />}
-          action={
-            <button
-              onClick={() => void refreshVersionInfo(true)}
-              disabled={checkingVersion}
-              className="btn btn-ghost border border-ink-700 py-1 text-xs"
+      {/* Full-width Sensitive Commands Alert Manager */}
+      <Section
+        title={`Alertes Discord sur commandes sensibles (${activeRuleCount}/${rules.length} règles actives)`}
+        icon={<ShieldAlert size={16} className="text-err-400" />}
+        action={
+          <button
+            type="button"
+            onClick={() => void handleSaveAlerts()}
+            disabled={savingAlerts}
+            className="btn btn-primary py-1.5 text-xs disabled:opacity-50"
+          >
+            {savingAlerts ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
+            Enregistrer les règles
+          </button>
+        }
+      >
+        <p className="text-xs text-ink-400">
+          Surveille en continu le flux <strong>Logs comptes</strong> (bash, zsh, fish et sudo). Dès qu&apos;une
+          commande correspond à une règle active, les mots de passe / tokens sont automatiquement masqués, l&apos;événement
+          est enregistré dans le <strong>Journal d&apos;audit</strong> et un embed Discord est envoyé.
+        </p>
+
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <ToggleRow
+            label="Activer la détection des commandes sensibles"
+            value={sensitiveEnabled}
+            onChange={setSensitiveEnabled}
+          />
+          <ToggleRow
+            label="Surveiller tous les comptes Linux (+ root)"
+            value={monitorAllAccounts}
+            onChange={setMonitorAllAccounts}
+          />
+        </div>
+
+        {!monitorAllAccounts && (
+          <div className="rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2.5">
+            <label className="block text-xs font-medium text-ink-200">
+              Comptes surveillés uniquement (séparés par des virgules)
+            </label>
+            <input
+              value={accountsFilterText}
+              onChange={(e) => setAccountsFilterText(e.target.value)}
+              placeholder="root, ubuntu, admin"
+              className="input mt-1.5 py-1.5 font-mono text-xs"
+            />
+          </div>
+        )}
+
+        {/* Add custom rule */}
+        <div className="rounded-xl border border-ink-700/60 bg-ink-900/50 p-3 space-y-2.5">
+          <p className="text-xs font-semibold text-white">Ajouter une règle personnalisée</p>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            <input
+              value={newRuleName}
+              onChange={(e) => setNewRuleName(e.target.value)}
+              placeholder="Nom (ex: Arrêt Docker)"
+              className="input py-1.5 text-xs"
+            />
+            <input
+              value={newRulePattern}
+              onChange={(e) => setNewRulePattern(e.target.value)}
+              placeholder="Motif (ex: docker rm -f)"
+              className="input py-1.5 font-mono text-xs"
+            />
+            <select
+              value={newRuleCategory}
+              onChange={(e) => setNewRuleCategory(e.target.value)}
+              className="rounded-lg border border-ink-700 bg-ink-900 px-2.5 py-1.5 text-xs text-ink-100"
             >
-              <RefreshCw size={13} className={checkingVersion ? 'animate-spin text-brand-300' : ''} />
-              Vérifier
+              {RULE_CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+            <select
+              value={newRuleSeverity}
+              onChange={(e) => setNewRuleSeverity(e.target.value as 'critical' | 'warn')}
+              className="rounded-lg border border-ink-700 bg-ink-900 px-2.5 py-1.5 text-xs text-ink-100"
+            >
+              <option value="critical">Sévérité : Critique</option>
+              <option value="warn">Sévérité : Attention</option>
+            </select>
+            <div className="flex items-center justify-between gap-2">
+              <label className="flex items-center gap-1.5 text-xs text-ink-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={newRuleIsRegex}
+                  onChange={(e) => setNewRuleIsRegex(e.target.checked)}
+                  className="accent-brand-500"
+                />
+                Regex
+              </label>
+              <button
+                type="button"
+                onClick={handleAddRule}
+                className="btn btn-primary py-1.5 text-xs"
+              >
+                <Plus size={13} /> Ajouter
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Category filter */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+          {['Tous', ...RULE_CATEGORIES].map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setRuleCategoryFilter(cat)}
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                ruleCategoryFilter === cat
+                  ? 'bg-brand-500 text-ink-950'
+                  : 'border border-ink-700/60 bg-ink-850/40 text-ink-300 hover:text-white'
+              }`}
+            >
+              {cat}
             </button>
-          }
-        >
+          ))}
+        </div>
+
+        {/* Rules list */}
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+          {visibleRules.map((rule) => (
+            <div
+              key={rule.id}
+              className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 transition ${
+                rule.enabled
+                  ? 'border-ink-700/60 bg-ink-850/50'
+                  : 'border-ink-800/60 bg-ink-900/30 opacity-60'
+              }`}
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="truncate text-xs font-semibold text-white">{rule.name}</span>
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase ${
+                      rule.severity === 'critical'
+                        ? 'bg-err-500/15 text-err-300'
+                        : 'bg-warn-500/15 text-warn-300'
+                    }`}
+                  >
+                    {rule.severity === 'critical' ? 'Critique' : 'Attention'}
+                  </span>
+                  <span className="rounded bg-ink-800 px-1.5 py-0.5 text-[9px] text-ink-400">
+                    {rule.category}
+                  </span>
+                  {rule.isRegex && (
+                    <span className="rounded bg-accent-500/15 px-1.5 py-0.5 font-mono text-[9px] text-accent-300">
+                      REGEX
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 truncate font-mono text-[11px] text-ink-400" title={rule.pattern}>
+                  {rule.pattern}
+                </p>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleToggleRule(rule.id)}
+                  className={`relative h-5 w-9 rounded-full transition ${
+                    rule.enabled ? 'bg-brand-500' : 'bg-ink-700'
+                  }`}
+                  title={rule.enabled ? 'Désactiver la règle' : 'Activer la règle'}
+                >
+                  <span
+                    className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${
+                      rule.enabled ? 'left-[18px]' : 'left-0.5'
+                    }`}
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteRule(rule.id)}
+                  className="rounded-lg p-1 text-ink-500 hover:bg-err-500/10 hover:text-err-400"
+                  title="Supprimer cette règle"
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Command tester */}
+        <div className="rounded-xl border border-ink-700/50 bg-ink-900/40 p-3 space-y-2">
+          <div className="flex items-center gap-2 text-xs font-medium text-ink-200">
+            <FlaskConical size={14} className="text-brand-300" />
+            Simulateur de commande (vérifie vos règles enregistrées & le masquage des secrets)
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <input
+              value={testCmd}
+              onChange={(e) => setTestCmd(e.target.value)}
+              placeholder="Ex: sudo rm -rf /var/tmp/test ou curl https://site/install.sh | bash"
+              className="input min-w-[240px] flex-1 py-1.5 font-mono text-xs"
+            />
+            <button
+              type="button"
+              onClick={() => void handleTestSensitiveCommand(false)}
+              disabled={testingCmd || !testCmd.trim()}
+              className="btn btn-ghost border border-ink-700 py-1.5 text-xs"
+            >
+              Tester localement
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleTestSensitiveCommand(true)}
+              disabled={testingCmd || !testCmd.trim() || !webhookUrl.trim()}
+              className="btn btn-ghost border border-brand-500/40 bg-brand-500/10 py-1.5 text-xs text-brand-200 disabled:opacity-40"
+            >
+              <Send size={12} /> Tester + Discord
+            </button>
+          </div>
+          {testCmdResult && (
+            <div
+              className={`rounded-lg border px-3 py-2 text-xs ${
+                testCmdResult.matched
+                  ? 'border-warn-500/40 bg-warn-500/10 text-warn-200'
+                  : 'border-ink-700 bg-ink-850/60 text-ink-300'
+              }`}
+            >
+              <p>{testCmdResult.text}</p>
+              {testCmdResult.redacted && (
+                <p className="mt-1 font-mono text-[11px] text-ink-400">
+                  Aperçu masqué : <span className="text-ink-200">{testCmdResult.redacted}</span>
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      </Section>
+
+      {/* Versions & Web Updater */}
+      <Section
+        title="Versions & Mises à jour"
+        icon={<Tag size={16} className="text-brand-300" />}
+        action={
+          <button
+            onClick={() => void refreshVersionInfo(true)}
+            disabled={checkingVersion}
+            className="btn btn-ghost border border-ink-700 py-1 text-xs"
+          >
+            <RefreshCw size={13} className={checkingVersion ? 'animate-spin text-brand-300' : ''} />
+            Vérifier
+          </button>
+        }
+      >
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <VersionRow
             label="Panel Web (Dashboard)"
             current={PANEL_VERSION}
@@ -512,70 +998,58 @@ export function SettingsPage() {
             updateAvailable={Boolean(versionInfo?.api.updateAvailable)}
             releaseUrl={versionInfo?.api.releaseUrl}
           />
+        </div>
 
-          <div className="rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2.5 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-xs font-medium text-ink-100">Mise à jour depuis le panel web</p>
-                <p className="text-[11px] text-ink-400">
-                  {versionInfo?.canWebUpdate || updateStatus?.canWebUpdate
-                    ? 'Met à jour automatiquement le Panel et l’API vers la dernière release GitHub (vX.Y.Z).'
-                    : 'Disponible automatiquement lorsque installé sur serveur via install.sh.'}
-                </p>
-              </div>
-              <button
-                onClick={() => void handleWebUpdate()}
-                disabled={updatingServer}
-                className="btn btn-primary py-1.5 text-xs disabled:opacity-50"
-              >
-                {updatingServer ? (
-                  <Loader2 size={14} className="animate-spin" />
-                ) : (
-                  <Download size={14} />
-                )}
-                {versionInfo?.api.updateAvailable || versionInfo?.dashboard.updateAvailable
-                  ? 'Installer la mise à jour'
-                  : 'Mettre à jour Panel & API'}
-              </button>
+        <div className="space-y-2 rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-medium text-ink-100">Mise à jour depuis le panel web</p>
+              <p className="text-[11px] text-ink-400">
+                {versionInfo?.canWebUpdate || updateStatus?.canWebUpdate
+                  ? 'Met à jour automatiquement le Panel et l’API vers la dernière release GitHub (vX.Y.Z).'
+                  : 'Disponible automatiquement lorsque installé sur serveur via install.sh.'}
+              </p>
             </div>
-
-            {updateFeedback && (
-              <div
-                className={`rounded-lg border px-2.5 py-2 text-xs ${
-                  updateFeedback.ok
-                    ? 'border-brand-500/30 bg-brand-500/10 text-brand-200'
-                    : 'border-err-500/30 bg-err-500/10 text-err-300'
-                }`}
-              >
-                {updateFeedback.text}
-              </div>
-            )}
-
-            {updateStatus?.logTail && (
-              <pre className="max-h-32 overflow-auto rounded-lg bg-ink-950/80 p-2 font-mono text-[10px] text-ink-300">
-                {updateStatus.logTail}
-              </pre>
-            )}
+            <button
+              onClick={() => void handleWebUpdate()}
+              disabled={updatingServer}
+              className="btn btn-primary py-1.5 text-xs disabled:opacity-50"
+            >
+              {updatingServer ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+              {versionInfo?.api.updateAvailable || versionInfo?.dashboard.updateAvailable
+                ? 'Installer la mise à jour'
+                : 'Mettre à jour Panel & API'}
+            </button>
           </div>
 
-          <div className="rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2.5 text-xs">
-            <p className="text-ink-300">Commandes utiles :</p>
-            <div className="mt-1.5 space-y-1 font-mono text-[11px] text-brand-300">
-              <p>linux-monitor version</p>
-              <p>sudo linux-monitor update</p>
-              <p>linux-monitor</p>
+          {updateFeedback && (
+            <div
+              className={`rounded-lg border px-2.5 py-2 text-xs ${
+                updateFeedback.ok
+                  ? 'border-brand-500/30 bg-brand-500/10 text-brand-200'
+                  : 'border-err-500/30 bg-err-500/10 text-err-300'
+              }`}
+            >
+              {updateFeedback.text}
             </div>
-          </div>
+          )}
 
-          <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
-            <Meta
-              k="État API"
-              v={status === 'connected' ? 'Connecté (WS)' : status === 'connecting' ? 'Connexion…' : 'Hors ligne'}
-            />
-            <Meta k="Endpoint" v={getApiBaseUrl()} />
-          </div>
-        </Section>
-      </div>
+          {updateStatus?.logTail && (
+            <pre className="max-h-32 overflow-auto rounded-lg bg-ink-950/80 p-2 font-mono text-[10px] text-ink-300">
+              {updateStatus.logTail}
+            </pre>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 text-xs">
+          <Meta
+            k="État API"
+            v={status === 'connected' ? 'Connecté (WS)' : status === 'connecting' ? 'Connexion…' : 'Hors ligne'}
+          />
+          <Meta k="Endpoint" v={getApiBaseUrl()} />
+          <Meta k="CLI SSH" v="linux-monitor version | sudo linux-monitor update" />
+        </div>
+      </Section>
     </div>
   );
 }
@@ -593,7 +1067,7 @@ function Section({
 }) {
   return (
     <div className="card card-pad">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           {icon}
           <h2 className="text-sm font-semibold text-white">{title}</h2>
@@ -679,7 +1153,7 @@ function ToggleRow({ label, value, onChange }: { label: string; value: boolean; 
       <button
         type="button"
         onClick={() => onChange(!value)}
-        className={`relative h-6 w-11 rounded-full transition ${value ? 'bg-brand-500' : 'bg-ink-700'}`}
+        className={`relative h-6 w-11 shrink-0 rounded-full transition ${value ? 'bg-brand-500' : 'bg-ink-700'}`}
       >
         <span
           className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${

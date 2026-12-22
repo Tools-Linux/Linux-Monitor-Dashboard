@@ -8,6 +8,7 @@ export type Route =
   | 'network'
   | 'logs'
   | 'accountLogs'
+  | 'audit'
   | 'modules'
   | 'ssh-monitor'
   | 'settings';
@@ -20,6 +21,7 @@ const ROUTES: Route[] = [
   'network',
   'logs',
   'accountLogs',
+  'audit',
   'modules',
   'ssh-monitor',
   'settings',

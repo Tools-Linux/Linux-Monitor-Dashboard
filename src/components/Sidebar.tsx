@@ -3,6 +3,7 @@ import {
   ArrowUpCircle,
   Blocks,
   Cpu,
+  FileClock,
   HardDrive,
   ListTree,
   Network,
@@ -31,6 +32,7 @@ const NAV: Array<{ id: Route; label: string; icon: React.ReactNode }> = [
   { id: 'network', label: 'Réseau', icon: <Network size={18} /> },
   { id: 'logs', label: 'Journaux', icon: <ScrollText size={18} /> },
   { id: 'accountLogs', label: 'Logs comptes', icon: <UserSearch size={18} /> },
+  { id: 'audit', label: "Journal d'audit", icon: <FileClock size={18} /> },
   { id: 'modules', label: 'Modules', icon: <Blocks size={18} /> },
   { id: 'settings', label: 'Paramètres', icon: <Settings size={18} /> },
 ];

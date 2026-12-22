@@ -160,11 +160,146 @@ export type AlertThresholdsConfig = {
   notifyFailedServices: boolean;
 };
 
+export type SensitiveCommandRule = {
+  id: string;
+  name: string;
+  category: string;
+  pattern: string;
+  severity: 'critical' | 'warn' | string;
+  enabled: boolean;
+  isRegex: boolean;
+};
+
+export type SensitiveCommandsConfig = {
+  enabled: boolean;
+  monitorAllAccounts: boolean;
+  accounts: string[];
+  rules: SensitiveCommandRule[];
+};
+
+export type DailyDigestConfig = {
+  enabled: boolean;
+  hourUtc: number;
+  minuteUtc: number;
+  lastSentDate?: string | null;
+};
+
 export type AlertConfig = {
   enabled: boolean;
   discordWebhookUrl: string;
   cooldownMinutes: number;
   thresholds: AlertThresholdsConfig;
+  sensitiveCommands?: SensitiveCommandsConfig;
+  dailyDigest?: DailyDigestConfig;
+};
+
+export type MetricHistoryPoint = {
+  ts: number;
+  timestamp: string;
+  cpu: number;
+  mem: number;
+  disk: number;
+  netRx: number;
+  netTx: number;
+  load1: number;
+  temp: number | null;
+};
+
+export type MetricHistoryStats = {
+  sampleCount: number;
+  avgCpu: number;
+  maxCpu: number;
+  avgMem: number;
+  maxMem: number;
+  maxDisk: number;
+  maxNetRx: number;
+  maxNetTx: number;
+  maxTemp: number | null;
+};
+
+export type MetricHistoryResponse = {
+  range: '1h' | '24h' | '7d' | '30d' | string;
+  bucketSeconds: number;
+  points: MetricHistoryPoint[];
+  stats: MetricHistoryStats;
+};
+
+export type AuditLogEntry = {
+  id: number;
+  ts: number;
+  timestamp: string;
+  category: string;
+  severity: 'info' | 'warn' | 'critical' | string;
+  action: string;
+  actor: string;
+  ip: string;
+  details: string;
+  success: boolean;
+};
+
+export type AuditStats24h = {
+  total: number;
+  failedLogins: number;
+  sensitiveCommands: number;
+  serviceActions: number;
+  moduleActions: number;
+};
+
+export type AuditResponse = {
+  count: number;
+  stats24h: AuditStats24h;
+  logs: AuditLogEntry[];
+};
+
+export type UpgradablePackage = {
+  name: string;
+  suite: string;
+  newVersion: string;
+  currentVersion: string;
+  isSecurity: boolean;
+};
+
+export type SystemUpdatesSnapshot = {
+  supported: boolean;
+  totalCount: number;
+  securityCount: number;
+  checkedAt: string;
+  packages: UpgradablePackage[];
+  busy: boolean;
+  status: string;
+  message: string;
+  log: string;
+  upgradeAllowed: boolean;
+};
+
+export type ListeningPortInfo = {
+  protocol: string;
+  localAddress: string;
+  port: number;
+  state: string;
+  process: string;
+  pid: number | null;
+};
+
+export type ListeningPortsResponse = {
+  source: string;
+  count: number;
+  ports: ListeningPortInfo[];
+};
+
+export type GatewayInfo = {
+  gateway: string | null;
+  interface: string | null;
+};
+
+export type PingResult = {
+  target: string;
+  resolvedIp?: string | null;
+  success: boolean;
+  latencyMs?: number | null;
+  method: string;
+  timestamp: string;
+  error?: string | null;
 };
 
 export type ComponentVersionInfo = {
@@ -681,5 +816,135 @@ export async function removeSshWhitelistIp(
     ok: response.ok && Boolean(data.ok),
     message: data.message ?? (response.ok ? 'IP retirée.' : `Erreur HTTP ${response.status}`),
     config: data.config,
+  };
+}
+
+// --- SQLite History ---
+
+export function getMetricsHistory(range: '1h' | '24h' | '7d' | '30d' = '24h', signal?: AbortSignal) {
+  return fetchJson<MetricHistoryResponse>(`/history?range=${encodeURIComponent(range)}`, signal);
+}
+
+// --- Audit Log ---
+
+export function getAuditLogs(
+  params?: { category?: string; severity?: string; search?: string; limit?: number },
+  signal?: AbortSignal
+) {
+  const qs = new URLSearchParams();
+  if (params?.category && params.category !== 'all') qs.set('category', params.category);
+  if (params?.severity && params.severity !== 'all') qs.set('severity', params.severity);
+  if (params?.search?.trim()) qs.set('search', params.search.trim());
+  if (params?.limit) qs.set('limit', String(params.limit));
+  const query = qs.toString();
+  return fetchJson<AuditResponse>(`/audit${query ? `?${query}` : ''}`, signal);
+}
+
+// --- System Updates (apt) ---
+
+export function getSystemUpdates(refresh = false, signal?: AbortSignal) {
+  return fetchJson<SystemUpdatesSnapshot>(`/system/updates${refresh ? '?refresh=true' : ''}`, signal);
+}
+
+export function getSystemUpdatesStatus(signal?: AbortSignal) {
+  return fetchJson<SystemUpdatesSnapshot>('/system/updates/status', signal);
+}
+
+export async function triggerSystemUpgrade(): Promise<{
+  ok: boolean;
+  message: string;
+  status?: SystemUpdatesSnapshot;
+}> {
+  const response = await fetch(`${getApiBaseUrl()}/system/updates/upgrade`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const data = (await response.json()) as {
+    ok?: boolean;
+    message?: string;
+    status?: SystemUpdatesSnapshot;
+  };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Mise à jour lancée.' : `Erreur HTTP ${response.status}`),
+    status: data.status,
+  };
+}
+
+// --- Network Diagnostics (Ports, Gateway, Ping) ---
+
+export function getListeningPorts(signal?: AbortSignal) {
+  return fetchJson<ListeningPortsResponse>('/network/ports', signal);
+}
+
+export function getDefaultGateway(signal?: AbortSignal) {
+  return fetchJson<GatewayInfo>('/network/gateway', signal);
+}
+
+export async function runPing(target: string, signal?: AbortSignal): Promise<PingResult> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/network/ping?target=${encodeURIComponent(target)}`,
+    {
+      signal,
+      credentials: 'include',
+      headers: authHeaders(),
+    }
+  );
+  const data = (await response.json()) as PingResult;
+  return data;
+}
+
+// --- Daily Digest & Sensitive Command Test ---
+
+export async function sendDailyDigestNow(
+  discordWebhookUrl?: string
+): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/alerts/digest/send`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ discordWebhookUrl }),
+  });
+  const data = (await response.json()) as { ok?: boolean; message?: string };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Rapport quotidien envoyé !' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+export async function testSensitiveCommand(payload: {
+  command: string;
+  username?: string;
+  sendDiscord?: boolean;
+}): Promise<{
+  ok: boolean;
+  matched?: boolean;
+  rule?: SensitiveCommandRule;
+  redactedCommand?: string;
+  discordStatus?: string | null;
+  message: string;
+}> {
+  const response = await fetch(`${getApiBaseUrl()}/alerts/sensitive-test`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const data = (await response.json()) as {
+    ok?: boolean;
+    matched?: boolean;
+    rule?: SensitiveCommandRule;
+    redactedCommand?: string;
+    discordStatus?: string | null;
+    message?: string;
+  };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    matched: data.matched,
+    rule: data.rule,
+    redactedCommand: data.redactedCommand,
+    discordStatus: data.discordStatus,
+    message: data.message ?? (response.ok ? 'OK' : `Erreur HTTP ${response.status}`),
   };
 }
