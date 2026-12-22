@@ -35,6 +35,7 @@ import {
   type SensitiveCommandRule,
   type UpdateStatusSnapshot,
 } from '../lib/apiService';
+import { formatCurrentTimeInTz, getBrowserTimeZone, getTimeZoneOptions } from '../lib/timezones';
 
 const RULE_CATEGORIES = ['Destruction', 'Comptes & Droits', 'Élévation', 'Réseau & Pare-feu', 'Système', 'Personnalisé'];
 
@@ -92,8 +93,9 @@ export function SettingsPage({ navigate }: { navigate?: (r: Route) => void }) {
 
   // Daily Digest state
   const [digestEnabled, setDigestEnabled] = useState(false);
-  const [digestHourUtc, setDigestHourUtc] = useState(8);
-  const [digestMinuteUtc, setDigestMinuteUtc] = useState(0);
+  const [digestTimeZone, setDigestTimeZone] = useState(getBrowserTimeZone());
+  const [digestHour, setDigestHour] = useState(8);
+  const [digestMinute, setDigestMinute] = useState(0);
   const [digestLastSent, setDigestLastSent] = useState<string | null>(null);
   const [sendingDigest, setSendingDigest] = useState(false);
   const [digestFeedback, setDigestFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -191,8 +193,9 @@ export function SettingsPage({ navigate }: { navigate?: (r: Route) => void }) {
         }
         if (cfg.dailyDigest) {
           setDigestEnabled(cfg.dailyDigest.enabled);
-          setDigestHourUtc(cfg.dailyDigest.hourUtc ?? 8);
-          setDigestMinuteUtc(cfg.dailyDigest.minuteUtc ?? 0);
+          setDigestTimeZone(cfg.dailyDigest.timeZone || getBrowserTimeZone());
+          setDigestHour(cfg.dailyDigest.hour ?? 8);
+          setDigestMinute(cfg.dailyDigest.minute ?? 0);
           setDigestLastSent(cfg.dailyDigest.lastSentDate ?? null);
         }
       })
@@ -243,8 +246,9 @@ export function SettingsPage({ navigate }: { navigate?: (r: Route) => void }) {
         },
         dailyDigest: {
           enabled: digestEnabled,
-          hourUtc: digestHourUtc,
-          minuteUtc: digestMinuteUtc,
+          timeZone: digestTimeZone,
+          hour: digestHour,
+          minute: digestMinute,
           lastSentDate: digestLastSent,
         },
       });
@@ -655,17 +659,37 @@ export function SettingsPage({ navigate }: { navigate?: (r: Route) => void }) {
             onChange={setDigestEnabled}
           />
 
+          <div className="rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-medium text-ink-200">1. Fuseau horaire</label>
+              <span className="font-mono text-[11px] text-brand-300">
+                Heure actuelle : {formatCurrentTimeInTz(digestTimeZone)}
+              </span>
+            </div>
+            <select
+              value={digestTimeZone}
+              onChange={(e) => setDigestTimeZone(e.target.value)}
+              className="mt-1.5 w-full rounded-lg border border-ink-700 bg-ink-900 px-2.5 py-1.5 text-xs text-ink-100 focus:border-brand-500 focus:outline-none"
+            >
+              {getTimeZoneOptions(digestTimeZone).map((tz) => (
+                <option key={tz.id} value={tz.id}>
+                  {tz.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2.5">
-              <label className="block text-xs font-medium text-ink-200">Heure d&apos;envoi (UTC)</label>
+              <label className="block text-xs font-medium text-ink-200">2. Heure d&apos;envoi</label>
               <select
-                value={digestHourUtc}
-                onChange={(e) => setDigestHourUtc(Number(e.target.value))}
+                value={digestHour}
+                onChange={(e) => setDigestHour(Number(e.target.value))}
                 className="mt-1.5 w-full rounded-lg border border-ink-700 bg-ink-900 px-2.5 py-1.5 font-mono text-xs text-ink-100"
               >
                 {Array.from({ length: 24 }, (_, h) => (
                   <option key={h} value={h}>
-                    {String(h).padStart(2, '0')}h UTC
+                    {String(h).padStart(2, '0')}h
                   </option>
                 ))}
               </select>
@@ -674,8 +698,8 @@ export function SettingsPage({ navigate }: { navigate?: (r: Route) => void }) {
             <div className="rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2.5">
               <label className="block text-xs font-medium text-ink-200">Minute</label>
               <select
-                value={digestMinuteUtc}
-                onChange={(e) => setDigestMinuteUtc(Number(e.target.value))}
+                value={digestMinute}
+                onChange={(e) => setDigestMinute(Number(e.target.value))}
                 className="mt-1.5 w-full rounded-lg border border-ink-700 bg-ink-900 px-2.5 py-1.5 font-mono text-xs text-ink-100"
               >
                 {[0, 15, 30, 45].map((m) => (
@@ -687,11 +711,18 @@ export function SettingsPage({ navigate }: { navigate?: (r: Route) => void }) {
             </div>
           </div>
 
-          {digestLastSent && (
-            <p className="text-[11px] text-ink-400">
-              Dernier envoi automatique : <span className="font-mono text-brand-300">{digestLastSent}</span>
-            </p>
-          )}
+          <p className="text-[11px] text-ink-400">
+            Programmé chaque jour à{' '}
+            <span className="font-mono text-ink-200">
+              {String(digestHour).padStart(2, '0')}:{String(digestMinute).padStart(2, '0')}
+            </span>{' '}
+            ({digestTimeZone})
+            {digestLastSent && (
+              <>
+                {' · '}Dernier envoi : <span className="font-mono text-brand-300">{digestLastSent}</span>
+              </>
+            )}
+          </p>
 
           {digestFeedback && (
             <div

@@ -179,8 +179,9 @@ export type SensitiveCommandsConfig = {
 
 export type DailyDigestConfig = {
   enabled: boolean;
-  hourUtc: number;
-  minuteUtc: number;
+  timeZone: string;
+  hour: number;
+  minute: number;
   lastSentDate?: string | null;
 };
 
@@ -428,8 +429,9 @@ export type SetupCompletePayload = {
     monitorAllAccounts: boolean;
     accounts?: string[];
     dailyDigestEnabled: boolean;
-    dailyDigestHourUtc: number;
-    dailyDigestMinuteUtc: number;
+    dailyDigestTimeZone: string;
+    dailyDigestHour: number;
+    dailyDigestMinute: number;
   };
   installSshMonitor?: boolean;
 };

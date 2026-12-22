@@ -31,6 +31,7 @@ import {
   type SetupStatusResponse,
 } from '../lib/apiService';
 import { useMonitor } from '../lib/MonitorContext';
+import { formatCurrentTimeInTz, getBrowserTimeZone, getTimeZoneOptions } from '../lib/timezones';
 
 const STEPS = [
   { id: 'welcome', label: 'Bienvenue' },
@@ -110,8 +111,9 @@ export function SetupWizardPage({ setupInfo, isRerun = false, onFinished, onCanc
   const [monitorAllAccounts, setMonitorAllAccounts] = useState(true);
   const [accountsText, setAccountsText] = useState('');
   const [digestEnabled, setDigestEnabled] = useState(false);
-  const [digestHourUtc, setDigestHourUtc] = useState(8);
-  const [digestMinuteUtc, setDigestMinuteUtc] = useState(0);
+  const [digestTimeZone, setDigestTimeZone] = useState(getBrowserTimeZone());
+  const [digestHour, setDigestHour] = useState(8);
+  const [digestMinute, setDigestMinute] = useState(0);
 
   // Step 6: Modules
   const sshAlreadyInstalled = Boolean(setupInfo?.sshMonitorInstalled);
@@ -146,8 +148,9 @@ export function SetupWizardPage({ setupInfo, isRerun = false, onFinished, onCanc
         }
         if (cfg.dailyDigest) {
           setDigestEnabled(cfg.dailyDigest.enabled);
-          setDigestHourUtc(cfg.dailyDigest.hourUtc ?? 8);
-          setDigestMinuteUtc(cfg.dailyDigest.minuteUtc ?? 0);
+          setDigestTimeZone(cfg.dailyDigest.timeZone || getBrowserTimeZone());
+          setDigestHour(cfg.dailyDigest.hour ?? 8);
+          setDigestMinute(cfg.dailyDigest.minute ?? 0);
         }
       })
       .catch(() => {});
@@ -276,8 +279,9 @@ export function SetupWizardPage({ setupInfo, isRerun = false, onFinished, onCanc
           monitorAllAccounts,
           accounts: accountsList,
           dailyDigestEnabled: digestEnabled,
-          dailyDigestHourUtc: digestHourUtc,
-          dailyDigestMinuteUtc: digestMinuteUtc,
+          dailyDigestTimeZone: digestTimeZone,
+          dailyDigestHour: digestHour,
+          dailyDigestMinute: digestMinute,
         },
         installSshMonitor: !sshAlreadyInstalled && installSshMonitor,
       });
@@ -870,50 +874,73 @@ export function SetupWizardPage({ setupInfo, isRerun = false, onFinished, onCanc
                 </div>
 
                 {digestEnabled && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-800 pt-3">
-                    <div className="flex gap-1.5">
-                      {[7, 8, 9].map((h) => (
-                        <button
-                          key={h}
-                          type="button"
-                          onClick={() => {
-                            setDigestHourUtc(h);
-                            setDigestMinuteUtc(0);
-                          }}
-                          className={`rounded-lg px-2.5 py-1 font-mono text-xs transition ${
-                            digestHourUtc === h && digestMinuteUtc === 0
-                              ? 'bg-brand-500 font-semibold text-ink-950'
-                              : 'border border-ink-700 bg-ink-900 text-ink-300 hover:text-white'
-                          }`}
-                        >
-                          {String(h).padStart(2, '0')}:00 UTC
-                        </button>
-                      ))}
+                  <div className="space-y-3 border-t border-ink-800 pt-3">
+                    <div>
+                      <div className="flex items-center justify-between text-xs">
+                        <label className="font-medium text-ink-200">1. Choisis ton fuseau horaire</label>
+                        <span className="font-mono text-[11px] text-brand-300">
+                          Maintenant : {formatCurrentTimeInTz(digestTimeZone)}
+                        </span>
+                      </div>
+                      <select
+                        value={digestTimeZone}
+                        onChange={(e) => setDigestTimeZone(e.target.value)}
+                        className="mt-1.5 w-full rounded-xl border border-ink-700 bg-ink-900 px-3 py-2 text-xs text-ink-100 focus:border-brand-500 focus:outline-none"
+                      >
+                        {getTimeZoneOptions(digestTimeZone).map((tz) => (
+                          <option key={tz.id} value={tz.id}>
+                            {tz.label}
+                          </option>
+                        ))}
+                      </select>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
-                      <select
-                        value={digestHourUtc}
-                        onChange={(e) => setDigestHourUtc(Number(e.target.value))}
-                        className="rounded-lg border border-ink-700 bg-ink-900 px-2 py-1 font-mono text-xs text-ink-100"
-                      >
-                        {Array.from({ length: 24 }, (_, h) => (
-                          <option key={h} value={h}>
-                            {String(h).padStart(2, '0')}h
-                          </option>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <span className="mr-1 text-xs text-ink-300">2. Heure :</span>
+                        {[7, 8, 9].map((h) => (
+                          <button
+                            key={h}
+                            type="button"
+                            onClick={() => {
+                              setDigestHour(h);
+                              setDigestMinute(0);
+                            }}
+                            className={`rounded-lg px-2.5 py-1 font-mono text-xs transition ${
+                              digestHour === h && digestMinute === 0
+                                ? 'bg-brand-500 font-semibold text-ink-950'
+                                : 'border border-ink-700 bg-ink-900 text-ink-300 hover:text-white'
+                            }`}
+                          >
+                            {String(h).padStart(2, '0')}:00
+                          </button>
                         ))}
-                      </select>
-                      <select
-                        value={digestMinuteUtc}
-                        onChange={(e) => setDigestMinuteUtc(Number(e.target.value))}
-                        className="rounded-lg border border-ink-700 bg-ink-900 px-2 py-1 font-mono text-xs text-ink-100"
-                      >
-                        {[0, 15, 30, 45].map((m) => (
-                          <option key={m} value={m}>
-                            :{String(m).padStart(2, '0')}
-                          </option>
-                        ))}
-                      </select>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <select
+                          value={digestHour}
+                          onChange={(e) => setDigestHour(Number(e.target.value))}
+                          className="rounded-lg border border-ink-700 bg-ink-900 px-2 py-1 font-mono text-xs text-ink-100"
+                        >
+                          {Array.from({ length: 24 }, (_, h) => (
+                            <option key={h} value={h}>
+                              {String(h).padStart(2, '0')}h
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          value={digestMinute}
+                          onChange={(e) => setDigestMinute(Number(e.target.value))}
+                          className="rounded-lg border border-ink-700 bg-ink-900 px-2 py-1 font-mono text-xs text-ink-100"
+                        >
+                          {[0, 15, 30, 45].map((m) => (
+                            <option key={m} value={m}>
+                              :{String(m).padStart(2, '0')}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -1029,7 +1056,7 @@ export function SetupWizardPage({ setupInfo, isRerun = false, onFinished, onCanc
                   label="Rapport quotidien"
                   value={
                     digestEnabled
-                      ? `Tous les jours à ${String(digestHourUtc).padStart(2, '0')}:${String(digestMinuteUtc).padStart(2, '0')} UTC`
+                      ? `${String(digestHour).padStart(2, '0')}:${String(digestMinute).padStart(2, '0')} (${digestTimeZone})`
                       : 'Désactivé'
                   }
                   ok={digestEnabled}
