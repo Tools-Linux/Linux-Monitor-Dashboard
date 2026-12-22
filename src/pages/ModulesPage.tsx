@@ -1,0 +1,291 @@
+import { useEffect, useState } from 'react';
+import {
+  ArrowRight,
+  ArrowUpCircle,
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  Loader2,
+  Package,
+  RefreshCw,
+  Shield,
+  Trash2,
+} from 'lucide-react';
+import { useMonitor } from '../lib/MonitorContext';
+import {
+  installSshMonitor,
+  uninstallSshMonitor,
+  updateSshMonitor,
+} from '../lib/apiService';
+import type { Route } from '../lib/router';
+
+export function ModulesPage({ navigate }: { navigate: (r: Route) => void }) {
+  const { sshMonitor, refreshModules } = useMonitor();
+
+  const [refreshing, setRefreshing] = useState(false);
+  const [confirmUninstall, setConfirmUninstall] = useState(false);
+  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const summary = sshMonitor?.summary ?? null;
+  const isBusy = Boolean(summary?.busy);
+
+  useEffect(() => {
+    void refreshModules(false);
+  }, [refreshModules]);
+
+  // Poll every 2s while an install / update / uninstall task is running
+  useEffect(() => {
+    if (!isBusy) return;
+    const timer = window.setInterval(() => {
+      void refreshModules(false);
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [isBusy, refreshModules]);
+
+  async function handleRefresh(force = true) {
+    setRefreshing(true);
+    try {
+      await refreshModules(force);
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  async function handleInstall() {
+    setFeedback(null);
+    setConfirmUninstall(false);
+    const res = await installSshMonitor();
+    setFeedback({ ok: res.ok, text: res.message });
+    await refreshModules(false);
+  }
+
+  async function handleUpdate() {
+    setFeedback(null);
+    setConfirmUninstall(false);
+    const res = await updateSshMonitor();
+    setFeedback({ ok: res.ok, text: res.message });
+    await refreshModules(false);
+  }
+
+  async function handleUninstall() {
+    setFeedback(null);
+    setConfirmUninstall(false);
+    const res = await uninstallSshMonitor();
+    setFeedback({ ok: res.ok, text: res.message });
+    await refreshModules(false);
+  }
+
+  const installed = Boolean(summary?.installed);
+  const running = Boolean(summary?.running);
+  const updateAvailable = Boolean(summary?.updateAvailable);
+  const updating = isBusy && summary?.busyAction === 'update';
+  const upToDate = installed && !updateAvailable && Boolean(summary?.latestVersion);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-medium text-white">Catalogue de modules Tools-Linux</p>
+          <p className="text-xs text-ink-400">
+            Installez, mettez à jour ou supprimez les modules. Chaque module installé dispose de sa propre catégorie dans
+            le menu de gauche.
+          </p>
+        </div>
+
+        <button
+          onClick={() => void handleRefresh(true)}
+          disabled={refreshing}
+          className="btn btn-ghost border border-ink-700 py-1.5 text-xs"
+        >
+          <RefreshCw size={14} className={refreshing ? 'animate-spin text-brand-300' : ''} />
+          Vérifier les mises à jour
+        </button>
+      </div>
+
+      {feedback && (
+        <div
+          className={`rounded-xl border px-4 py-2.5 text-xs ${
+            feedback.ok
+              ? 'border-brand-500/30 bg-brand-500/10 text-brand-200'
+              : 'border-err-500/30 bg-err-500/10 text-err-300'
+          }`}
+        >
+          {feedback.text}
+        </div>
+      )}
+
+      {/* Module Card: SSH Monitor */}
+      <div className="card card-pad space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-500/10 text-brand-300 ring-1 ring-inset ring-brand-500/30">
+              <Shield size={22} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-semibold text-white">
+                  {summary?.name ?? 'SSH Monitor'}
+                </h2>
+                <span className="chip bg-ink-800/90 text-[10px] text-ink-300 ring-1 ring-inset ring-ink-700">
+                  {summary?.category ?? 'Sécurité'}
+                </span>
+
+                {installed ? (
+                  <span
+                    className={`chip text-[10px] ring-1 ring-inset ${
+                      running
+                        ? 'bg-brand-500/10 text-brand-300 ring-brand-500/30'
+                        : 'bg-ink-700/60 text-ink-300 ring-ink-600'
+                    }`}
+                  >
+                    <span className={`dot ${running ? 'bg-brand-500' : 'bg-ink-400'}`} />
+                    {running ? 'Actif' : 'Arrêté'}
+                  </span>
+                ) : (
+                  <span className="chip bg-ink-800/60 text-[10px] text-ink-400 ring-1 ring-inset ring-ink-700">
+                    Non installé
+                  </span>
+                )}
+
+                {installed && updateAvailable && (
+                  <span className="chip bg-warn-500/15 text-[10px] text-warn-300 ring-1 ring-inset ring-warn-500/30">
+                    <ArrowUpCircle size={12} /> MAJ dispo ({summary?.latestVersion})
+                  </span>
+                )}
+
+                {upToDate && (
+                  <span className="chip bg-brand-500/10 text-[10px] text-brand-300 ring-1 ring-inset ring-brand-500/30">
+                    <CheckCircle2 size={12} /> À jour
+                  </span>
+                )}
+              </div>
+
+              <p className="mt-1.5 max-w-2xl text-xs text-ink-300">
+                {summary?.description ??
+                  'Surveille les connexions SSH en temps réel, vérifie les IP contre une whitelist et envoie des alertes Discord.'}
+              </p>
+
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-ink-400">
+                <a
+                  href={summary?.repoUrl ?? 'https://github.com/Tools-Linux/SSH-Monitor'}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-brand-300 hover:underline"
+                >
+                  {summary?.repo ?? 'Tools-Linux/SSH-Monitor'}
+                  <ExternalLink size={11} />
+                </a>
+                {installed && (
+                  <span>
+                    Installée : <span className="text-ink-100">{summary?.installedVersion ?? 'inconnue'}</span>
+                  </span>
+                )}
+                {summary?.latestVersion && (
+                  <span>
+                    Dernière release :{' '}
+                    <a
+                      href={summary.releaseUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-brand-300 hover:underline"
+                    >
+                      {summary.latestVersion}
+                    </a>
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {!installed ? (
+              <button
+                onClick={() => void handleInstall()}
+                disabled={isBusy}
+                className="btn btn-primary py-2 text-xs disabled:opacity-50"
+              >
+                {isBusy ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+                Installer SSH Monitor
+              </button>
+            ) : (
+              <>
+                <button
+                  onClick={() => navigate('ssh-monitor')}
+                  className="btn btn-primary py-1.5 text-xs"
+                >
+                  Ouvrir le module <ArrowRight size={13} />
+                </button>
+
+                {(updateAvailable || updating) && (
+                  <button
+                    onClick={() => void handleUpdate()}
+                    disabled={isBusy}
+                    className="btn bg-warn-500 py-1.5 text-xs text-ink-950 hover:bg-warn-400 disabled:opacity-50"
+                  >
+                    {updating ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <ArrowUpCircle size={13} />
+                    )}
+                    {updating ? 'Mise à jour…' : `Mettre à jour (${summary?.latestVersion})`}
+                  </button>
+                )}
+
+                {!confirmUninstall ? (
+                  <button
+                    onClick={() => setConfirmUninstall(true)}
+                    disabled={isBusy}
+                    className="btn btn-ghost border border-err-500/30 py-1.5 text-xs text-err-300 hover:bg-err-500/10 disabled:opacity-50"
+                  >
+                    <Trash2 size={13} /> Supprimer
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1.5 rounded-lg border border-err-500/40 bg-err-500/10 px-2.5 py-1">
+                    <span className="text-[11px] text-err-200">Confirmer ?</span>
+                    <button
+                      onClick={() => void handleUninstall()}
+                      className="rounded bg-err-500 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-err-600"
+                    >
+                      Oui
+                    </button>
+                    <button
+                      onClick={() => setConfirmUninstall(false)}
+                      className="rounded bg-ink-800 px-2 py-0.5 text-[11px] text-ink-300 hover:text-white"
+                    >
+                      Non
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+
+        {(isBusy || (summary?.lastTaskState && summary.lastTaskState !== 'idle' && summary.lastTaskLog)) && (
+          <div className="space-y-2 rounded-xl border border-ink-700/60 bg-ink-950/60 p-3.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="flex items-center gap-2 font-medium text-ink-100">
+                {isBusy ? (
+                  <Loader2 size={14} className="animate-spin text-brand-400" />
+                ) : summary?.lastTaskState === 'succeeded' ? (
+                  <CheckCircle2 size={14} className="text-brand-400" />
+                ) : (
+                  <Package size={14} className="text-err-400" />
+                )}
+                {summary?.lastTaskMessage || 'Journal de tâche'}
+              </span>
+              <span className="font-mono text-[10px] uppercase text-ink-400">
+                {summary?.lastTaskState}
+              </span>
+            </div>
+            {summary?.lastTaskLog && (
+              <pre className="max-h-44 overflow-auto rounded-lg bg-ink-950 p-2.5 font-mono text-[11px] text-ink-300">
+                {summary.lastTaskLog}
+              </pre>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

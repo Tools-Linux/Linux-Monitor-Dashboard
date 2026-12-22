@@ -1,14 +1,19 @@
 import {
   Activity,
   ArrowUpCircle,
+  Blocks,
   Cpu,
+  FileClock,
   HardDrive,
   ListTree,
+  MemoryStick,
   Network,
   ScrollText,
   Settings,
+  Shield,
   ShieldCheck,
   Terminal,
+  UserSearch,
 } from 'lucide-react';
 import type { Route } from '../lib/router';
 import { useMonitor } from '../lib/MonitorContext';
@@ -22,16 +27,29 @@ interface SidebarProps {
 
 const NAV: Array<{ id: Route; label: string; icon: React.ReactNode }> = [
   { id: 'dashboard', label: "Vue d'ensemble", icon: <Activity size={18} /> },
-  { id: 'services', label: 'Services', icon: <ShieldCheck size={18} /> },
+  { id: 'cpu', label: 'Processeur', icon: <Cpu size={18} /> },
+  { id: 'memory', label: 'Mémoire RAM', icon: <MemoryStick size={18} /> },
   { id: 'disks', label: 'Disques', icon: <HardDrive size={18} /> },
-  { id: 'processes', label: 'Processus', icon: <ListTree size={18} /> },
   { id: 'network', label: 'Réseau', icon: <Network size={18} /> },
+  { id: 'services', label: 'Services', icon: <ShieldCheck size={18} /> },
+  { id: 'processes', label: 'Processus', icon: <ListTree size={18} /> },
   { id: 'logs', label: 'Journaux', icon: <ScrollText size={18} /> },
+  { id: 'accountLogs', label: 'Logs comptes', icon: <UserSearch size={18} /> },
+  { id: 'audit', label: "Journal d'audit", icon: <FileClock size={18} /> },
+  { id: 'modules', label: 'Modules', icon: <Blocks size={18} /> },
   { id: 'settings', label: 'Paramètres', icon: <Settings size={18} /> },
 ];
 
+const MODULE_NAV_META: Record<string, { route: Route; label: string; icon: React.ReactNode }> = {
+  'ssh-monitor': {
+    route: 'ssh-monitor',
+    label: 'SSH Monitor',
+    icon: <Shield size={18} />,
+  },
+};
+
 export function Sidebar({ route, navigate }: SidebarProps) {
-  const { cpu, memory, disk, status, versionInfo } = useMonitor();
+  const { cpu, memory, disk, status, versionInfo, modules } = useMonitor();
 
   const cpuPct = cpu?.usage ?? 0;
   const memPct = memory?.usage ?? 0;
@@ -39,6 +57,8 @@ export function Sidebar({ route, navigate }: SidebarProps) {
   const hostname = cpu?.host || 'Connexion…';
 
   const hasUpdate = Boolean(versionInfo?.dashboard.updateAvailable || versionInfo?.api.updateAvailable);
+  const installedModules = modules.filter((m) => m.installed && m.id in MODULE_NAV_META);
+  const hasModuleUpdate = installedModules.some((m) => m.updateAvailable);
 
   const statusDot =
     status === 'connected'
@@ -69,20 +89,64 @@ export function Sidebar({ route, navigate }: SidebarProps) {
         </div>
       </div>
 
-      <nav className="mt-4 flex flex-col gap-1">
+      <nav className="mt-4 flex flex-col gap-1 overflow-y-auto pr-1">
         {NAV.map((item) => (
           <button
             key={item.id}
             onClick={() => navigate(item.id)}
-            className={`nav-link ${route === item.id ? 'nav-link-active' : ''}`}
+            className={`nav-link justify-between ${route === item.id ? 'nav-link-active' : ''}`}
           >
-            <span className={route === item.id ? 'text-brand-300' : 'text-ink-400'}>{item.icon}</span>
-            {item.label}
+            <span className="flex items-center gap-3">
+              <span className={route === item.id ? 'text-brand-300' : 'text-ink-400'}>{item.icon}</span>
+              {item.label}
+            </span>
+            {item.id === 'modules' && hasModuleUpdate && (
+              <span className="rounded-full bg-warn-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-warn-300">
+                MAJ
+              </span>
+            )}
           </button>
         ))}
+
+        {installedModules.length > 0 && (
+          <div className="mt-4 border-t border-ink-800/80 pt-3">
+            <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-wider text-ink-500">
+              Modules installés
+            </p>
+            <div className="flex flex-col gap-1">
+              {installedModules.map((mod) => {
+                const meta = MODULE_NAV_META[mod.id];
+                const isActive = route === meta.route;
+                return (
+                  <button
+                    key={mod.id}
+                    onClick={() => navigate(meta.route)}
+                    className={`nav-link justify-between ${isActive ? 'nav-link-active' : ''}`}
+                  >
+                    <span className="flex items-center gap-3">
+                      <span className={isActive ? 'text-brand-300' : 'text-ink-400'}>{meta.icon}</span>
+                      {meta.label}
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      {mod.updateAvailable && (
+                        <span className="rounded-full bg-warn-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-warn-300">
+                          MAJ
+                        </span>
+                      )}
+                      <span
+                        className={`dot ${mod.running ? 'bg-brand-500' : 'bg-ink-500'}`}
+                        title={mod.running ? 'Actif' : 'Arrêté'}
+                      />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </nav>
 
-      <div className="mt-auto space-y-3">
+      <div className="mt-auto space-y-3 pt-3">
         {widgets.map(({ name, icon: Icon, value }) => {
           const tone = usageTone(value).bar;
           const clamped = Math.min(100, Math.max(0, value));

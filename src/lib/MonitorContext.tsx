@@ -3,7 +3,10 @@ import {
   getAuthStatus,
   getConfiguredOrigin,
   getDashboardSnapshot,
+  getModules,
   getServicesSnapshot,
+  getSetupStatus,
+  getSshMonitorDetails,
   getVersionInfo,
   getWsUrl,
   logout as apiLogout,
@@ -14,10 +17,13 @@ import {
   type DiskSnapshot,
   type InformationSnapshot,
   type MemorySnapshot,
+  type ModuleSummary,
   type NetworkInterface,
   type ProcessesSnapshot,
   type ServiceItem,
   type ServicesSnapshot,
+  type SetupStatusResponse,
+  type SshMonitorDetails,
   type SystemVersionInfo,
 } from './apiService';
 
@@ -51,6 +57,12 @@ export interface AuthState {
   username: string | null;
 }
 
+export interface SetupState {
+  loading: boolean;
+  completed: boolean;
+  info: SetupStatusResponse | null;
+}
+
 interface MonitorContextValue {
   status: ConnectionStatus;
   lastUpdated: Date | null;
@@ -72,12 +84,17 @@ interface MonitorContextValue {
   settings: MonitorSettings;
   versionInfo: SystemVersionInfo | null;
   checkingVersion: boolean;
+  modules: ModuleSummary[];
+  sshMonitor: SshMonitorDetails | null;
   auth: AuthState;
+  setup: SetupState;
   updateSettings: (patch: Partial<MonitorSettings>) => void;
   updateThresholds: (patch: Partial<MonitorSettings['thresholds']>) => void;
   refreshNow: () => Promise<void>;
   refreshVersionInfo: (force?: boolean) => Promise<void>;
+  refreshModules: (force?: boolean) => Promise<void>;
   refreshAuth: () => Promise<void>;
+  refreshSetup: () => Promise<void>;
   logoutUser: () => Promise<void>;
 }
 
@@ -136,9 +153,21 @@ function normalizeMemory(raw: any): MemorySnapshot {
     usedGb,
     freeGb,
     cachedGb: Number(raw.cachedGb ?? 0),
+    buffersGb: Number(raw.buffersGb ?? 0),
+    pageCacheGb: Number(raw.pageCacheGb ?? 0),
+    slabGb: Number(raw.slabGb ?? 0),
+    shmemGb: Number(raw.shmemGb ?? 0),
+    dirtyGb: Number(raw.dirtyGb ?? 0),
+    activeGb: Number(raw.activeGb ?? 0),
+    inactiveGb: Number(raw.inactiveGb ?? 0),
+    memFreeRawGb: Number(raw.memFreeRawGb ?? 0),
     swapTotalGb: Number(raw.swapTotalGb ?? 0),
     swapUsedGb: Number(raw.swapUsedGb ?? 0),
+    swapFreeGb: Number(raw.swapFreeGb ?? 0),
     swapUsage: Number(raw.swapUsage ?? 0),
+    swappiness: raw.swappiness ?? null,
+    hugePagesTotal: Number(raw.hugePagesTotal ?? 0),
+    hugePagesFree: Number(raw.hugePagesFree ?? 0),
   };
 }
 
@@ -180,7 +209,19 @@ function normalizeCpu(raw: any): CpuSnapshot {
   return {
     usage: Number(raw.usage ?? raw.Usage ?? 0),
     name: String(raw.name ?? raw.Name ?? 'Unknown CPU'),
+    vendor: String(raw.vendor ?? raw.Vendor ?? ''),
     core: Number(raw.core ?? raw.Core ?? charges.length ?? 0),
+    physicalCores: Number(raw.physicalCores ?? raw.PhysicalCores ?? 0),
+    sockets: Number(raw.sockets ?? raw.Sockets ?? 1),
+    cacheSize: String(raw.cacheSize ?? raw.CacheSize ?? ''),
+    virtualization: String(raw.virtualization ?? raw.Virtualization ?? ''),
+    governor: String(raw.governor ?? raw.Governor ?? ''),
+    avgFreqGHz: raw.avgFreqGHz ?? raw.AvgFreqGHz ?? null,
+    maxFreqGHz: raw.maxFreqGHz ?? raw.MaxFreqGHz ?? null,
+    userPct: Number(raw.userPct ?? raw.UserPct ?? 0),
+    systemPct: Number(raw.systemPct ?? raw.SystemPct ?? 0),
+    iowaitPct: Number(raw.iowaitPct ?? raw.IowaitPct ?? 0),
+    stealPct: Number(raw.stealPct ?? raw.StealPct ?? 0),
     arch: String(raw.arch ?? raw.Arch ?? ''),
     processes: Number(raw.processes ?? raw.Processes ?? 0),
     threads: Number(raw.threads ?? raw.Threads ?? 0),
@@ -284,12 +325,21 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
   const [versionInfo, setVersionInfo] = useState<SystemVersionInfo | null>(null);
   const [checkingVersion, setCheckingVersion] = useState(false);
 
+  const [modules, setModules] = useState<ModuleSummary[]>([]);
+  const [sshMonitor, setSshMonitor] = useState<SshMonitorDetails | null>(null);
+
   const [auth, setAuth] = useState<AuthState>({
     loading: true,
     enabled: false,
     authenticated: true,
     hasPassword: false,
     username: null,
+  });
+
+  const [setup, setSetup] = useState<SetupState>({
+    loading: true,
+    completed: true,
+    info: null,
   });
 
   const reconnectVersionRef = useRef(0);
@@ -321,6 +371,19 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const refreshSetup = useCallback(async () => {
+    try {
+      const res = await getSetupStatus();
+      setSetup({
+        loading: false,
+        completed: res.completed,
+        info: res,
+      });
+    } catch {
+      setSetup((prev) => ({ ...prev, loading: false, completed: true }));
+    }
+  }, []);
+
   const logoutUser = useCallback(async () => {
     await apiLogout();
     await refreshAuth();
@@ -346,11 +409,12 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Load auth status + version info on boot & API origin changes
+  // Load auth status + setup status + version info on boot & API origin changes
   useEffect(() => {
     void refreshAuth();
+    void refreshSetup();
     void refreshVersionInfo(false);
-  }, [refreshAuth, refreshVersionInfo, reconnectTrigger]);
+  }, [refreshAuth, refreshSetup, refreshVersionInfo, reconnectTrigger]);
 
   const applyDashboardPayload = useCallback((payload: DashboardPayload) => {
     if (payload.cpu) {
@@ -390,6 +454,23 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
 
   const canConnectProtected = !auth.loading && (!auth.enabled || auth.authenticated);
 
+  const refreshModules = useCallback(
+    async (force = false) => {
+      if (!canConnectProtected) return;
+      try {
+        const [modsRes, sshRes] = await Promise.all([
+          getModules(force),
+          getSshMonitorDetails(force),
+        ]);
+        setModules(modsRes.modules);
+        setSshMonitor(sshRes);
+      } catch {
+        // ignore transient errors
+      }
+    },
+    [canConnectProtected]
+  );
+
   const refreshNow = useCallback(async () => {
     if (!canConnectProtected) return;
     setIsRefreshing(true);
@@ -400,6 +481,7 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       ]);
       applyDashboardPayload(dash);
       if (svc) setServices(normalizeServices(svc));
+      void refreshModules(false);
     } catch (err) {
       if (err instanceof Error && err.message === 'HTTP 401') {
         void refreshAuth();
@@ -407,7 +489,7 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsRefreshing(false);
     }
-  }, [applyDashboardPayload, canConnectProtected, refreshAuth]);
+  }, [applyDashboardPayload, canConnectProtected, refreshAuth, refreshModules]);
 
   // Initial REST bootstrap when authenticated
   useEffect(() => {
@@ -626,12 +708,17 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       settings,
       versionInfo,
       checkingVersion,
+      modules,
+      sshMonitor,
       auth,
+      setup,
       updateSettings,
       updateThresholds,
       refreshNow,
       refreshVersionInfo,
+      refreshModules,
       refreshAuth,
+      refreshSetup,
       logoutUser,
     }),
     [
@@ -655,12 +742,17 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       settings,
       versionInfo,
       checkingVersion,
+      modules,
+      sshMonitor,
       auth,
+      setup,
       updateSettings,
       updateThresholds,
       refreshNow,
       refreshVersionInfo,
+      refreshModules,
       refreshAuth,
+      refreshSetup,
       logoutUser,
     ]
   );

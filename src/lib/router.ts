@@ -2,14 +2,34 @@ import { useEffect, useState } from 'react';
 
 export type Route =
   | 'dashboard'
+  | 'cpu'
+  | 'memory'
   | 'services'
   | 'disks'
   | 'processes'
   | 'network'
   | 'logs'
+  | 'accountLogs'
+  | 'audit'
+  | 'modules'
+  | 'ssh-monitor'
   | 'settings';
 
-const ROUTES: Route[] = ['dashboard', 'services', 'disks', 'processes', 'network', 'logs', 'settings'];
+const ROUTES: Route[] = [
+  'dashboard',
+  'cpu',
+  'memory',
+  'services',
+  'disks',
+  'processes',
+  'network',
+  'logs',
+  'accountLogs',
+  'audit',
+  'modules',
+  'ssh-monitor',
+  'settings',
+];
 
 function parseHash(): Route {
   const h = window.location.hash.replace(/^#\/?/, '') as Route;
