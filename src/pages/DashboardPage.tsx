@@ -297,10 +297,10 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
 
             {navigate && (
               <button
-                onClick={() => navigate('modules')}
+                onClick={() => navigate('ssh-monitor')}
                 className="btn btn-ghost border border-ink-700 py-1.5 text-xs"
               >
-                Gérer le module
+                Ouvrir SSH Monitor
               </button>
             )}
           </div>

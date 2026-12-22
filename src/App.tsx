@@ -9,6 +9,7 @@ import {
   Network,
   ScrollText,
   Settings,
+  Shield,
   ShieldCheck,
   UserSearch,
   X,
@@ -23,8 +24,8 @@ import { DisksPage } from './pages/DisksPage';
 import { ProcessesPage } from './pages/ProcessesPage';
 import { NetworkPage } from './pages/NetworkPage';
 import { LogsPage } from './pages/LogsPage';
-
 import { ModulesPage } from './pages/ModulesPage';
+import { SshMonitorPage } from './pages/SshMonitorPage';
 import { AccountLogsPage } from './pages/AccountLogsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { LoginPage } from './pages/LoginPage';
@@ -36,27 +37,27 @@ const META: Record<Route, { title: string; subtitle: string }> = {
   processes: { title: 'Processus', subtitle: 'Top des processus actifs par ressource' },
   network: { title: 'Réseau', subtitle: 'Interfaces, trafic et connexions' },
   logs: { title: 'Journaux système', subtitle: 'Flux en direct des journaux unifiés' },
-
-  modules: { title: 'Modules', subtitle: 'Installer et piloter les outils de l’organisation Tools-Linux' },
   accountLogs: { title: 'Logs des comptes', subtitle: 'Journaux filtrés par compte utilisateur de la machine' },
+  modules: { title: 'Modules', subtitle: 'Catalogue, installation et mise à jour des outils Tools-Linux' },
+  'ssh-monitor': { title: 'SSH Monitor', subtitle: 'Surveillance temps réel des connexions SSH, whitelist et alertes Discord' },
   settings: { title: 'Paramètres', subtitle: 'Préférences, sécurité, alertes et versions' },
 };
 
-const MOBILE_NAV: Array<{ id: Route; icon: React.ReactNode; label: string }> = [
+const BASE_MOBILE_NAV: Array<{ id: Route; icon: React.ReactNode; label: string }> = [
   { id: 'dashboard', icon: <Activity size={18} />, label: 'Accueil' },
   { id: 'services', icon: <ShieldCheck size={18} />, label: 'Services' },
   { id: 'disks', icon: <HardDrive size={18} />, label: 'Disques' },
   { id: 'processes', icon: <ListTree size={18} />, label: 'Proc.' },
   { id: 'network', icon: <Network size={18} />, label: 'Réseau' },
   { id: 'logs', icon: <ScrollText size={18} />, label: 'Logs' },
-  { id: 'modules', icon: <Blocks size={18} />, label: 'Modules' },
   { id: 'accountLogs', icon: <UserSearch size={18} />, label: 'Comptes' },
+  { id: 'modules', icon: <Blocks size={18} />, label: 'Modules' },
   { id: 'settings', icon: <Settings size={18} />, label: 'Réglages' },
 ];
 
 function Shell() {
   const { route, navigate } = useRouter();
-  const { auth, versionInfo } = useMonitor();
+  const { auth, versionInfo, modules } = useMonitor();
   const [dismissedBanner, setDismissedBanner] = useState(false);
 
   if (auth.loading) {
@@ -78,6 +79,15 @@ function Shell() {
   const panelOutdated = Boolean(versionInfo?.dashboard.updateAvailable);
   const apiOutdated = Boolean(versionInfo?.api.updateAvailable);
   const showUpdateBanner = !dismissedBanner && (panelOutdated || apiOutdated);
+
+  const sshInstalled = modules.some((m) => m.id === 'ssh-monitor' && m.installed);
+  const mobileNav = sshInstalled
+    ? [
+        ...BASE_MOBILE_NAV.slice(0, -1),
+        { id: 'ssh-monitor' as Route, icon: <Shield size={18} />, label: 'SSH Mon.' },
+        BASE_MOBILE_NAV[BASE_MOBILE_NAV.length - 1],
+      ]
+    : BASE_MOBILE_NAV;
 
   return (
     <div className="flex h-screen overflow-hidden">
@@ -139,8 +149,9 @@ function Shell() {
             {route === 'processes' && <ProcessesPage />}
             {route === 'network' && <NetworkPage />}
             {route === 'logs' && <LogsPage />}
-            {route === 'modules' && <ModulesPage />}
             {route === 'accountLogs' && <AccountLogsPage />}
+            {route === 'modules' && <ModulesPage navigate={navigate} />}
+            {route === 'ssh-monitor' && <SshMonitorPage navigate={navigate} />}
             {route === 'settings' && <SettingsPage />}
           </div>
         </main>
@@ -149,7 +160,7 @@ function Shell() {
       {/* Mobile bottom nav */}
       <nav className="fixed bottom-0 left-0 right-0 z-20 border-t border-ink-700/60 bg-ink-950/90 backdrop-blur-md md:hidden">
         <div className="flex items-center justify-around overflow-x-auto px-2 py-2">
-          {MOBILE_NAV.map((n) => {
+          {mobileNav.map((n) => {
             const active = route === n.id;
             return (
               <button

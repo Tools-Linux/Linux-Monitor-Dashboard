@@ -7,12 +7,23 @@ export type Route =
   | 'processes'
   | 'network'
   | 'logs'
-  | 'modules'
   | 'accountLogs'
-  | 'settings'; 
+  | 'modules'
+  | 'ssh-monitor'
+  | 'settings';
 
-const ROUTES: Route[] = ['dashboard', 'services', 'disks', 'processes', 'network', 'logs', 'modules', 'accountLogs', 'settings'];
-
+const ROUTES: Route[] = [
+  'dashboard',
+  'services',
+  'disks',
+  'processes',
+  'network',
+  'logs',
+  'accountLogs',
+  'modules',
+  'ssh-monitor',
+  'settings',
+];
 
 function parseHash(): Route {
   const h = window.location.hash.replace(/^#\/?/, '') as Route;
