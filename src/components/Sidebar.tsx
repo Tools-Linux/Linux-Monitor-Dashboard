@@ -11,7 +11,6 @@ import {
   Settings,
   Shield,
   ShieldCheck,
-  Sparkles,
   Terminal,
   UserSearch,
 } from 'lucide-react';
@@ -36,7 +35,6 @@ const NAV: Array<{ id: Route; label: string; icon: React.ReactNode }> = [
   { id: 'audit', label: "Journal d'audit", icon: <FileClock size={18} /> },
   { id: 'modules', label: 'Modules', icon: <Blocks size={18} /> },
   { id: 'settings', label: 'Paramètres', icon: <Settings size={18} /> },
-  { id: 'setup', label: 'Assistant Setup', icon: <Sparkles size={18} /> },
 ];
 
 const MODULE_NAV_META: Record<string, { route: Route; label: string; icon: React.ReactNode }> = {

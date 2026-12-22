@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -20,11 +20,9 @@ import {
   Sparkles,
   Terminal,
   Unlock,
-  X,
 } from 'lucide-react';
 import {
   completeSetup,
-  getAlertConfig,
   PANEL_VERSION,
   skipSetup,
   testSetupDiscordWebhook,
@@ -70,13 +68,11 @@ function evaluatePasswordStrength(pwd: string): { score: number; label: string; 
 
 interface SetupWizardPageProps {
   setupInfo: SetupStatusResponse | null;
-  isRerun?: boolean;
   onFinished: () => void;
-  onCancel?: () => void;
 }
 
-export function SetupWizardPage({ setupInfo, isRerun = false, onFinished, onCancel }: SetupWizardPageProps) {
-  const { settings, auth, updateSettings, updateThresholds, refreshAuth, refreshSetup, refreshModules } =
+export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps) {
+  const { settings, updateSettings, updateThresholds, refreshAuth, refreshSetup, refreshModules } =
     useMonitor();
 
   const [stepIndex, setStepIndex] = useState(0);
@@ -86,8 +82,8 @@ export function SetupWizardPage({ setupInfo, isRerun = false, onFinished, onCanc
   const [uiNotifications, setUiNotifications] = useState(settings.notificationsEnabled);
 
   // Step 3: Security
-  const [authEnabled, setAuthEnabled] = useState(isRerun ? auth.enabled : true);
-  const [username, setUsername] = useState(auth.username || 'admin');
+  const [authEnabled, setAuthEnabled] = useState(true);
+  const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
   const [showPwd, setShowPwd] = useState(false);
@@ -124,40 +120,8 @@ export function SetupWizardPage({ setupInfo, isRerun = false, onFinished, onCanc
   const [skipping, setSkipping] = useState(false);
   const [stepError, setStepError] = useState<string | null>(null);
 
-  // Preload current alert settings if rerunning while authenticated
-  useEffect(() => {
-    if (!isRerun) return;
-    getAlertConfig()
-      .then((cfg) => {
-        setDiscordEnabled(cfg.enabled);
-        setWebhookUrl(cfg.discordWebhookUrl || '');
-        setCooldownMinutes(cfg.cooldownMinutes || 5);
-        setNotifyFailedServices(cfg.thresholds?.notifyFailedServices ?? true);
-        if (cfg.thresholds) {
-          setThresholds({
-            cpu: cfg.thresholds.cpu,
-            memory: cfg.thresholds.memory,
-            disk: cfg.thresholds.disk,
-            temp: cfg.thresholds.temp,
-          });
-        }
-        if (cfg.sensitiveCommands) {
-          setSensitiveEnabled(cfg.sensitiveCommands.enabled);
-          setMonitorAllAccounts(cfg.sensitiveCommands.monitorAllAccounts);
-          setAccountsText((cfg.sensitiveCommands.accounts ?? []).join(', '));
-        }
-        if (cfg.dailyDigest) {
-          setDigestEnabled(cfg.dailyDigest.enabled);
-          setDigestTimeZone(cfg.dailyDigest.timeZone || getBrowserTimeZone());
-          setDigestHour(cfg.dailyDigest.hour ?? 8);
-          setDigestMinute(cfg.dailyDigest.minute ?? 0);
-        }
-      })
-      .catch(() => {});
-  }, [isRerun]);
-
   const pwdStrength = useMemo(() => evaluatePasswordStrength(password), [password]);
-  const hasExistingPassword = Boolean(auth.hasPassword || setupInfo?.hasPassword);
+  const hasExistingPassword = false;
 
   function selectTheme(next: 'dark' | 'midnight') {
     setTheme(next);
@@ -231,10 +195,6 @@ export function SetupWizardPage({ setupInfo, isRerun = false, onFinished, onCanc
   }
 
   async function handleSkip() {
-    if (isRerun && onCancel) {
-      onCancel();
-      return;
-    }
     setSkipping(true);
     setStepError(null);
     try {
@@ -329,16 +289,6 @@ export function SetupWizardPage({ setupInfo, isRerun = false, onFinished, onCanc
             <span className="font-mono text-[11px] text-ink-400">
               Étape {stepIndex + 1}/{STEPS.length}
             </span>
-            {isRerun && onCancel && (
-              <button
-                type="button"
-                onClick={onCancel}
-                className="rounded-full border border-ink-700/70 bg-ink-900/70 p-1.5 text-ink-400 transition hover:text-white"
-                title="Fermer l'assistant"
-              >
-                <X size={15} />
-              </button>
-            )}
           </div>
         </div>
 
@@ -381,7 +331,7 @@ export function SetupWizardPage({ setupInfo, isRerun = false, onFinished, onCanc
 
               <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-500/30 bg-brand-500/10 px-3 py-1 text-[11px] font-medium text-brand-300">
                 <Sparkles size={12} />
-                {isRerun ? 'Assistant de configuration' : 'Première configuration · ~1 minute'}
+                Première configuration · ~1 minute
               </span>
 
               <h1 className="mt-4 bg-gradient-to-b from-white to-ink-300 bg-clip-text text-4xl font-bold tracking-tight text-transparent sm:text-5xl">
@@ -430,11 +380,7 @@ export function SetupWizardPage({ setupInfo, isRerun = false, onFinished, onCanc
                   disabled={skipping}
                   className="text-xs text-ink-400 transition hover:text-ink-200"
                 >
-                  {skipping
-                    ? 'Redirection…'
-                    : isRerun
-                      ? 'Annuler et retourner aux paramètres'
-                      : 'Configurer plus tard'}
+                  {skipping ? 'Redirection…' : 'Configurer plus tard'}
                 </button>
               </div>
             </div>

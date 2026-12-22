@@ -11,8 +11,7 @@ export type Route =
   | 'audit'
   | 'modules'
   | 'ssh-monitor'
-  | 'settings'
-  | 'setup';
+  | 'settings';
 
 const ROUTES: Route[] = [
   'dashboard',
@@ -26,7 +25,6 @@ const ROUTES: Route[] = [
   'modules',
   'ssh-monitor',
   'settings',
-  'setup',
 ];
 
 function parseHash(): Route {

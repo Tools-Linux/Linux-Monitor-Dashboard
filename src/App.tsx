@@ -45,7 +45,6 @@ const META: Record<Route, { title: string; subtitle: string }> = {
   modules: { title: 'Modules', subtitle: 'Catalogue, installation et mise à jour des outils Tools-Linux' },
   'ssh-monitor': { title: 'SSH Monitor', subtitle: 'Surveillance temps réel des connexions SSH, whitelist et alertes Discord' },
   settings: { title: 'Paramètres', subtitle: 'Préférences, sécurité, alertes et versions' },
-  setup: { title: 'Assistant de configuration', subtitle: 'Configuration guidée complète de Linux-Monitor' },
 };
 
 const BASE_MOBILE_NAV: Array<{ id: Route; icon: React.ReactNode; label: string }> = [
@@ -89,18 +88,6 @@ function Shell() {
 
   if (auth.enabled && !auth.authenticated) {
     return <LoginPage />;
-  }
-
-  // Relance manuelle de l'assistant de configuration depuis Paramètres (#/setup)
-  if (route === 'setup') {
-    return (
-      <SetupWizardPage
-        setupInfo={setup.info}
-        isRerun
-        onFinished={() => navigate('dashboard')}
-        onCancel={() => navigate('settings')}
-      />
-    );
   }
 
   const meta = META[route];
@@ -181,7 +168,7 @@ function Shell() {
             {route === 'audit' && <AuditPage />}
             {route === 'modules' && <ModulesPage navigate={navigate} />}
             {route === 'ssh-monitor' && <SshMonitorPage navigate={navigate} />}
-            {route === 'settings' && <SettingsPage navigate={navigate} />}
+            {route === 'settings' && <SettingsPage />}
           </div>
         </main>
       </div>
