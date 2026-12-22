@@ -31,6 +31,7 @@ import { AccountLogsPage } from './pages/AccountLogsPage';
 import { AuditPage } from './pages/AuditPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { LoginPage } from './pages/LoginPage';
+import { SetupWizardPage } from './pages/SetupWizardPage';
 
 const META: Record<Route, { title: string; subtitle: string }> = {
   dashboard: { title: "Vue d'ensemble", subtitle: 'Supervision temps réel du serveur Linux' },
@@ -44,6 +45,7 @@ const META: Record<Route, { title: string; subtitle: string }> = {
   modules: { title: 'Modules', subtitle: 'Catalogue, installation et mise à jour des outils Tools-Linux' },
   'ssh-monitor': { title: 'SSH Monitor', subtitle: 'Surveillance temps réel des connexions SSH, whitelist et alertes Discord' },
   settings: { title: 'Paramètres', subtitle: 'Préférences, sécurité, alertes et versions' },
+  setup: { title: 'Assistant de configuration', subtitle: 'Configuration guidée complète de Linux-Monitor' },
 };
 
 const BASE_MOBILE_NAV: Array<{ id: Route; icon: React.ReactNode; label: string }> = [
@@ -61,10 +63,10 @@ const BASE_MOBILE_NAV: Array<{ id: Route; icon: React.ReactNode; label: string }
 
 function Shell() {
   const { route, navigate } = useRouter();
-  const { auth, versionInfo, modules } = useMonitor();
+  const { auth, setup, versionInfo, modules } = useMonitor();
   const [dismissedBanner, setDismissedBanner] = useState(false);
 
-  if (auth.loading) {
+  if (auth.loading || setup.loading) {
     return (
       <div className="flex h-screen items-center justify-center">
         <div className="flex items-center gap-2.5 text-sm text-ink-300">
@@ -75,8 +77,30 @@ function Shell() {
     );
   }
 
+  // Première installation (non encore configurée et sans page de connexion active) -> Setup Wizard plein écran !
+  if (!setup.completed && !auth.enabled) {
+    return (
+      <SetupWizardPage
+        setupInfo={setup.info}
+        onFinished={() => navigate('dashboard')}
+      />
+    );
+  }
+
   if (auth.enabled && !auth.authenticated) {
     return <LoginPage />;
+  }
+
+  // Relance manuelle de l'assistant de configuration depuis Paramètres (#/setup)
+  if (route === 'setup') {
+    return (
+      <SetupWizardPage
+        setupInfo={setup.info}
+        isRerun
+        onFinished={() => navigate('dashboard')}
+        onCancel={() => navigate('settings')}
+      />
+    );
   }
 
   const meta = META[route];
@@ -157,7 +181,7 @@ function Shell() {
             {route === 'audit' && <AuditPage />}
             {route === 'modules' && <ModulesPage navigate={navigate} />}
             {route === 'ssh-monitor' && <SshMonitorPage navigate={navigate} />}
-            {route === 'settings' && <SettingsPage />}
+            {route === 'settings' && <SettingsPage navigate={navigate} />}
           </div>
         </main>
       </div>

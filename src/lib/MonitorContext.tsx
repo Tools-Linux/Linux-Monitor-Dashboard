@@ -5,6 +5,7 @@ import {
   getDashboardSnapshot,
   getModules,
   getServicesSnapshot,
+  getSetupStatus,
   getSshMonitorDetails,
   getVersionInfo,
   getWsUrl,
@@ -21,6 +22,7 @@ import {
   type ProcessesSnapshot,
   type ServiceItem,
   type ServicesSnapshot,
+  type SetupStatusResponse,
   type SshMonitorDetails,
   type SystemVersionInfo,
 } from './apiService';
@@ -55,6 +57,12 @@ export interface AuthState {
   username: string | null;
 }
 
+export interface SetupState {
+  loading: boolean;
+  completed: boolean;
+  info: SetupStatusResponse | null;
+}
+
 interface MonitorContextValue {
   status: ConnectionStatus;
   lastUpdated: Date | null;
@@ -79,12 +87,14 @@ interface MonitorContextValue {
   modules: ModuleSummary[];
   sshMonitor: SshMonitorDetails | null;
   auth: AuthState;
+  setup: SetupState;
   updateSettings: (patch: Partial<MonitorSettings>) => void;
   updateThresholds: (patch: Partial<MonitorSettings['thresholds']>) => void;
   refreshNow: () => Promise<void>;
   refreshVersionInfo: (force?: boolean) => Promise<void>;
   refreshModules: (force?: boolean) => Promise<void>;
   refreshAuth: () => Promise<void>;
+  refreshSetup: () => Promise<void>;
   logoutUser: () => Promise<void>;
 }
 
@@ -302,6 +312,12 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
     username: null,
   });
 
+  const [setup, setSetup] = useState<SetupState>({
+    loading: true,
+    completed: true,
+    info: null,
+  });
+
   const reconnectVersionRef = useRef(0);
   const [reconnectTrigger, setReconnectTrigger] = useState(0);
 
@@ -331,6 +347,19 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const refreshSetup = useCallback(async () => {
+    try {
+      const res = await getSetupStatus();
+      setSetup({
+        loading: false,
+        completed: res.completed,
+        info: res,
+      });
+    } catch {
+      setSetup((prev) => ({ ...prev, loading: false, completed: true }));
+    }
+  }, []);
+
   const logoutUser = useCallback(async () => {
     await apiLogout();
     await refreshAuth();
@@ -356,11 +385,12 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Load auth status + version info on boot & API origin changes
+  // Load auth status + setup status + version info on boot & API origin changes
   useEffect(() => {
     void refreshAuth();
+    void refreshSetup();
     void refreshVersionInfo(false);
-  }, [refreshAuth, refreshVersionInfo, reconnectTrigger]);
+  }, [refreshAuth, refreshSetup, refreshVersionInfo, reconnectTrigger]);
 
   const applyDashboardPayload = useCallback((payload: DashboardPayload) => {
     if (payload.cpu) {
@@ -657,12 +687,14 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       modules,
       sshMonitor,
       auth,
+      setup,
       updateSettings,
       updateThresholds,
       refreshNow,
       refreshVersionInfo,
       refreshModules,
       refreshAuth,
+      refreshSetup,
       logoutUser,
     }),
     [
@@ -689,12 +721,14 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       modules,
       sshMonitor,
       auth,
+      setup,
       updateSettings,
       updateThresholds,
       refreshNow,
       refreshVersionInfo,
       refreshModules,
       refreshAuth,
+      refreshSetup,
       logoutUser,
     ]
   );

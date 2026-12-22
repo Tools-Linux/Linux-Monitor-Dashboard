@@ -399,6 +399,41 @@ export type AuthStatusResponse = {
   username: string | null;
 };
 
+export type SetupStatusResponse = {
+  completed: boolean;
+  skipped: boolean;
+  completedAt: string | null;
+  hostname: string;
+  os: string;
+  kernel: string;
+  apiVersion: string;
+  authEnabled: boolean;
+  hasPassword: boolean;
+  hasWebhook: boolean;
+  sshMonitorInstalled: boolean;
+};
+
+export type SetupCompletePayload = {
+  auth?: {
+    enabled: boolean;
+    username: string;
+    password?: string;
+  };
+  discord?: {
+    enabled: boolean;
+    webhookUrl?: string;
+    cooldownMinutes: number;
+    thresholds: AlertThresholdsConfig;
+    sensitiveCommandsEnabled: boolean;
+    monitorAllAccounts: boolean;
+    accounts?: string[];
+    dailyDigestEnabled: boolean;
+    dailyDigestHourUtc: number;
+    dailyDigestMinuteUtc: number;
+  };
+  installSshMonitor?: boolean;
+};
+
 const API_URL_STORAGE_KEY = 'linux-monitor-api-origin';
 const AUTH_TOKEN_STORAGE_KEY = 'linux-monitor-auth-token';
 
@@ -946,5 +981,77 @@ export async function testSensitiveCommand(payload: {
     redactedCommand: data.redactedCommand,
     discordStatus: data.discordStatus,
     message: data.message ?? (response.ok ? 'OK' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+// --- First-Run Setup Wizard ---
+
+export function getSetupStatus(signal?: AbortSignal) {
+  return fetchJson<SetupStatusResponse>('/setup/status', signal);
+}
+
+export async function completeSetup(
+  payload: SetupCompletePayload
+): Promise<{
+  ok: boolean;
+  message: string;
+  token?: string;
+  authEnabled?: boolean;
+  username?: string;
+  moduleMessage?: string;
+}> {
+  const response = await fetch(`${getApiBaseUrl()}/setup/complete`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const data = (await response.json()) as {
+    ok?: boolean;
+    message?: string;
+    token?: string;
+    authEnabled?: boolean;
+    username?: string;
+    moduleMessage?: string;
+  };
+  if (response.ok && data.ok && data.token) {
+    setStoredToken(data.token);
+  }
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Configuration terminée !' : `Erreur HTTP ${response.status}`),
+    token: data.token,
+    authEnabled: data.authEnabled,
+    username: data.username,
+    moduleMessage: data.moduleMessage,
+  };
+}
+
+export async function skipSetup(): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/setup/skip`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const data = (await response.json()) as { ok?: boolean; message?: string };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'OK' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+export async function testSetupDiscordWebhook(
+  discordWebhookUrl: string
+): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/setup/test-webhook`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ discordWebhookUrl }),
+  });
+  const data = (await response.json()) as { ok?: boolean; message?: string };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Embed envoyé !' : `Erreur HTTP ${response.status}`),
   };
 }

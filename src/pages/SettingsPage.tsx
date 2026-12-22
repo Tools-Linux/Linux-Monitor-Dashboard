@@ -15,10 +15,12 @@ import {
   Save,
   Send,
   ShieldAlert,
+  Sparkles,
   Tag,
   Trash2,
 } from 'lucide-react';
 import { useMonitor } from '../lib/MonitorContext';
+import type { Route } from '../lib/router';
 import {
   getAlertConfig,
   getApiBaseUrl,
@@ -36,7 +38,7 @@ import {
 
 const RULE_CATEGORIES = ['Destruction', 'Comptes & Droits', 'Élévation', 'Réseau & Pare-feu', 'Système', 'Personnalisé'];
 
-export function SettingsPage() {
+export function SettingsPage({ navigate }: { navigate?: (r: Route) => void }) {
   const {
     cpu,
     info,
@@ -400,6 +402,32 @@ export function SettingsPage() {
 
   return (
     <div className="space-y-5">
+      {/* Banner to launch/rerun the Phone-style Setup Wizard */}
+      {navigate && (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-brand-500/30 bg-gradient-to-r from-brand-500/10 via-ink-900/70 to-accent-500/10 px-5 py-4">
+          <div className="flex items-center gap-3.5">
+            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-500/15 text-brand-300 ring-1 ring-inset ring-brand-500/30">
+              <Sparkles size={18} />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-white">Assistant de configuration guidée</h2>
+              <p className="mt-0.5 text-xs text-ink-300">
+                Configure ou revois en un seul parcours fluide l&apos;apparence, la connexion, Discord, les commandes
+                sensibles, le rapport quotidien et les modules.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate('setup')}
+            className="btn btn-primary shrink-0 rounded-xl py-2 text-xs font-semibold"
+          >
+            <Sparkles size={14} />
+            Ouvrir l&apos;assistant
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Section title="Profil système">
           <Row label="Nom d'hôte" value={hostname} />
