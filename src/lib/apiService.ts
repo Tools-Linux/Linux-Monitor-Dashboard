@@ -303,6 +303,49 @@ export type PingResult = {
   error?: string | null;
 };
 
+export type PanelSessionInfo = {
+  sid: string;
+  username: string;
+  ip: string;
+  userAgent: string;
+  deviceLabel: string;
+  createdAt: string;
+  lastSeen: string;
+  expiresAt: string;
+  isCurrent: boolean;
+};
+
+export type PanelSessionsResponse = {
+  enabled: boolean;
+  count: number;
+  sessions: PanelSessionInfo[];
+};
+
+export type DiskPrediction = {
+  status: 'insufficient_data' | 'stable' | 'filling' | string;
+  confidence: 'low' | 'medium' | 'high' | string;
+  currentUsagePct: number;
+  freeGb: number;
+  totalGb: number;
+  dailyGrowthPct: number;
+  dailyGrowthGb: number;
+  daysUntilFull: number | null;
+  daysUntil90Pct: number | null;
+  predictedFullDate: string | null;
+  observationHours: number;
+  sampleCount: number;
+  summary: string;
+};
+
+export type PowerStatusSnapshot = {
+  rebootRequired: boolean;
+  packages: string[];
+  canPowerControl: boolean;
+  authEnabled: boolean;
+  pendingAction: boolean;
+  pendingActionType: string | null;
+};
+
 export type ComponentVersionInfo = {
   current: string;
   latest: string | null;
@@ -1055,5 +1098,86 @@ export async function testSetupDiscordWebhook(
   return {
     ok: response.ok && Boolean(data.ok),
     message: data.message ?? (response.ok ? 'Embed envoyé !' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+// --- Active Panel Sessions ---
+
+export function getActiveSessions(signal?: AbortSignal) {
+  return fetchJson<PanelSessionsResponse>('/auth/sessions', signal);
+}
+
+export async function revokeSession(sid: string): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/auth/sessions/${encodeURIComponent(sid)}`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const data = (await response.json()) as { ok?: boolean; message?: string };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Session révoquée.' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+export async function revokeAllSessions(keepCurrent = false): Promise<{
+  ok: boolean;
+  revokedCount?: number;
+  keepCurrent?: boolean;
+  token?: string | null;
+  message: string;
+}> {
+  const response = await fetch(`${getApiBaseUrl()}/auth/sessions/revoke-all`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ keepCurrent }),
+  });
+  const data = (await response.json()) as {
+    ok?: boolean;
+    revokedCount?: number;
+    keepCurrent?: boolean;
+    token?: string | null;
+    message?: string;
+  };
+  if (response.ok && data.ok) {
+    setStoredToken(keepCurrent ? (data.token ?? null) : null);
+  }
+  return {
+    ok: response.ok && Boolean(data.ok),
+    revokedCount: data.revokedCount,
+    keepCurrent: data.keepCurrent,
+    token: data.token,
+    message: data.message ?? (response.ok ? 'Sessions révoquées.' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+// --- Predictive Disk Space ---
+
+export function getDiskPrediction(signal?: AbortSignal) {
+  return fetchJson<DiskPrediction>('/disk/prediction', signal);
+}
+
+// --- Secured Power Actions & Reboot Required ---
+
+export function getPowerStatus(signal?: AbortSignal) {
+  return fetchJson<PowerStatusSnapshot>('/system/power/status', signal);
+}
+
+export async function triggerPowerAction(
+  action: 'reboot' | 'shutdown',
+  password: string,
+  confirmation: string
+): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/system/power/${action}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ password, confirmation }),
+  });
+  const data = (await response.json()) as { ok?: boolean; message?: string };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Action déclenchée.' : `Erreur HTTP ${response.status}`),
   };
 }

@@ -8,29 +8,42 @@ import {
   Download,
   ExternalLink,
   FlaskConical,
+  Laptop,
   Loader2,
   Lock,
+  LogOut,
   Plus,
+  Power,
   RefreshCw,
+  RotateCcw,
   Save,
   Send,
   ShieldAlert,
   SlidersHorizontal,
+  Smartphone,
   Tag,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useMonitor } from '../lib/MonitorContext';
 import {
+  getActiveSessions,
   getAlertConfig,
   getApiBaseUrl,
+  getPowerStatus,
   getWebUpdateStatus,
   PANEL_VERSION,
+  revokeAllSessions,
+  revokeSession,
   saveAlertConfig,
   sendDailyDigestNow,
   testDiscordWebhook,
   testSensitiveCommand,
+  triggerPowerAction,
   triggerWebUpdate,
   updateAuthConfig,
+  type PanelSessionInfo,
+  type PowerStatusSnapshot,
   type SensitiveCommandRule,
   type UpdateStatusSnapshot,
 } from '../lib/apiService';
@@ -125,6 +138,21 @@ export function SettingsPage() {
   const [savingAuth, setSavingAuth] = useState(false);
   const [authFeedback, setAuthFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
+  // Active Panel Sessions state
+  const [sessions, setSessions] = useState<PanelSessionInfo[]>([]);
+  const [loadingSessions, setLoadingSessions] = useState(false);
+  const [revokingAll, setRevokingAll] = useState(false);
+  const [revokingSid, setRevokingSid] = useState<string | null>(null);
+  const [sessionFeedback, setSessionFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // Secured Power Actions state
+  const [powerStatus, setPowerStatus] = useState<PowerStatusSnapshot | null>(null);
+  const [powerModal, setPowerModal] = useState<'reboot' | 'shutdown' | null>(null);
+  const [powerPassword, setPowerPassword] = useState('');
+  const [powerConfirmText, setPowerConfirmText] = useState('');
+  const [powerBusy, setPowerBusy] = useState(false);
+  const [powerFeedback, setPowerFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
   // Web 1-click update state
   const [updatingServer, setUpdatingServer] = useState(false);
   const [updateStatus, setUpdateStatus] = useState<UpdateStatusSnapshot | null>(null);
@@ -134,7 +162,94 @@ export function SettingsPage() {
     getWebUpdateStatus()
       .then((s) => setUpdateStatus(s))
       .catch(() => {});
+    getPowerStatus()
+      .then((p) => setPowerStatus(p))
+      .catch(() => {});
   }, []);
+
+  async function loadSessions() {
+    setLoadingSessions(true);
+    try {
+      const res = await getActiveSessions();
+      setSessions(res.sessions);
+    } catch {
+      // ignore
+    } finally {
+      setLoadingSessions(false);
+    }
+  }
+
+  useEffect(() => {
+    if (activeTab === 'security') {
+      void loadSessions();
+      getPowerStatus()
+        .then((p) => setPowerStatus(p))
+        .catch(() => {});
+    }
+  }, [activeTab]);
+
+  async function handleRevokeOne(sid: string) {
+    setRevokingSid(sid);
+    setSessionFeedback(null);
+    try {
+      const res = await revokeSession(sid);
+      setSessionFeedback({ ok: res.ok, text: res.message });
+      await loadSessions();
+    } catch (err) {
+      setSessionFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Erreur lors de la révocation.',
+      });
+    } finally {
+      setRevokingSid(null);
+    }
+  }
+
+  async function handleRevokeAll(keepCurrent: boolean) {
+    setRevokingAll(true);
+    setSessionFeedback(null);
+    try {
+      const res = await revokeAllSessions(keepCurrent);
+      setSessionFeedback({ ok: res.ok, text: res.message });
+      if (res.ok && !keepCurrent) {
+        await refreshAuth();
+        return;
+      }
+      await loadSessions();
+    } catch (err) {
+      setSessionFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Erreur lors de la révocation globale.',
+      });
+    } finally {
+      setRevokingAll(false);
+    }
+  }
+
+  async function handleExecutePowerAction() {
+    if (!powerModal) return;
+    setPowerBusy(true);
+    setPowerFeedback(null);
+    try {
+      const res = await triggerPowerAction(powerModal, powerPassword, powerConfirmText);
+      setPowerFeedback({ ok: res.ok, text: res.message });
+      if (res.ok) {
+        setPowerModal(null);
+        setPowerPassword('');
+        setPowerConfirmText('');
+        getPowerStatus()
+          .then((p) => setPowerStatus(p))
+          .catch(() => {});
+      }
+    } catch (err) {
+      setPowerFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : "Erreur lors de l'action d'alimentation.",
+      });
+    } finally {
+      setPowerBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (!updatingServer) return;
@@ -521,80 +636,402 @@ export function SettingsPage() {
 
       {/* TAB 2: SÉCURITÉ */}
       {activeTab === 'security' && (
-        <div className="mx-auto max-w-2xl">
-          <Section title="Page de connexion & Protection" icon={<Lock size={16} className="text-brand-300" />}>
-            <p className="text-xs text-ink-400">
-              Protège le panel web, l&apos;API et les flux WebSocket par session signée (PBKDF2-SHA256 + cookie
-              HttpOnly + anti-brute-force 5 essais). Nécessaire pour déverrouiller{' '}
-              <code className="font-mono text-ink-200">apt upgrade</code> depuis le Dashboard.
-            </p>
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <Section title="Page de connexion & Protection" icon={<Lock size={16} className="text-brand-300" />}>
+              <p className="text-xs text-ink-400">
+                Protège le panel web, l&apos;API et les flux WebSocket par session signée (PBKDF2-SHA256 + cookie
+                HttpOnly + anti-brute-force 5 essais). Nécessaire pour déverrouiller{' '}
+                <code className="font-mono text-ink-200">apt upgrade</code> et l&apos;alimentation.
+              </p>
 
-            <ToggleRow label="Activer la page de connexion" value={loginEnabled} onChange={setLoginEnabled} />
+              <ToggleRow label="Activer la page de connexion" value={loginEnabled} onChange={setLoginEnabled} />
 
-            <div className="rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2.5">
-              <label className="block text-xs font-medium text-ink-200">Nom d&apos;utilisateur</label>
-              <input
-                type="text"
-                value={loginUsername}
-                onChange={(e) => setLoginUsername(e.target.value)}
-                placeholder="admin"
-                className="input mt-1.5 py-1.5 text-xs"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <div className="rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2.5">
-                <label className="block text-xs font-medium text-ink-200">
-                  {auth.hasPassword ? 'Nouveau mot de passe (min. 8 car.)' : 'Mot de passe (min. 8 car.)'}
-                </label>
+                <label className="block text-xs font-medium text-ink-200">Nom d&apos;utilisateur</label>
                 <input
-                  type="password"
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="••••••••"
+                  type="text"
+                  value={loginUsername}
+                  onChange={(e) => setLoginUsername(e.target.value)}
+                  placeholder="admin"
                   className="input mt-1.5 py-1.5 text-xs"
                 />
               </div>
 
-              <div className="rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2.5">
-                <label className="block text-xs font-medium text-ink-200">Confirmer</label>
-                <input
-                  type="password"
-                  value={loginPasswordConfirm}
-                  onChange={(e) => setLoginPasswordConfirm(e.target.value)}
-                  placeholder="••••••••"
-                  className="input mt-1.5 py-1.5 text-xs"
-                />
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2.5">
+                  <label className="block text-xs font-medium text-ink-200">
+                    {auth.hasPassword ? 'Nouveau mot de passe (min. 8 car.)' : 'Mot de passe (min. 8 car.)'}
+                  </label>
+                  <input
+                    type="password"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="input mt-1.5 py-1.5 text-xs"
+                  />
+                </div>
+
+                <div className="rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2.5">
+                  <label className="block text-xs font-medium text-ink-200">Confirmer</label>
+                  <input
+                    type="password"
+                    value={loginPasswordConfirm}
+                    onChange={(e) => setLoginPasswordConfirm(e.target.value)}
+                    placeholder="••••••••"
+                    className="input mt-1.5 py-1.5 text-xs"
+                  />
+                </div>
+              </div>
+
+              {authFeedback && (
+                <div
+                  className={`rounded-lg border px-3 py-2 text-xs ${
+                    authFeedback.ok
+                      ? 'border-brand-500/30 bg-brand-500/10 text-brand-200'
+                      : 'border-err-500/30 bg-err-500/10 text-err-300'
+                  }`}
+                >
+                  {authFeedback.text}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between pt-1">
+                <span className="text-[11px] text-ink-500">Setup initial : verrouillé définitivement.</span>
+                <button
+                  type="button"
+                  onClick={() => void handleSaveAuth()}
+                  disabled={savingAuth}
+                  className="btn btn-primary py-2 text-xs disabled:opacity-50"
+                >
+                  {savingAuth ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                  Enregistrer la sécurité
+                </button>
+              </div>
+            </Section>
+
+            {/* Active Panel Sessions Card */}
+            <Section
+              title={`Sessions actives du panel (${sessions.length})`}
+              icon={<Laptop size={16} className="text-accent-400" />}
+              action={
+                <button
+                  type="button"
+                  onClick={() => void loadSessions()}
+                  disabled={loadingSessions}
+                  className="btn btn-ghost border border-ink-700 py-1 text-xs"
+                >
+                  <RefreshCw size={12} className={loadingSessions ? 'animate-spin text-brand-300' : ''} />
+                  Actualiser
+                </button>
+              }
+            >
+              <p className="text-xs text-ink-400">
+                Appareils et adresses IP actuellement authentifiés. Révoquer toutes les sessions régénère
+                immédiatement la clé secrète HMAC côté serveur.
+              </p>
+
+              {sessionFeedback && (
+                <div
+                  className={`rounded-lg border px-3 py-2 text-xs ${
+                    sessionFeedback.ok
+                      ? 'border-brand-500/30 bg-brand-500/10 text-brand-200'
+                      : 'border-err-500/30 bg-err-500/10 text-err-300'
+                  }`}
+                >
+                  {sessionFeedback.text}
+                </div>
+              )}
+
+              {!auth.enabled ? (
+                <p className="rounded-lg border border-ink-800 bg-ink-900/40 px-3 py-4 text-center text-xs text-ink-400">
+                  Activez la page de connexion pour suivre et révoquer les sessions actives.
+                </p>
+              ) : (
+                <>
+                  <div className="max-h-60 space-y-2 overflow-y-auto pr-0.5">
+                    {sessions.map((s) => {
+                      const isMobile = /iPhone|iPad|Android/i.test(s.deviceLabel);
+                      const lastSeenDate = new Date(s.lastSeen).toLocaleString('fr-FR', {
+                        day: '2-digit',
+                        month: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      });
+                      const createdDate = new Date(s.createdAt).toLocaleString('fr-FR', {
+                        day: '2-digit',
+                        month: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      });
+                      return (
+                        <div
+                          key={s.sid}
+                          className="flex items-center justify-between gap-3 rounded-xl border border-ink-700/60 bg-ink-850/50 px-3 py-2.5"
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-ink-800 text-ink-300">
+                              {isMobile ? <Smartphone size={15} /> : <Laptop size={15} />}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="truncate text-xs font-semibold text-white">{s.deviceLabel}</span>
+                                {s.isCurrent && (
+                                  <span className="rounded-full bg-brand-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-brand-300">
+                                    Cet appareil
+                                  </span>
+                                )}
+                              </div>
+                              <p className="truncate font-mono text-[11px] text-ink-400">
+                                {s.ip} · Actif {lastSeenDate} · Créée {createdDate}
+                              </p>
+                            </div>
+                          </div>
+
+                          {!s.isCurrent && (
+                            <button
+                              type="button"
+                              onClick={() => void handleRevokeOne(s.sid)}
+                              disabled={revokingSid === s.sid}
+                              className="btn btn-ghost shrink-0 border border-err-500/30 py-1 text-[11px] text-err-300 hover:bg-err-500/10"
+                            >
+                              {revokingSid === s.sid ? (
+                                <Loader2 size={12} className="animate-spin" />
+                              ) : (
+                                <LogOut size={12} />
+                              )}
+                              Couper
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+
+                    {!loadingSessions && sessions.length === 0 && (
+                      <p className="rounded-lg border border-ink-800 bg-ink-900/40 px-3 py-4 text-center text-xs text-ink-400">
+                        Aucune session enregistrée (reconnectez-vous pour enregistrer cet appareil).
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-2 border-t border-ink-800 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => void handleRevokeAll(true)}
+                      disabled={revokingAll}
+                      className="btn btn-ghost border border-ink-700 py-1.5 text-xs disabled:opacity-40"
+                    >
+                      {revokingAll ? <Loader2 size={13} className="animate-spin" /> : <LogOut size={13} />}
+                      Déconnecter les autres appareils
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleRevokeAll(false)}
+                      disabled={revokingAll}
+                      className="btn border border-err-500/40 bg-err-500/15 py-1.5 text-xs font-semibold text-err-200 hover:bg-err-500/25 disabled:opacity-40"
+                    >
+                      {revokingAll ? <Loader2 size={13} className="animate-spin" /> : <LogOut size={13} />}
+                      Déconnecter TOUTES les sessions
+                    </button>
+                  </div>
+                </>
+              )}
+            </Section>
+          </div>
+
+          {/* Secured Power Actions Card */}
+          <Section
+            title="Actions d'alimentation du serveur"
+            icon={<Power size={16} className="text-err-400" />}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-medium text-ink-200">État du redémarrage système :</span>
+                  {powerStatus?.rebootRequired ? (
+                    <span className="chip bg-warn-500/15 py-0.5 text-[10px] text-warn-300 ring-1 ring-inset ring-warn-500/30">
+                      Redémarrage requis (/var/run/reboot-required)
+                    </span>
+                  ) : (
+                    <span className="chip bg-brand-500/10 py-0.5 text-[10px] text-brand-300 ring-1 ring-inset ring-brand-500/30">
+                      <CheckCircle2 size={11} /> Aucun redémarrage requis
+                    </span>
+                  )}
+                </div>
+                {powerStatus?.rebootRequired && powerStatus.packages.length > 0 && (
+                  <p className="font-mono text-[11px] text-warn-300">
+                    Paquets : {powerStatus.packages.join(', ')}
+                  </p>
+                )}
+                <p className="text-xs text-ink-400">
+                  Protégé par re-saisie du mot de passe administrateur, confirmation explicite, audit SQLite et alerte
+                  Discord immédiate.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={!auth.enabled || !powerStatus?.canPowerControl}
+                  onClick={() => {
+                    setPowerFeedback(null);
+                    setPowerPassword('');
+                    setPowerConfirmText('');
+                    setPowerModal('reboot');
+                  }}
+                  title={
+                    !auth.enabled
+                      ? 'Activez la page de connexion pour déverrouiller'
+                      : !powerStatus?.canPowerControl
+                        ? 'Indisponible dans cet environnement'
+                        : 'Redémarrer la machine'
+                  }
+                  className="btn border border-warn-500/40 bg-warn-500/15 py-2 text-xs font-semibold text-warn-200 hover:bg-warn-500/25 disabled:opacity-40"
+                >
+                  <RotateCcw size={14} />
+                  Redémarrer le serveur
+                </button>
+
+                <button
+                  type="button"
+                  disabled={!auth.enabled || !powerStatus?.canPowerControl}
+                  onClick={() => {
+                    setPowerFeedback(null);
+                    setPowerPassword('');
+                    setPowerConfirmText('');
+                    setPowerModal('shutdown');
+                  }}
+                  title={
+                    !auth.enabled
+                      ? 'Activez la page de connexion pour déverrouiller'
+                      : !powerStatus?.canPowerControl
+                        ? 'Indisponible dans cet environnement'
+                        : 'Éteindre la machine'
+                  }
+                  className="btn border border-err-500/40 bg-err-500/15 py-2 text-xs font-semibold text-err-200 hover:bg-err-500/25 disabled:opacity-40"
+                >
+                  <Power size={14} />
+                  Éteindre le serveur
+                </button>
               </div>
             </div>
 
-            {authFeedback && (
+            {powerFeedback && !powerModal && (
               <div
                 className={`rounded-lg border px-3 py-2 text-xs ${
-                  authFeedback.ok
+                  powerFeedback.ok
                     ? 'border-brand-500/30 bg-brand-500/10 text-brand-200'
                     : 'border-err-500/30 bg-err-500/10 text-err-300'
                 }`}
               >
-                {authFeedback.text}
+                {powerFeedback.text}
               </div>
             )}
-
-            <div className="flex items-center justify-between pt-1">
-              <span className="text-[11px] text-ink-500">
-                Assistant de premier démarrage : verrouillé définitivement.
-              </span>
-              <button
-                type="button"
-                onClick={() => void handleSaveAuth()}
-                disabled={savingAuth}
-                className="btn btn-primary py-2 text-xs disabled:opacity-50"
-              >
-                {savingAuth ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-                Enregistrer la sécurité
-              </button>
-            </div>
           </Section>
+
+          {/* Secured Power Confirmation Modal */}
+          {powerModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+              <div className="w-full max-w-md space-y-4 rounded-2xl border border-err-500/40 bg-ink-900 p-6 shadow-2xl">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div
+                      className={`grid h-10 w-10 place-items-center rounded-xl ${
+                        powerModal === 'shutdown'
+                          ? 'bg-err-500/15 text-err-300'
+                          : 'bg-warn-500/15 text-warn-300'
+                      }`}
+                    >
+                      {powerModal === 'shutdown' ? <Power size={18} /> : <RotateCcw size={18} />}
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-bold text-white">
+                        {powerModal === 'shutdown' ? 'Confirmer l’extinction du serveur' : 'Confirmer le redémarrage'}
+                      </h3>
+                      <p className="text-xs text-ink-400">
+                        {powerModal === 'shutdown'
+                          ? 'Le serveur sera complètement éteint (un démarrage physique/Proxmox sera nécessaire).'
+                          : 'Le serveur va redémarrer et sera brièvement indisponible.'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPowerModal(null)}
+                    className="rounded-lg p-1 text-ink-400 hover:text-white"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-medium text-ink-200">
+                      1. Mot de passe administrateur ({auth.username || 'admin'})
+                    </label>
+                    <input
+                      type="password"
+                      value={powerPassword}
+                      onChange={(e) => setPowerPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="input mt-1.5 py-2 text-xs"
+                      autoFocus
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-ink-200">
+                      2. Tapez{' '}
+                      <code className="rounded bg-ink-800 px-1.5 py-0.5 font-mono text-warn-300">
+                        {powerModal === 'shutdown' ? 'SHUTDOWN' : 'REBOOT'}
+                      </code>{' '}
+                      pour confirmer
+                    </label>
+                    <input
+                      type="text"
+                      value={powerConfirmText}
+                      onChange={(e) => setPowerConfirmText(e.target.value)}
+                      placeholder={powerModal === 'shutdown' ? 'SHUTDOWN' : 'REBOOT'}
+                      className="input mt-1.5 py-2 font-mono text-xs uppercase"
+                    />
+                  </div>
+                </div>
+
+                {powerFeedback && (
+                  <div className="rounded-lg border border-err-500/35 bg-err-500/10 px-3 py-2 text-xs text-err-300">
+                    {powerFeedback.text}
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setPowerModal(null)}
+                    className="btn btn-ghost border border-ink-700 py-2 text-xs"
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    type="button"
+                    disabled={
+                      powerBusy ||
+                      !powerPassword ||
+                      powerConfirmText.trim() !== (powerModal === 'shutdown' ? 'SHUTDOWN' : 'REBOOT')
+                    }
+                    onClick={() => void handleExecutePowerAction()}
+                    className={`btn py-2 text-xs font-semibold disabled:opacity-40 ${
+                      powerModal === 'shutdown'
+                        ? 'bg-err-500 text-white hover:bg-err-400'
+                        : 'bg-warn-500 text-ink-950 hover:bg-warn-400'
+                    }`}
+                  >
+                    {powerBusy && <Loader2 size={13} className="animate-spin" />}
+                    {powerModal === 'shutdown' ? 'Éteindre maintenant' : 'Redémarrer maintenant'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

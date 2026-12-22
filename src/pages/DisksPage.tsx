@@ -10,9 +10,15 @@ import {
   Loader2,
   RefreshCw,
   ShieldAlert,
+  TrendingUp,
 } from 'lucide-react';
 import { useMonitor } from '../lib/MonitorContext';
-import { getDiskFolders, type DiskFoldersSnapshot } from '../lib/apiService';
+import {
+  getDiskFolders,
+  getDiskPrediction,
+  type DiskFoldersSnapshot,
+  type DiskPrediction,
+} from '../lib/apiService';
 import { fmtBytes, pct, usageTone } from '../lib/format';
 
 const healthMeta: Record<string, { cls: string; text: string }> = {
@@ -43,6 +49,7 @@ export function DisksPage() {
   const [foldersData, setFoldersData] = useState<DiskFoldersSnapshot | null>(null);
   const [loadingFolders, setLoadingFolders] = useState(false);
   const [folderError, setFolderError] = useState<string | null>(null);
+  const [prediction, setPrediction] = useState<DiskPrediction | null>(null);
 
   const loadFolders = useCallback(async (targetPath: string) => {
     setLoadingFolders(true);
@@ -60,6 +67,9 @@ export function DisksPage() {
 
   useEffect(() => {
     void loadFolders('/');
+    getDiskPrediction()
+      .then((p) => setPrediction(p))
+      .catch(() => {});
   }, [loadFolders]);
 
   const totalGb = disk?.totalGb ?? 0;
@@ -117,6 +127,90 @@ export function DisksPage() {
           </div>
         </div>
       </div>
+
+      {/* Predictive Disk Space Card (SQLite) */}
+      {prediction && (
+        <div
+          className={`card card-pad border ${
+            prediction.status === 'filling' && (prediction.daysUntilFull ?? 999) <= 14
+              ? 'border-err-500/40 bg-err-500/5'
+              : prediction.status === 'filling' && (prediction.daysUntilFull ?? 999) <= 45
+                ? 'border-warn-500/35 bg-warn-500/5'
+                : 'border-ink-700/70'
+          }`}
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div
+                className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ring-1 ring-inset ${
+                  prediction.status === 'filling' && (prediction.daysUntilFull ?? 999) <= 14
+                    ? 'bg-err-500/15 text-err-300 ring-err-500/30'
+                    : prediction.status === 'filling'
+                      ? 'bg-warn-500/15 text-warn-300 ring-warn-500/30'
+                      : 'bg-brand-500/10 text-brand-300 ring-brand-500/30'
+                }`}
+              >
+                <TrendingUp size={18} />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm font-semibold text-white">Espace disque prédictif (SQLite)</h2>
+                  <span
+                    className={`chip py-0.5 text-[10px] ring-1 ring-inset ${
+                      prediction.status === 'filling' && (prediction.daysUntilFull ?? 999) <= 14
+                        ? 'bg-err-500/15 text-err-300 ring-err-500/30'
+                        : prediction.status === 'filling'
+                          ? 'bg-warn-500/15 text-warn-300 ring-warn-500/30'
+                          : prediction.status === 'stable'
+                            ? 'bg-brand-500/10 text-brand-300 ring-brand-500/30'
+                            : 'bg-ink-800 text-ink-300 ring-ink-700'
+                    }`}
+                  >
+                    {prediction.status === 'filling' && prediction.daysUntilFull != null
+                      ? `Saturation estimée : ~${Math.round(prediction.daysUntilFull)} j`
+                      : prediction.status === 'stable'
+                        ? 'Tendance stable'
+                        : 'Collecte en cours'}
+                  </span>
+                  <span className="rounded bg-ink-800 px-1.5 py-0.5 font-mono text-[10px] text-ink-400">
+                    Confiance :{' '}
+                    {prediction.confidence === 'high'
+                      ? 'Haute'
+                      : prediction.confidence === 'medium'
+                        ? 'Moyenne'
+                        : 'Faible'}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-ink-300">{prediction.summary}</p>
+              </div>
+            </div>
+
+            {prediction.status !== 'insufficient_data' && (
+              <div className="flex flex-wrap gap-2 text-xs">
+                <div className="rounded-lg border border-ink-700/50 bg-ink-900/60 px-3 py-1.5">
+                  <p className="text-[10px] uppercase text-ink-500">Rythme</p>
+                  <p className="font-mono font-semibold text-ink-100">
+                    {prediction.dailyGrowthGb >= 0 ? '+' : ''}
+                    {prediction.dailyGrowthGb.toFixed(2)} GB/j
+                  </p>
+                </div>
+                {prediction.daysUntil90Pct != null && prediction.status === 'filling' && (
+                  <div className="rounded-lg border border-ink-700/50 bg-ink-900/60 px-3 py-1.5">
+                    <p className="text-[10px] uppercase text-ink-500">Seuil 90%</p>
+                    <p className="font-mono font-semibold text-warn-300">
+                      {prediction.daysUntil90Pct <= 0 ? 'Dépassé' : `~${Math.round(prediction.daysUntil90Pct)} j`}
+                    </p>
+                  </div>
+                )}
+                <div className="rounded-lg border border-ink-700/50 bg-ink-900/60 px-3 py-1.5">
+                  <p className="text-[10px] uppercase text-ink-500">Fenêtre SQLite</p>
+                  <p className="font-mono font-semibold text-ink-200">{prediction.observationHours.toFixed(1)}h</p>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {hasUnreliableHealth && (
         <div className="flex items-start gap-3 rounded-xl border border-warn-500/35 bg-warn-500/10 px-4 py-3 text-xs text-warn-200">

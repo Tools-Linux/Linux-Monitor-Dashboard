@@ -22,11 +22,15 @@ import {
 } from 'lucide-react';
 import { useMonitor } from '../lib/MonitorContext';
 import {
+  getDiskPrediction,
   getMetricsHistory,
+  getPowerStatus,
   getSystemUpdates,
   getSystemUpdatesStatus,
   triggerSystemUpgrade,
+  type DiskPrediction,
   type MetricHistoryResponse,
+  type PowerStatusSnapshot,
   type SystemUpdatesSnapshot,
 } from '../lib/apiService';
 import { fmtBytes, fmtMbps, pct, usageTone } from '../lib/format';
@@ -83,6 +87,10 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
   const [confirmUpgrade, setConfirmUpgrade] = useState(false);
   const [upgradeFeedback, setUpgradeFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
+  // Power / reboot-required & predictive disk alert
+  const [powerStatus, setPowerStatus] = useState<PowerStatusSnapshot | null>(null);
+  const [diskPred, setDiskPred] = useState<DiskPrediction | null>(null);
+
   const loadHistory = useCallback(async (r: HistoryRange) => {
     if (r === 'live') return;
     setLoadingHistory(true);
@@ -117,6 +125,12 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
 
   useEffect(() => {
     void loadUpdates(false);
+    getPowerStatus()
+      .then((p) => setPowerStatus(p))
+      .catch(() => {});
+    getDiskPrediction()
+      .then((d) => setDiskPred(d))
+      .catch(() => {});
   }, [loadUpdates]);
 
   // Poll live apt upgrade logs while busy
@@ -270,6 +284,61 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
 
   return (
     <div className="space-y-6">
+      {/* Reboot Required Banner (/var/run/reboot-required) */}
+      {powerStatus?.rebootRequired && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warn-500/40 bg-warn-500/10 px-4 py-3 text-xs text-warn-100">
+          <div className="flex items-start gap-2.5">
+            <Power size={16} className="mt-0.5 shrink-0 text-warn-400" />
+            <div>
+              <p className="font-semibold text-white">Redémarrage du serveur requis</p>
+              <p className="mt-0.5 text-warn-200/90">
+                Des mises à jour système ou noyau nécessitent un redémarrage
+                {powerStatus.packages.length > 0 && (
+                  <>
+                    {' : '}
+                    <span className="font-mono text-warn-300">
+                      {powerStatus.packages.slice(0, 4).join(', ')}
+                      {powerStatus.packages.length > 4 ? ` (+${powerStatus.packages.length - 4})` : ''}
+                    </span>
+                  </>
+                )}
+                .
+              </p>
+            </div>
+          </div>
+          {navigate && (
+            <button
+              type="button"
+              onClick={() => navigate('settings')}
+              className="rounded-lg bg-warn-500/20 px-3 py-1.5 font-semibold text-warn-200 transition hover:bg-warn-500/30"
+            >
+              Redémarrer (Sécurité)
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Predictive Disk Saturation Early Warning (<= 14 days) */}
+      {diskPred?.status === 'filling' && diskPred.daysUntilFull != null && diskPred.daysUntilFull <= 14 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-err-500/40 bg-err-500/10 px-4 py-3 text-xs text-err-200">
+          <div className="flex items-center gap-2.5">
+            <HardDrive size={16} className="shrink-0 text-err-400" />
+            <span>
+              <strong className="text-white">Alerte espace disque prédictif :</strong> {diskPred.summary}
+            </span>
+          </div>
+          {navigate && (
+            <button
+              type="button"
+              onClick={() => navigate('disks')}
+              className="rounded-lg bg-err-500/20 px-3 py-1.5 font-semibold text-err-200 hover:bg-err-500/30"
+            >
+              Analyser les dossiers
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile
           label="Charge CPU"
