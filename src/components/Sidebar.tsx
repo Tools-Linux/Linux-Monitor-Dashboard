@@ -6,6 +6,7 @@ import {
   FileClock,
   HardDrive,
   ListTree,
+  MemoryStick,
   Network,
   ScrollText,
   Settings,
@@ -26,10 +27,12 @@ interface SidebarProps {
 
 const NAV: Array<{ id: Route; label: string; icon: React.ReactNode }> = [
   { id: 'dashboard', label: "Vue d'ensemble", icon: <Activity size={18} /> },
-  { id: 'services', label: 'Services', icon: <ShieldCheck size={18} /> },
+  { id: 'cpu', label: 'Processeur', icon: <Cpu size={18} /> },
+  { id: 'memory', label: 'Mémoire RAM', icon: <MemoryStick size={18} /> },
   { id: 'disks', label: 'Disques', icon: <HardDrive size={18} /> },
-  { id: 'processes', label: 'Processus', icon: <ListTree size={18} /> },
   { id: 'network', label: 'Réseau', icon: <Network size={18} /> },
+  { id: 'services', label: 'Services', icon: <ShieldCheck size={18} /> },
+  { id: 'processes', label: 'Processus', icon: <ListTree size={18} /> },
   { id: 'logs', label: 'Journaux', icon: <ScrollText size={18} /> },
   { id: 'accountLogs', label: 'Logs comptes', icon: <UserSearch size={18} /> },
   { id: 'audit', label: "Journal d'audit", icon: <FileClock size={18} /> },

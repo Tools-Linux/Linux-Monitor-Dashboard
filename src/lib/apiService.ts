@@ -37,7 +37,19 @@ export type CpuCoreLoad = {
 export type CpuSnapshot = {
   usage: number;
   name: string;
+  vendor?: string;
   core: number;
+  physicalCores?: number;
+  sockets?: number;
+  cacheSize?: string;
+  virtualization?: string;
+  governor?: string;
+  avgFreqGHz?: number | null;
+  maxFreqGHz?: number | null;
+  userPct?: number;
+  systemPct?: number;
+  iowaitPct?: number;
+  stealPct?: number;
   arch: string;
   processes: number;
   threads: number;
@@ -88,9 +100,21 @@ export type MemorySnapshot = {
   usedGb: number;
   freeGb: number;
   cachedGb: number;
+  buffersGb?: number;
+  pageCacheGb?: number;
+  slabGb?: number;
+  shmemGb?: number;
+  dirtyGb?: number;
+  activeGb?: number;
+  inactiveGb?: number;
+  memFreeRawGb?: number;
   swapTotalGb: number;
   swapUsedGb: number;
+  swapFreeGb?: number;
   swapUsage: number;
+  swappiness?: number | null;
+  hugePagesTotal?: number;
+  hugePagesFree?: number;
 };
 
 export type ServiceItem = {

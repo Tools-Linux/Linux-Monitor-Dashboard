@@ -3,10 +3,12 @@ import {
   Activity,
   ArrowUpCircle,
   Blocks,
+  Cpu,
   FileClock,
   HardDrive,
   ListTree,
   Loader2,
+  MemoryStick,
   Network,
   ScrollText,
   Settings,
@@ -20,6 +22,8 @@ import { TopBar } from './components/TopBar';
 import { MonitorProvider, useMonitor } from './lib/MonitorContext';
 import { useRouter, type Route } from './lib/router';
 import { DashboardPage } from './pages/DashboardPage';
+import { CpuPage } from './pages/CpuPage';
+import { MemoryPage } from './pages/MemoryPage';
 import { ServicesPage } from './pages/ServicesPage';
 import { DisksPage } from './pages/DisksPage';
 import { ProcessesPage } from './pages/ProcessesPage';
@@ -35,6 +39,8 @@ import { SetupWizardPage } from './pages/SetupWizardPage';
 
 const META: Record<Route, { title: string; subtitle: string }> = {
   dashboard: { title: "Vue d'ensemble", subtitle: 'Supervision temps réel du serveur Linux' },
+  cpu: { title: 'Processeur (CPU)', subtitle: 'Charge par cœur, fréquences, répartition temps CPU, capteurs et top processus' },
+  memory: { title: 'Mémoire RAM & Swap', subtitle: 'Répartition détaillée /proc/meminfo, historique SQLite et top consommateurs' },
   services: { title: 'Services', subtitle: 'Unités systemd et statut des démons' },
   disks: { title: 'Disques & stockage', subtitle: 'Volumes montés, occupation et I/O' },
   processes: { title: 'Processus', subtitle: 'Top des processus actifs par ressource' },
@@ -49,10 +55,12 @@ const META: Record<Route, { title: string; subtitle: string }> = {
 
 const BASE_MOBILE_NAV: Array<{ id: Route; icon: React.ReactNode; label: string }> = [
   { id: 'dashboard', icon: <Activity size={18} />, label: 'Accueil' },
-  { id: 'services', icon: <ShieldCheck size={18} />, label: 'Services' },
+  { id: 'cpu', icon: <Cpu size={18} />, label: 'CPU' },
+  { id: 'memory', icon: <MemoryStick size={18} />, label: 'RAM' },
   { id: 'disks', icon: <HardDrive size={18} />, label: 'Disques' },
-  { id: 'processes', icon: <ListTree size={18} />, label: 'Proc.' },
   { id: 'network', icon: <Network size={18} />, label: 'Réseau' },
+  { id: 'services', icon: <ShieldCheck size={18} />, label: 'Services' },
+  { id: 'processes', icon: <ListTree size={18} />, label: 'Proc.' },
   { id: 'logs', icon: <ScrollText size={18} />, label: 'Logs' },
   { id: 'accountLogs', icon: <UserSearch size={18} />, label: 'Comptes' },
   { id: 'audit', icon: <FileClock size={18} />, label: 'Audit' },
@@ -159,6 +167,8 @@ function Shell() {
             )}
 
             {route === 'dashboard' && <DashboardPage navigate={navigate} />}
+            {route === 'cpu' && <CpuPage navigate={navigate} />}
+            {route === 'memory' && <MemoryPage navigate={navigate} />}
             {route === 'services' && <ServicesPage />}
             {route === 'disks' && <DisksPage />}
             {route === 'processes' && <ProcessesPage />}
