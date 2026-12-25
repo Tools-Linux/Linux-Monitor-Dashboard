@@ -4,6 +4,7 @@ import {
   ArrowUp,
   CheckCircle2,
   ChevronRight,
+  FileText,
   Folder,
   FolderSearch,
   HardDrive,
@@ -16,6 +17,7 @@ import { useMonitor } from '../lib/MonitorContext';
 import {
   getDiskFolders,
   getDiskPrediction,
+  type DiskItem,
   type DiskFoldersSnapshot,
   type DiskPrediction,
 } from '../lib/apiService';
@@ -28,6 +30,7 @@ const healthMeta: Record<string, { cls: string; text: string }> = {
 };
 
 const QUICK_PATHS = ['/', '/var', '/usr', '/home', '/opt', '/root', '/tmp'];
+const EMPTY_DISKS: DiskItem[] = [];
 
 function healthPercentTone(p: number): { bar: string; text: string } {
   if (p < 50) return { bar: 'bg-err-500', text: 'text-err-400' };
@@ -42,6 +45,20 @@ function fmtSizeFromBytes(bytes: number): string {
   return `${bytes} B`;
 }
 
+function seriesPoints(
+  samples: Array<{ read: number; write: number }>,
+  key: 'read' | 'write',
+  maxValue: number
+) {
+  return samples
+    .map((sample, index) => {
+      const x = samples.length < 2 ? 0 : (index / (samples.length - 1)) * 800;
+      const y = 190 - (Math.min(sample[key], maxValue) / maxValue) * 170;
+      return `${x},${y}`;
+    })
+    .join(' ');
+}
+
 export function DisksPage() {
   const { disk, status } = useMonitor();
 
@@ -50,12 +67,19 @@ export function DisksPage() {
   const [loadingFolders, setLoadingFolders] = useState(false);
   const [folderError, setFolderError] = useState<string | null>(null);
   const [prediction, setPrediction] = useState<DiskPrediction | null>(null);
+  const [selectedDiskId, setSelectedDiskId] = useState('');
+  const [ioHistory, setIoHistory] = useState<Array<{ read: number; write: number }>>([]);
+
+  const disks = disk?.disks ?? EMPTY_DISKS;
+  const selectedDisk = disks.find((item) => `${item.device}|${item.mount}` === selectedDiskId)
+    ?? disks[0]
+    ?? null;
 
   const loadFolders = useCallback(async (targetPath: string) => {
     setLoadingFolders(true);
     setFolderError(null);
     try {
-      const res = await getDiskFolders(targetPath, 15);
+      const res = await getDiskFolders(targetPath, 100);
       setFoldersData(res);
       setScanPath(res.path);
     } catch (err) {
@@ -72,12 +96,24 @@ export function DisksPage() {
       .catch(() => {});
   }, [loadFolders]);
 
+  useEffect(() => {
+    if (!selectedDisk) return;
+    const id = `${selectedDisk.device}|${selectedDisk.mount}`;
+    if (selectedDiskId && id !== selectedDiskId) {
+      setSelectedDiskId(id);
+      setIoHistory([]);
+      return;
+    }
+    setSelectedDiskId((current) => current || id);
+    setIoHistory((current) => {
+      return [...current.slice(-59), { read: selectedDisk.readMBps, write: selectedDisk.writeMBps }];
+    });
+  }, [selectedDisk, selectedDiskId]);
+
   const totalGb = disk?.totalGb ?? 0;
   const usedGb = disk?.usedGb ?? 0;
   const freeGb = disk?.freeGb ?? 0;
   const usage = disk?.usage ?? pct(usedGb, totalGb);
-  const disks = disk?.disks ?? [];
-
   const avgHealth =
     disks.length > 0
       ? Math.round(disks.reduce((acc, d) => acc + (d.healthPercent ?? 0), 0) / disks.length)
@@ -85,6 +121,7 @@ export function DisksPage() {
   const hasUnreliableHealth = disks.some((d) => !d.healthReliable);
   const avgHealthTone = healthPercentTone(avgHealth);
   const tone = usageTone(usage);
+  const maxIo = Math.max(0.1, ...ioHistory.flatMap((sample) => [sample.read, sample.write]));
 
   const breadcrumbs =
     scanPath === '/'
@@ -228,6 +265,79 @@ export function DisksPage() {
           </div>
         </div>
       )}
+
+      <section className="card card-pad space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-white">Activité lecture / écriture</h2>
+            <p className="mt-1 text-xs text-ink-400">Débit du disque sélectionné · 60 derniers relevés</p>
+          </div>
+          <label className="min-w-[220px] text-xs text-ink-400">
+            Disque à analyser
+            <select
+              className="input mt-1.5"
+              value={selectedDisk ? `${selectedDisk.device}|${selectedDisk.mount}` : ''}
+              onChange={(event) => {
+                setIoHistory([]);
+                setSelectedDiskId(event.target.value);
+              }}
+              disabled={disks.length === 0}
+            >
+              {disks.map((item) => {
+                const id = `${item.device}|${item.mount}`;
+                return (
+                  <option key={id} value={id}>
+                    {item.device} · {item.mount}
+                  </option>
+                );
+              })}
+            </select>
+          </label>
+        </div>
+
+        {selectedDisk ? (
+          <>
+            <div className="flex flex-wrap gap-4 text-xs">
+              <span className="font-mono text-brand-300">↓ Lecture {selectedDisk.readMBps.toFixed(2)} MB/s</span>
+              <span className="font-mono text-accent-400">↑ Écriture {selectedDisk.writeMBps.toFixed(2)} MB/s</span>
+              <span className="text-ink-500">{selectedDisk.model} · {selectedDisk.mount}</span>
+            </div>
+            <div className="overflow-hidden rounded-xl border border-ink-700/60 bg-ink-950/60 p-2">
+              <svg
+                viewBox="0 0 800 210"
+                role="img"
+                aria-label={`Débits de lecture et d’écriture du disque ${selectedDisk.device}`}
+                className="h-52 w-full"
+                preserveAspectRatio="none"
+              >
+                {[20, 62.5, 105, 147.5, 190].map((y) => (
+                  <line key={y} x1="0" x2="800" y1={y} y2={y} stroke="#27334f" strokeDasharray="4 6" />
+                ))}
+                <polyline
+                  points={seriesPoints(ioHistory, 'read', maxIo)}
+                  fill="none"
+                  stroke="#34d399"
+                  strokeWidth="2.5"
+                  vectorEffect="non-scaling-stroke"
+                />
+                <polyline
+                  points={seriesPoints(ioHistory, 'write', maxIo)}
+                  fill="none"
+                  stroke="#38bdf8"
+                  strokeWidth="2.5"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </svg>
+              <div className="flex justify-between px-2 text-[10px] text-ink-500">
+                <span>{ioHistory.length} échantillon(s)</span>
+                <span>Échelle max. {maxIo.toFixed(2)} MB/s</span>
+              </div>
+            </div>
+          </>
+        ) : (
+          <p className="py-8 text-center text-xs text-ink-400">Aucun disque détecté.</p>
+        )}
+      </section>
 
       <div className="card card-pad">
         <div className="flex items-start justify-between">
@@ -388,10 +498,10 @@ export function DisksPage() {
             </div>
             <div>
               <h2 className="text-sm font-semibold text-white">
-                Analyseur de dossiers les plus volumineux
+                Explorateur de fichiers et dossiers
               </h2>
               <p className="text-xs text-ink-400">
-                Cliquez sur un dossier pour explorer ce qui consomme le plus d&apos;espace
+                Les dossiers sont ouvrables ; les fichiers et leur chemin complet restent visibles.
               </p>
             </div>
           </div>
@@ -481,28 +591,31 @@ export function DisksPage() {
           <div className="space-y-2">
             {(foldersData?.folders ?? []).map((f) => {
               const barTone = usageTone(f.percent);
-              return (
-                <button
-                  key={f.path}
-                  onClick={() => void loadFolders(f.path)}
-                  disabled={loadingFolders}
-                  className="group block w-full rounded-xl border border-ink-700/50 bg-ink-850/40 px-3.5 py-2.5 text-left transition hover:border-brand-500/40 hover:bg-ink-800/60"
-                >
-                  <div className="flex items-center justify-between gap-3 text-xs">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Folder size={15} className="shrink-0 text-warn-400 group-hover:text-brand-300" />
-                      <span className="truncate font-mono font-medium text-ink-100 group-hover:text-white">
-                        {f.name}
-                      </span>
-                      <span className="hidden truncate font-mono text-[11px] text-ink-500 sm:inline">
-                        {f.path}
+              const isDirectory = f.isDirectory !== false;
+              const content = (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                    <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                      {isDirectory ? (
+                        <Folder size={16} className="mt-0.5 shrink-0 text-warn-400" />
+                      ) : (
+                        <FileText size={16} className="mt-0.5 shrink-0 text-ink-400" />
+                      )}
+                      <span className="min-w-0 flex-1">
+                        <span className="block break-all font-mono text-sm font-medium text-ink-100">
+                          {f.name}
+                        </span>
+                        <code className="mt-1 block break-all text-[11px] leading-relaxed text-ink-400">
+                          {f.path}
+                        </code>
                       </span>
                     </div>
-                    <div className="flex shrink-0 items-center gap-3 font-mono">
+                    <div className="flex shrink-0 items-center gap-3 font-mono text-xs">
                       <span className="text-ink-100">{fmtSizeFromBytes(f.sizeBytes)}</span>
                       <span className={`w-12 text-right font-semibold ${barTone.text}`}>
                         {f.percent.toFixed(1)}%
                       </span>
+                      {isDirectory && <ChevronRight size={14} className="text-ink-500" />}
                     </div>
                   </div>
                   <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-ink-700">
@@ -511,9 +624,34 @@ export function DisksPage() {
                       style={{ width: `${Math.min(100, Math.max(1, f.percent))}%` }}
                     />
                   </div>
+                </>
+              );
+
+              return isDirectory ? (
+                <button
+                  key={f.path}
+                  type="button"
+                  onClick={() => void loadFolders(f.path)}
+                  disabled={loadingFolders}
+                  className="group block w-full rounded-xl border border-ink-700/50 bg-ink-850/40 px-3.5 py-3 text-left transition hover:border-brand-500/40 hover:bg-ink-800/60 disabled:opacity-60"
+                >
+                  {content}
                 </button>
+              ) : (
+                <div
+                  key={f.path}
+                  className="rounded-xl border border-ink-800/80 bg-ink-950/40 px-3.5 py-3"
+                >
+                  {content}
+                </div>
               );
             })}
+
+            {foldersData?.truncated && (
+              <p className="rounded-lg border border-warn-500/30 bg-warn-500/10 px-3 py-2 text-xs text-warn-200">
+                Affichage limité aux 100 premières entrées de ce dossier. Ouvrez un sous-dossier pour poursuivre l’exploration.
+              </p>
+            )}
 
             {!loadingFolders && (foldersData?.folders.length ?? 0) === 0 && !folderError && (
               <p className="py-6 text-center text-xs text-ink-400">

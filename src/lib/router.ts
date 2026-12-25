@@ -4,6 +4,7 @@ export type Route =
   | 'dashboard'
   | 'cpu'
   | 'memory'
+  | 'gpu'
   | 'services'
   | 'disks'
   | 'processes'
@@ -13,12 +14,15 @@ export type Route =
   | 'audit'
   | 'modules'
   | 'ssh-monitor'
+  | 'backup-restore'
+  | 'system-updates'
   | 'settings';
 
 const ROUTES: Route[] = [
   'dashboard',
   'cpu',
   'memory',
+  'gpu',
   'services',
   'disks',
   'processes',
@@ -28,6 +32,8 @@ const ROUTES: Route[] = [
   'audit',
   'modules',
   'ssh-monitor',
+  'backup-restore',
+  'system-updates',
   'settings',
 ];
 

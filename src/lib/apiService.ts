@@ -28,6 +28,22 @@ export type DiskSnapshot = {
   disks: DiskItem[];
 };
 
+export type GpuInfo = {
+  name: string;
+  vendor?: string;
+  deviceId?: string;
+  driver?: string | null;
+  usage?: number | null;
+  memoryUsedMb?: number | null;
+  memoryTotalMb?: number | null;
+  tempC?: number | null;
+};
+
+export type GpuSnapshot = {
+  available: boolean;
+  gpus: GpuInfo[];
+};
+
 export type CpuCoreLoad = {
   core: string;
   usage: number;
@@ -74,6 +90,17 @@ export type NetworkInterface = {
   txBytes: number;
   rxTotalGB: number;
   txTotalGB: number;
+};
+
+export type DdosStatus = {
+  detected: boolean;
+  level: 'normal' | 'warning' | 'critical';
+  rxMbps: number;
+  txMbps: number;
+  synRecvConnections: number;
+  rxThresholdMbps: number;
+  synThreshold: number;
+  summary: string;
 };
 
 export type InformationSnapshot = {
@@ -181,6 +208,9 @@ export type AlertThresholdsConfig = {
   memory: number;
   disk: number;
   temp: number;
+  ddosRxMbps?: number;
+  ddosSynConnections?: number;
+  notifyDdos?: boolean;
   notifyFailedServices: boolean;
 };
 
@@ -396,6 +426,7 @@ export type UpdateStatusSnapshot = {
 export type DiskFolderEntry = {
   name: string;
   path: string;
+  isDirectory?: boolean;
   sizeBytes: number;
   sizeMB: number;
   sizeGB: number;
@@ -458,6 +489,39 @@ export type SshMonitorDetails = {
   stats: SshMonitorStats;
   connectedUsers: SshConnectedUser[];
   recentLogs: string[];
+};
+
+export type BackupRestoreConfig = {
+  sources: string[];
+  destination: string;
+  retention: number;
+  schedule: 'daily' | 'weekly' | string;
+};
+
+export type BackupArchiveInfo = {
+  id: string;
+  createdAt: string;
+  sizeBytes: number;
+};
+
+export type BackupRestoreDetails = {
+  summary: ModuleSummary;
+  config: BackupRestoreConfig;
+  backups: BackupArchiveInfo[];
+  timerStatus: string;
+};
+
+export type UpdateSchedulerConfig = {
+  enabled: boolean;
+  schedule: 'daily' | 'weekly';
+  time: string;
+  rebootIfRequired: boolean;
+};
+
+export type UpdateSchedulerDetails = {
+  summary: ModuleSummary;
+  config: UpdateSchedulerConfig;
+  timerStatus: string;
 };
 
 export type AuthStatusResponse = {
@@ -693,6 +757,10 @@ export function getDiskSnapshot(signal?: AbortSignal) {
   return fetchJson<DiskSnapshot>('/disk', signal);
 }
 
+export function getGpuSnapshot(signal?: AbortSignal) {
+  return fetchJson<GpuSnapshot>('/gpu', signal);
+}
+
 export function getDiskFolders(path = '/', limit = 15, signal?: AbortSignal) {
   return fetchJson<DiskFoldersSnapshot>(
     `/disk/folders?path=${encodeURIComponent(path)}&limit=${limit}`,
@@ -728,6 +796,10 @@ export async function triggerWebUpdate(): Promise<{
 
 export function getNetworkSnapshot(signal?: AbortSignal) {
   return fetchJson<NetworkInterface[]>('/network', signal);
+}
+
+export function getDdosStatus(signal?: AbortSignal) {
+  return fetchJson<DdosStatus>('/network/ddos', signal);
 }
 
 export function getInformationSnapshot(signal?: AbortSignal) {
@@ -839,6 +911,14 @@ export function getSshMonitorDetails(force = false, signal?: AbortSignal) {
   return fetchJson<SshMonitorDetails>(`/modules/ssh-monitor${force ? '?force=true' : ''}`, signal);
 }
 
+export function getBackupRestoreDetails(force = false, signal?: AbortSignal) {
+  return fetchJson<BackupRestoreDetails>(`/modules/backup-restore${force ? '?force=true' : ''}`, signal);
+}
+
+export function getUpdateSchedulerDetails(force = false, signal?: AbortSignal) {
+  return fetchJson<UpdateSchedulerDetails>(`/modules/system-updates${force ? '?force=true' : ''}`, signal);
+}
+
 async function postModuleAction(path: string, body?: unknown): Promise<{ ok: boolean; message: string }> {
   const response = await fetch(`${getApiBaseUrl()}${path}`, {
     method: 'POST',
@@ -863,6 +943,84 @@ export function updateSshMonitor() {
 
 export function uninstallSshMonitor() {
   return postModuleAction('/modules/ssh-monitor/uninstall');
+}
+
+export function installBackupRestore() {
+  return postModuleAction('/modules/backup-restore/install');
+}
+
+export function updateBackupRestore() {
+  return postModuleAction('/modules/backup-restore/update');
+}
+
+export function uninstallBackupRestore() {
+  return postModuleAction('/modules/backup-restore/uninstall');
+}
+
+export function installUpdateScheduler() {
+  return postModuleAction('/modules/system-updates/install');
+}
+
+export function updateUpdateScheduler() {
+  return postModuleAction('/modules/system-updates/update');
+}
+
+export function uninstallUpdateScheduler() {
+  return postModuleAction('/modules/system-updates/uninstall');
+}
+
+export function runSystemUpdateScheduler() {
+  return postModuleAction('/modules/system-updates/run');
+}
+
+export async function saveUpdateSchedulerConfig(
+  config: UpdateSchedulerConfig
+): Promise<{ ok: boolean; message: string; config?: UpdateSchedulerConfig }> {
+  const response = await fetch(`${getApiBaseUrl()}/modules/system-updates/config`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(config),
+  });
+  const data = (await response.json()) as {
+    ok?: boolean;
+    message?: string;
+    config?: UpdateSchedulerConfig;
+  };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Enregistré.' : `Erreur HTTP ${response.status}`),
+    config: data.config,
+  };
+}
+
+export function createBackup() {
+  return postModuleAction('/modules/backup-restore/backup');
+}
+
+export function restoreBackup(backupId: string) {
+  return postModuleAction('/modules/backup-restore/restore', { backupId });
+}
+
+export async function saveBackupRestoreConfig(
+  config: BackupRestoreConfig
+): Promise<{ ok: boolean; message: string; config?: BackupRestoreConfig }> {
+  const response = await fetch(`${getApiBaseUrl()}/modules/backup-restore/config`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(config),
+  });
+  const data = (await response.json()) as {
+    ok?: boolean;
+    message?: string;
+    config?: BackupRestoreConfig;
+  };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Enregistré.' : `Erreur HTTP ${response.status}`),
+    config: data.config,
+  };
 }
 
 export function controlSshMonitorService(action: 'start' | 'stop' | 'restart') {
