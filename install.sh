@@ -537,8 +537,11 @@ fi
 # Conserver ce script depuis le Dashboard installé pour les futures mises à jour,
 # y compris lorsque l'API sélectionnée est une ancienne release.
 if [[ -f "$INSTALL_DIR/src/dashboard/install.sh" ]]; then
-  cp "$INSTALL_DIR/src/dashboard/install.sh" "$INSTALL_DIR/install.sh"
-  chmod +x "$INSTALL_DIR/install.sh"
+  # Keep the currently running script intact until the replacement is complete.
+  installer_tmp="$(mktemp "${INSTALL_DIR}/install.sh.XXXXXX")"
+  cp "$INSTALL_DIR/src/dashboard/install.sh" "$installer_tmp"
+  chmod +x "$installer_tmp"
+  mv -f "$installer_tmp" "$INSTALL_DIR/install.sh"
 fi
 
 progress 4 "Installation des dépendances et compilation du Dashboard ${DASHBOARD_VERSION}"
