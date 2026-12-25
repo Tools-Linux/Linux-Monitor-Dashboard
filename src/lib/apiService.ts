@@ -92,6 +92,17 @@ export type NetworkInterface = {
   txTotalGB: number;
 };
 
+export type DdosStatus = {
+  detected: boolean;
+  level: 'normal' | 'warning' | 'critical';
+  rxMbps: number;
+  txMbps: number;
+  synRecvConnections: number;
+  rxThresholdMbps: number;
+  synThreshold: number;
+  summary: string;
+};
+
 export type InformationSnapshot = {
   time: string;
   uptimeSeconds?: number;
@@ -197,6 +208,9 @@ export type AlertThresholdsConfig = {
   memory: number;
   disk: number;
   temp: number;
+  ddosRxMbps?: number;
+  ddosSynConnections?: number;
+  notifyDdos?: boolean;
   notifyFailedServices: boolean;
 };
 
@@ -749,6 +763,10 @@ export async function triggerWebUpdate(): Promise<{
 
 export function getNetworkSnapshot(signal?: AbortSignal) {
   return fetchJson<NetworkInterface[]>('/network', signal);
+}
+
+export function getDdosStatus(signal?: AbortSignal) {
+  return fetchJson<DdosStatus>('/network/ddos', signal);
 }
 
 export function getInformationSnapshot(signal?: AbortSignal) {

@@ -8,6 +8,7 @@ import {
   RefreshCw,
   Search,
   Server,
+  ShieldAlert,
   Wifi,
   WifiOff,
 } from 'lucide-react';
@@ -16,10 +17,12 @@ import { useMonitor } from '../lib/MonitorContext';
 import {
   getDefaultGateway,
   getListeningPorts,
+  getDdosStatus,
   runPing,
   type GatewayInfo,
   type ListeningPortInfo,
   type PingResult,
+  type DdosStatus,
 } from '../lib/apiService';
 import { fmtMbps } from '../lib/format';
 
@@ -33,6 +36,7 @@ export function NetworkPage() {
   // Listening ports state
   const [ports, setPorts] = useState<ListeningPortInfo[]>([]);
   const [portsSource, setPortsSource] = useState<string>('');
+  const [ddosStatus, setDdosStatus] = useState<DdosStatus | null>(null);
   const [loadingPorts, setLoadingPorts] = useState(true);
   const [protoFilter, setProtoFilter] = useState<'all' | 'tcp' | 'udp'>('all');
   const [portSearch, setPortSearch] = useState('');
@@ -61,9 +65,17 @@ export function NetworkPage() {
 
   useEffect(() => {
     void loadPorts();
+    const loadDdos = () => {
+      getDdosStatus()
+        .then(setDdosStatus)
+        .catch(() => setDdosStatus(null));
+    };
+    loadDdos();
+    const ddosTimer = window.setInterval(loadDdos, 10000);
     getDefaultGateway()
       .then((gw) => setGateway(gw))
       .catch(() => {});
+    return () => window.clearInterval(ddosTimer);
   }, [loadPorts]);
 
   const executeSinglePing = useCallback(async (target: string) => {
@@ -184,6 +196,45 @@ export function NetworkPage() {
           tone="text-warn-300"
         />
       </div>
+
+      {ddosStatus && (
+        <div className={`card card-pad border ${
+          ddosStatus.level === 'critical'
+            ? 'border-err-500/50 bg-err-500/5'
+            : ddosStatus.level === 'warning'
+              ? 'border-warn-500/40 bg-warn-500/5'
+              : 'border-brand-500/20'
+        }`}>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${
+                ddosStatus.level === 'critical'
+                  ? 'bg-err-500/15 text-err-300'
+                  : ddosStatus.level === 'warning'
+                    ? 'bg-warn-500/15 text-warn-300'
+                    : 'bg-brand-500/10 text-brand-300'
+              }`}>
+                <ShieldAlert size={18} />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-white">Protection anti-DDoS</h2>
+                <p className="mt-1 text-xs text-ink-300">{ddosStatus.summary}</p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <span className="chip bg-ink-800 text-ink-200">↓ {ddosStatus.rxMbps.toFixed(1)} Mbps</span>
+              <span className="chip bg-ink-800 text-ink-200">SYN_RECV {ddosStatus.synRecvConnections}</span>
+              <span className={`chip ${
+                ddosStatus.detected
+                  ? 'bg-err-500/15 text-err-300'
+                  : 'bg-brand-500/10 text-brand-300'
+              }`}>
+                {ddosStatus.detected ? 'Anomalie détectée' : 'Trafic normal'}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Global Traffic Interactive Chart */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
