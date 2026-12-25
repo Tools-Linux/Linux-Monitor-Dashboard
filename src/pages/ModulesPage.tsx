@@ -3,6 +3,7 @@ import {
   ArrowRight,
   ArrowUpCircle,
   CheckCircle2,
+  Clock3,
   Download,
   ExternalLink,
   HardDrive,
@@ -16,10 +17,13 @@ import { useMonitor } from '../lib/MonitorContext';
 import {
   installSshMonitor,
   installBackupRestore,
+  installUpdateScheduler,
   uninstallSshMonitor,
   uninstallBackupRestore,
+  uninstallUpdateScheduler,
   updateBackupRestore,
   updateSshMonitor,
+  updateUpdateScheduler,
 } from '../lib/apiService';
 import type { Route } from '../lib/router';
 
@@ -29,11 +33,13 @@ export function ModulesPage({ navigate }: { navigate: (r: Route) => void }) {
   const [refreshing, setRefreshing] = useState(false);
   const [confirmUninstall, setConfirmUninstall] = useState(false);
   const [confirmBackupUninstall, setConfirmBackupUninstall] = useState(false);
+  const [confirmSystemUpdateUninstall, setConfirmSystemUpdateUninstall] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   const summary = sshMonitor?.summary ?? null;
   const backupSummary = modules.find((module) => module.id === 'backup-restore') ?? null;
-  const isBusy = Boolean(summary?.busy || backupSummary?.busy);
+  const systemUpdateSummary = modules.find((module) => module.id === 'system-updates') ?? null;
+  const isBusy = Boolean(summary?.busy || backupSummary?.busy || systemUpdateSummary?.busy);
 
   useEffect(() => {
     void refreshModules(false);
@@ -89,6 +95,18 @@ export function ModulesPage({ navigate }: { navigate: (r: Route) => void }) {
       : action === 'update'
         ? await updateBackupRestore()
         : await uninstallBackupRestore();
+    setFeedback({ ok: result.ok, text: result.message });
+    await refreshModules(false);
+  }
+
+  async function handleSystemUpdateAction(action: 'install' | 'update' | 'uninstall') {
+    setFeedback(null);
+    setConfirmSystemUpdateUninstall(false);
+    const result = action === 'install'
+      ? await installUpdateScheduler()
+      : action === 'update'
+        ? await updateUpdateScheduler()
+        : await uninstallUpdateScheduler();
     setFeedback({ ok: result.ok, text: result.message });
     await refreshModules(false);
   }
@@ -242,6 +260,122 @@ export function ModulesPage({ navigate }: { navigate: (r: Route) => void }) {
             {backupSummary.lastTaskLog && (
               <pre className="mt-2 max-h-36 overflow-auto rounded bg-ink-950 p-2 font-mono text-[11px] text-ink-400">
                 {backupSummary.lastTaskLog}
+              </pre>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="card card-pad space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-500/10 text-brand-300 ring-1 ring-inset ring-brand-500/30">
+              <Clock3 size={22} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-semibold text-white">Linux-Monitor System Updates</h2>
+                <span className="chip bg-ink-800/90 text-[10px] text-ink-300 ring-1 ring-inset ring-ink-700">
+                  Maintenance
+                </span>
+                <span className={`chip text-[10px] ${
+                  systemUpdateSummary?.installed
+                    ? 'bg-brand-500/10 text-brand-300'
+                    : 'bg-ink-800/60 text-ink-400'
+                }`}>
+                  {systemUpdateSummary?.installed
+                    ? systemUpdateSummary.running ? 'Planification active' : 'Installé · minuteur inactif'
+                    : 'Non installé'}
+                </span>
+                {systemUpdateSummary?.updateAvailable && (
+                  <span className="chip bg-warn-500/15 text-[10px] text-warn-300">
+                    <ArrowUpCircle size={12} /> MAJ dispo ({systemUpdateSummary.latestVersion})
+                  </span>
+                )}
+              </div>
+              <p className="mt-1.5 max-w-2xl text-xs text-ink-300">
+                Planifie les mises à jour APT Debian/Ubuntu et redémarre uniquement si le système l’exige.
+              </p>
+              <a
+                href="https://github.com/Tools-Linux/Linux-Monitor-System-Updates"
+                target="_blank"
+                rel="noreferrer"
+                className="mt-2.5 inline-flex items-center gap-1 font-mono text-[11px] text-brand-300 hover:underline"
+              >
+                Tools-Linux/Linux-Monitor-System-Updates <ExternalLink size={11} />
+              </a>
+              {systemUpdateSummary?.installed && (
+                <p className="mt-1 font-mono text-[11px] text-ink-400">
+                  Installée : {systemUpdateSummary.installedVersion ?? 'inconnue'}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {!systemUpdateSummary?.installed ? (
+              <button
+                onClick={() => void handleSystemUpdateAction('install')}
+                disabled={isBusy}
+                className="btn btn-primary py-2 text-xs disabled:opacity-50"
+              >
+                {systemUpdateSummary?.busy ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+                Installer le planificateur
+              </button>
+            ) : (
+              <>
+                <button
+                  onClick={() => navigate('system-updates')}
+                  className="btn btn-primary py-1.5 text-xs"
+                >
+                  Gérer le module <ArrowRight size={13} />
+                </button>
+                {systemUpdateSummary.updateAvailable && (
+                  <button
+                    onClick={() => void handleSystemUpdateAction('update')}
+                    disabled={isBusy}
+                    className="btn bg-warn-500 py-1.5 text-xs text-ink-950 hover:bg-warn-400 disabled:opacity-50"
+                  >
+                    {systemUpdateSummary.busy ? <Loader2 size={13} className="animate-spin" /> : <ArrowUpCircle size={13} />}
+                    Mettre à jour
+                  </button>
+                )}
+                {!confirmSystemUpdateUninstall ? (
+                  <button
+                    onClick={() => setConfirmSystemUpdateUninstall(true)}
+                    disabled={isBusy}
+                    className="btn btn-ghost border border-err-500/30 py-1.5 text-xs text-err-300 disabled:opacity-50"
+                  >
+                    <Trash2 size={13} /> Supprimer
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1.5 rounded-lg border border-err-500/40 bg-err-500/10 px-2.5 py-1">
+                    <span className="text-[11px] text-err-200">Désinstaller ?</span>
+                    <button
+                      onClick={() => void handleSystemUpdateAction('uninstall')}
+                      className="rounded bg-err-500 px-2 py-0.5 text-[11px] font-semibold text-white"
+                    >
+                      Supprimer
+                    </button>
+                    <button
+                      onClick={() => setConfirmSystemUpdateUninstall(false)}
+                      className="rounded bg-ink-800 px-2 py-0.5 text-[11px] text-ink-300"
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+        {systemUpdateSummary?.busy && (
+          <div className="rounded-xl border border-ink-700/60 bg-ink-950/60 p-3 text-xs text-ink-200">
+            <Loader2 size={14} className="mr-2 inline animate-spin text-brand-400" />
+            {systemUpdateSummary.lastTaskMessage}
+            {systemUpdateSummary.lastTaskLog && (
+              <pre className="mt-2 max-h-36 overflow-auto rounded bg-ink-950 p-2 font-mono text-[11px] text-ink-400">
+                {systemUpdateSummary.lastTaskLog}
               </pre>
             )}
           </div>

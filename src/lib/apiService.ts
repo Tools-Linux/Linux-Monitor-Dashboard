@@ -511,6 +511,19 @@ export type BackupRestoreDetails = {
   timerStatus: string;
 };
 
+export type UpdateSchedulerConfig = {
+  enabled: boolean;
+  schedule: 'daily' | 'weekly';
+  time: string;
+  rebootIfRequired: boolean;
+};
+
+export type UpdateSchedulerDetails = {
+  summary: ModuleSummary;
+  config: UpdateSchedulerConfig;
+  timerStatus: string;
+};
+
 export type AuthStatusResponse = {
   enabled: boolean;
   authenticated: boolean;
@@ -902,6 +915,10 @@ export function getBackupRestoreDetails(force = false, signal?: AbortSignal) {
   return fetchJson<BackupRestoreDetails>(`/modules/backup-restore${force ? '?force=true' : ''}`, signal);
 }
 
+export function getUpdateSchedulerDetails(force = false, signal?: AbortSignal) {
+  return fetchJson<UpdateSchedulerDetails>(`/modules/system-updates${force ? '?force=true' : ''}`, signal);
+}
+
 async function postModuleAction(path: string, body?: unknown): Promise<{ ok: boolean; message: string }> {
   const response = await fetch(`${getApiBaseUrl()}${path}`, {
     method: 'POST',
@@ -938,6 +955,43 @@ export function updateBackupRestore() {
 
 export function uninstallBackupRestore() {
   return postModuleAction('/modules/backup-restore/uninstall');
+}
+
+export function installUpdateScheduler() {
+  return postModuleAction('/modules/system-updates/install');
+}
+
+export function updateUpdateScheduler() {
+  return postModuleAction('/modules/system-updates/update');
+}
+
+export function uninstallUpdateScheduler() {
+  return postModuleAction('/modules/system-updates/uninstall');
+}
+
+export function runSystemUpdateScheduler() {
+  return postModuleAction('/modules/system-updates/run');
+}
+
+export async function saveUpdateSchedulerConfig(
+  config: UpdateSchedulerConfig
+): Promise<{ ok: boolean; message: string; config?: UpdateSchedulerConfig }> {
+  const response = await fetch(`${getApiBaseUrl()}/modules/system-updates/config`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(config),
+  });
+  const data = (await response.json()) as {
+    ok?: boolean;
+    message?: string;
+    config?: UpdateSchedulerConfig;
+  };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Enregistré.' : `Erreur HTTP ${response.status}`),
+    config: data.config,
+  };
 }
 
 export function createBackup() {

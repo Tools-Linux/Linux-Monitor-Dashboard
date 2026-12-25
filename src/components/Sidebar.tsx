@@ -4,6 +4,7 @@ import {
   Blocks,
   Cpu,
   CircuitBoard,
+  Clock3,
   FileClock,
   HardDrive,
   ListTree,
@@ -52,6 +53,11 @@ const MODULE_NAV_META: Record<string, { route: Route; label: string; icon: React
     route: 'backup-restore',
     label: 'Linux-Monitor Backup',
     icon: <HardDrive size={18} />,
+  },
+  'system-updates': {
+    route: 'system-updates',
+    label: 'System Updates',
+    icon: <Clock3 size={18} />,
   },
 };
 

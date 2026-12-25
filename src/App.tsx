@@ -5,6 +5,7 @@ import {
   Blocks,
   Cpu,
   CircuitBoard,
+  Clock3,
   FileClock,
   HardDrive,
   ListTree,
@@ -34,6 +35,7 @@ import { LogsPage } from './pages/LogsPage';
 import { ModulesPage } from './pages/ModulesPage';
 import { SshMonitorPage } from './pages/SshMonitorPage';
 import { BackupRestorePage } from './pages/BackupRestorePage';
+import { SystemUpdatesPage } from './pages/SystemUpdatesPage';
 import { AccountLogsPage } from './pages/AccountLogsPage';
 import { AuditPage } from './pages/AuditPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -55,6 +57,7 @@ const META: Record<Route, { title: string; subtitle: string }> = {
   modules: { title: 'Modules', subtitle: 'Catalogue, installation et mise à jour des outils Tools-Linux' },
   'ssh-monitor': { title: 'SSH Monitor', subtitle: 'Surveillance temps réel des connexions SSH, whitelist et alertes Discord' },
   'backup-restore': { title: 'Linux-Monitor Backup', subtitle: 'Sauvegardes planifiées et restauration des archives' },
+  'system-updates': { title: 'System Updates', subtitle: 'Planification APT et redémarrages système' },
   settings: { title: 'Paramètres', subtitle: 'Préférences, sécurité, alertes et versions' },
 };
 
@@ -115,12 +118,14 @@ function Shell() {
 
   const sshInstalled = modules.some((m) => m.id === 'ssh-monitor' && m.installed);
   const backupInstalled = modules.some((m) => m.id === 'backup-restore' && m.installed);
+  const systemUpdatesInstalled = modules.some((m) => m.id === 'system-updates' && m.installed);
   const gpuMobileNav = gpu?.available
     ? BASE_MOBILE_NAV
     : BASE_MOBILE_NAV.filter((item) => item.id !== 'gpu');
   const installedModuleNav = [
     ...(sshInstalled ? [{ id: 'ssh-monitor' as Route, icon: <Shield size={18} />, label: 'SSH Mon.' }] : []),
     ...(backupInstalled ? [{ id: 'backup-restore' as Route, icon: <HardDrive size={18} />, label: 'Backup' }] : []),
+    ...(systemUpdatesInstalled ? [{ id: 'system-updates' as Route, icon: <Clock3 size={18} />, label: 'Updates' }] : []),
   ];
   const mobileNav = installedModuleNav.length > 0
     ? [
@@ -198,6 +203,7 @@ function Shell() {
             {route === 'modules' && <ModulesPage navigate={navigate} />}
             {route === 'ssh-monitor' && <SshMonitorPage navigate={navigate} />}
             {route === 'backup-restore' && <BackupRestorePage />}
+            {route === 'system-updates' && <SystemUpdatesPage navigate={navigate} />}
             {route === 'settings' && <SettingsPage />}
           </div>
         </main>
