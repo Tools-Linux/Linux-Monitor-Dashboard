@@ -8,7 +8,6 @@ import {
   RefreshCw,
   Search,
   Server,
-  ShieldAlert,
   Wifi,
   WifiOff,
 } from 'lucide-react';
@@ -214,11 +213,14 @@ export function NetworkPage() {
                     ? 'bg-warn-500/15 text-warn-300'
                     : 'bg-brand-500/10 text-brand-300'
               }`}>
-                <ShieldAlert size={18} />
+                <Activity size={18} />
               </div>
               <div>
-                <h2 className="text-sm font-semibold text-white">Protection anti-DDoS</h2>
+                <h2 className="text-sm font-semibold text-white">Analyse réseau</h2>
                 <p className="mt-1 text-xs text-ink-300">{ddosStatus.summary}</p>
+                <p className="mt-1 text-[11px] text-ink-400">
+                  Cette analyse détecte les anomalies sans bloquer le trafic. Les alertes Discord suivent la configuration dans Paramètres &gt; Alertes Discord.
+                </p>
               </div>
             </div>
             <div className="flex flex-wrap gap-2">

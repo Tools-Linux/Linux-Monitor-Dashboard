@@ -492,6 +492,7 @@ export type SshMonitorDetails = {
 };
 
 export type BackupRestoreConfig = {
+  enabled: boolean;
   sources: string[];
   destination: string;
   retention: number;
@@ -1000,6 +1001,28 @@ export function createBackup() {
 
 export function restoreBackup(backupId: string) {
   return postModuleAction('/modules/backup-restore/restore', { backupId });
+}
+
+export async function exportBackup(backupId: string): Promise<void> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/modules/backup-restore/export/${encodeURIComponent(backupId)}`,
+    {
+      credentials: 'include',
+      headers: authHeaders(),
+    }
+  );
+  if (!response.ok) {
+    throw new Error(`Échec de l’export de l’archive (HTTP ${response.status}).`);
+  }
+
+  const objectUrl = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = backupId;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }
 
 export async function saveBackupRestoreConfig(
