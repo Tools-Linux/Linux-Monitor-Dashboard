@@ -3,6 +3,7 @@ import {
   getAuthStatus,
   getConfiguredOrigin,
   getDashboardSnapshot,
+  getGpuSnapshot,
   getModules,
   getServicesSnapshot,
   getSetupStatus,
@@ -15,6 +16,7 @@ import {
   type CpuSnapshot,
   type DashboardPayload,
   type DiskSnapshot,
+  type GpuSnapshot,
   type InformationSnapshot,
   type MemorySnapshot,
   type ModuleSummary,
@@ -70,6 +72,7 @@ interface MonitorContextValue {
   cpu: CpuSnapshot | null;
   memory: MemorySnapshot | null;
   disk: DiskSnapshot | null;
+  gpu: GpuSnapshot | null;
   info: InformationSnapshot | null;
   network: NetworkInterface[];
   processes: ProcessesSnapshot | null;
@@ -312,6 +315,7 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
   const [cpu, setCpu] = useState<CpuSnapshot | null>(null);
   const [memory, setMemory] = useState<MemorySnapshot | null>(null);
   const [disk, setDisk] = useState<DiskSnapshot | null>(null);
+  const [gpu, setGpu] = useState<GpuSnapshot | null>(null);
   const [info, setInfo] = useState<InformationSnapshot | null>(null);
   const [network, setNetwork] = useState<NetworkInterface[]>([]);
   const [processes, setProcesses] = useState<ProcessesSnapshot | null>(null);
@@ -453,6 +457,30 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const canConnectProtected = !auth.loading && (!auth.enabled || auth.authenticated);
+
+  useEffect(() => {
+    if (!canConnectProtected) {
+      setGpu(null);
+      return;
+    }
+
+    let active = true;
+    const loadGpu = async () => {
+      try {
+        const snapshot = await getGpuSnapshot();
+        if (active) setGpu(snapshot);
+      } catch (error) {
+        console.error('Impossible de détecter les cartes graphiques.', error);
+      }
+    };
+
+    void loadGpu();
+    const timer = window.setInterval(() => void loadGpu(), 30000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [canConnectProtected, reconnectTrigger]);
 
   const refreshModules = useCallback(
     async (force = false) => {
@@ -694,6 +722,7 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       cpu,
       memory,
       disk,
+      gpu,
       info,
       network,
       processes,
@@ -728,6 +757,7 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       cpu,
       memory,
       disk,
+      gpu,
       info,
       network,
       processes,

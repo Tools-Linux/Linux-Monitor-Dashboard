@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Activity,
   ArrowUpCircle,
   Blocks,
   Cpu,
+  CircuitBoard,
   FileClock,
   HardDrive,
   ListTree,
@@ -26,6 +27,7 @@ import { CpuPage } from './pages/CpuPage';
 import { MemoryPage } from './pages/MemoryPage';
 import { ServicesPage } from './pages/ServicesPage';
 import { DisksPage } from './pages/DisksPage';
+import { GpuPage } from './pages/GpuPage';
 import { ProcessesPage } from './pages/ProcessesPage';
 import { NetworkPage } from './pages/NetworkPage';
 import { LogsPage } from './pages/LogsPage';
@@ -43,6 +45,7 @@ const META: Record<Route, { title: string; subtitle: string }> = {
   memory: { title: 'Mémoire RAM & Swap', subtitle: 'Répartition détaillée /proc/meminfo, historique SQLite et top consommateurs' },
   services: { title: 'Services', subtitle: 'Unités systemd et statut des démons' },
   disks: { title: 'Disques & stockage', subtitle: 'Volumes montés, occupation et I/O' },
+  gpu: { title: 'Carte graphique', subtitle: 'Détection matérielle, charge, mémoire vidéo et température' },
   processes: { title: 'Processus', subtitle: 'Top des processus actifs par ressource' },
   network: { title: 'Réseau', subtitle: 'Interfaces, trafic et connexions' },
   logs: { title: 'Journaux système', subtitle: 'Flux en direct des journaux unifiés' },
@@ -57,6 +60,7 @@ const BASE_MOBILE_NAV: Array<{ id: Route; icon: React.ReactNode; label: string }
   { id: 'dashboard', icon: <Activity size={18} />, label: 'Accueil' },
   { id: 'cpu', icon: <Cpu size={18} />, label: 'CPU' },
   { id: 'memory', icon: <MemoryStick size={18} />, label: 'RAM' },
+  { id: 'gpu', icon: <CircuitBoard size={18} />, label: 'GPU' },
   { id: 'disks', icon: <HardDrive size={18} />, label: 'Disques' },
   { id: 'network', icon: <Network size={18} />, label: 'Réseau' },
   { id: 'services', icon: <ShieldCheck size={18} />, label: 'Services' },
@@ -70,8 +74,12 @@ const BASE_MOBILE_NAV: Array<{ id: Route; icon: React.ReactNode; label: string }
 
 function Shell() {
   const { route, navigate } = useRouter();
-  const { auth, setup, versionInfo, modules } = useMonitor();
+  const { auth, setup, versionInfo, modules, gpu } = useMonitor();
   const [dismissedBanner, setDismissedBanner] = useState(false);
+
+  useEffect(() => {
+    if (gpu && !gpu.available && route === 'gpu') navigate('dashboard');
+  }, [gpu, navigate, route]);
 
   if (auth.loading || setup.loading) {
     return (
@@ -104,13 +112,16 @@ function Shell() {
   const showUpdateBanner = !dismissedBanner && (panelOutdated || apiOutdated);
 
   const sshInstalled = modules.some((m) => m.id === 'ssh-monitor' && m.installed);
+  const gpuMobileNav = gpu?.available
+    ? BASE_MOBILE_NAV
+    : BASE_MOBILE_NAV.filter((item) => item.id !== 'gpu');
   const mobileNav = sshInstalled
     ? [
-        ...BASE_MOBILE_NAV.slice(0, -1),
+        ...gpuMobileNav.slice(0, -1),
         { id: 'ssh-monitor' as Route, icon: <Shield size={18} />, label: 'SSH Mon.' },
-        BASE_MOBILE_NAV[BASE_MOBILE_NAV.length - 1],
+        gpuMobileNav[gpuMobileNav.length - 1],
       ]
-    : BASE_MOBILE_NAV;
+    : gpuMobileNav;
 
   return (
     <div className="flex h-screen overflow-hidden">
@@ -171,6 +182,7 @@ function Shell() {
             {route === 'memory' && <MemoryPage navigate={navigate} />}
             {route === 'services' && <ServicesPage />}
             {route === 'disks' && <DisksPage />}
+            {route === 'gpu' && gpu?.available && <GpuPage />}
             {route === 'processes' && <ProcessesPage />}
             {route === 'network' && <NetworkPage />}
             {route === 'logs' && <LogsPage />}

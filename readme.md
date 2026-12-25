@@ -90,7 +90,7 @@ Linux-Monitor est conçu pour tourner sur des serveurs contenant des données se
 | --- | --- | --- |
 | **Debian 11/12/13, Ubuntu 20.04/22.04/24.04+, Proxmox VE, Raspberry Pi OS (64-bit)** | **Complet (100 %)** | `install.sh` automatique + `systemd` + `apt upgrade` + `/var/run/reboot-required` + S.M.A.R.T. |
 | **Fedora, Rocky Linux, AlmaLinux, RHEL** | **Partiel** | `dnf` supporté par `install.sh` ; la carte `apt` se masque automatiquement. |
-| **Arch Linux, Manjaro, openSUSE** | **Partiel** | Fonctionne si `git`, `curl`, `node 18+` et `.NET 8 SDK` sont installés. |
+| **Arch Linux, Manjaro, openSUSE** | **Partiel** | Fonctionne si `git`, `curl`, `jq`, `node 18+` et `.NET 8 SDK` sont installés. |
 | **Conteneurs Docker / LXC (sans `systemd`)** | **Partiel** | Métriques `/proc` & `/sys`, ports via `/proc/net`, ping, SQLite, audit et Discord fonctionnent ; contrôle `systemd` en mode repli. |
 | **Navigateurs clients** | **Tous OS** | Accessible depuis Windows, macOS, Linux, iOS et Android. |
 
@@ -98,24 +98,32 @@ Linux-Monitor est conçu pour tourner sur des serveurs contenant des données se
 
 ## Installation, Mise à jour & Suppression (`install.sh`)
 
-Le script `install.sh` déploie automatiquement **[Linux-Monitor-API](https://github.com/Tools-Linux/Linux-Monitor-API)** (.NET 8) et **Linux-Monitor-Dashboard** (React) depuis les dernières releases GitHub taguées (`vX.Y.Z`) sous forme de service `systemd`.
+Le script `install.sh` déploie automatiquement **[Linux-Monitor-API](https://github.com/Tools-Linux/Linux-Monitor-API)** (.NET 8) et **Linux-Monitor-Dashboard** (React) depuis la dernière release de chaque dépôt GitHub. Les versions sont résolues indépendamment, ce qui permet à l'API et au Dashboard d'avoir des numéros différents. Une barre de progression indique les principales étapes de l'installation.
 
-### Menu interactif (3 options : Installer / Mise à jour / Supprimer)
+### Menu interactif
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard/master/install.sh | sudo bash
 ```
 
+Le menu propose l'installation ou la mise à jour en version stable ou bêta, ainsi que la suppression.
+
 ### Commandes directes
 
 ```bash
-# 1. Installer (dernière release vX.Y.Z)
+# Installer depuis les dernières releases stables
 curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard/master/install.sh | sudo bash -s -- --install
 
-# 2. Mettre à jour vers la dernière release vX.Y.Z (conserve /opt/linux-monitor/data et SQLite)
+# Installer les dernières pré-releases bêta publiées sur GitHub
+curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard/master/install.sh | sudo bash -s -- --install --beta
+
+# Mettre à jour en stable (conserve /opt/linux-monitor/data et SQLite)
 curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard/master/install.sh | sudo bash -s -- --update
 
-# 3. Supprimer complètement Linux-Monitor du serveur
+# Mettre à jour en bêta
+curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard/master/install.sh | sudo bash -s -- --update --beta
+
+# Supprimer complètement Linux-Monitor du serveur
 curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard/master/install.sh | sudo bash -s -- --remove
 ```
 
@@ -133,7 +141,10 @@ Une fois installé, une CLI dédiée est disponible sur le serveur :
 
 ```bash
 linux-monitor version     # Affiche la version de l'API & du Panel (+ détection de MAJ)
-sudo linux-monitor update # Met à jour sur la dernière release GitHub vX.Y.Z
+sudo linux-monitor update # Met à jour avec une progression et active la maintenance temporairement
+sudo linux-monitor update --beta # Installe les dernières pré-releases
+sudo linux-monitor maintenance on  # Affiche la page de maintenance et notifie Discord
+sudo linux-monitor maintenance off # Réactive le panel et notifie Discord
 sudo linux-monitor remove # Désinstalle Linux-Monitor
 linux-monitor status      # Statut du service systemd
 linux-monitor logs        # Logs en direct du service

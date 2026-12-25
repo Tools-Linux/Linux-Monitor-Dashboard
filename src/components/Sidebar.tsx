@@ -3,6 +3,7 @@ import {
   ArrowUpCircle,
   Blocks,
   Cpu,
+  CircuitBoard,
   FileClock,
   HardDrive,
   ListTree,
@@ -29,6 +30,7 @@ const NAV: Array<{ id: Route; label: string; icon: React.ReactNode }> = [
   { id: 'dashboard', label: "Vue d'ensemble", icon: <Activity size={18} /> },
   { id: 'cpu', label: 'Processeur', icon: <Cpu size={18} /> },
   { id: 'memory', label: 'Mémoire RAM', icon: <MemoryStick size={18} /> },
+  { id: 'gpu', label: 'Carte graphique', icon: <CircuitBoard size={18} /> },
   { id: 'disks', label: 'Disques', icon: <HardDrive size={18} /> },
   { id: 'network', label: 'Réseau', icon: <Network size={18} /> },
   { id: 'services', label: 'Services', icon: <ShieldCheck size={18} /> },
@@ -49,7 +51,7 @@ const MODULE_NAV_META: Record<string, { route: Route; label: string; icon: React
 };
 
 export function Sidebar({ route, navigate }: SidebarProps) {
-  const { cpu, memory, disk, status, versionInfo, modules } = useMonitor();
+  const { cpu, memory, disk, gpu, status, versionInfo, modules } = useMonitor();
 
   const cpuPct = cpu?.usage ?? 0;
   const memPct = memory?.usage ?? 0;
@@ -90,7 +92,7 @@ export function Sidebar({ route, navigate }: SidebarProps) {
       </div>
 
       <nav className="mt-4 flex flex-col gap-1 overflow-y-auto pr-1">
-        {NAV.map((item) => (
+        {NAV.filter((item) => item.id !== 'gpu' || gpu?.available).map((item) => (
           <button
             key={item.id}
             onClick={() => navigate(item.id)}

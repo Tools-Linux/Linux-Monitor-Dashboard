@@ -28,6 +28,22 @@ export type DiskSnapshot = {
   disks: DiskItem[];
 };
 
+export type GpuInfo = {
+  name: string;
+  vendor?: string;
+  deviceId?: string;
+  driver?: string | null;
+  usage?: number | null;
+  memoryUsedMb?: number | null;
+  memoryTotalMb?: number | null;
+  tempC?: number | null;
+};
+
+export type GpuSnapshot = {
+  available: boolean;
+  gpus: GpuInfo[];
+};
+
 export type CpuCoreLoad = {
   core: string;
   usage: number;
@@ -396,6 +412,7 @@ export type UpdateStatusSnapshot = {
 export type DiskFolderEntry = {
   name: string;
   path: string;
+  isDirectory?: boolean;
   sizeBytes: number;
   sizeMB: number;
   sizeGB: number;
@@ -691,6 +708,10 @@ export function getMemorySnapshot(signal?: AbortSignal) {
 
 export function getDiskSnapshot(signal?: AbortSignal) {
   return fetchJson<DiskSnapshot>('/disk', signal);
+}
+
+export function getGpuSnapshot(signal?: AbortSignal) {
+  return fetchJson<GpuSnapshot>('/gpu', signal);
 }
 
 export function getDiskFolders(path = '/', limit = 15, signal?: AbortSignal) {

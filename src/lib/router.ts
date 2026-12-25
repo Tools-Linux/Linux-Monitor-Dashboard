@@ -4,6 +4,7 @@ export type Route =
   | 'dashboard'
   | 'cpu'
   | 'memory'
+  | 'gpu'
   | 'services'
   | 'disks'
   | 'processes'
@@ -19,6 +20,7 @@ const ROUTES: Route[] = [
   'dashboard',
   'cpu',
   'memory',
+  'gpu',
   'services',
   'disks',
   'processes',
