@@ -48,6 +48,11 @@ const MODULE_NAV_META: Record<string, { route: Route; label: string; icon: React
     label: 'SSH Monitor',
     icon: <Shield size={18} />,
   },
+  'backup-restore': {
+    route: 'backup-restore',
+    label: 'Linux-Monitor Backup',
+    icon: <HardDrive size={18} />,
+  },
 };
 
 export function Sidebar({ route, navigate }: SidebarProps) {

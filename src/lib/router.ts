@@ -14,6 +14,7 @@ export type Route =
   | 'audit'
   | 'modules'
   | 'ssh-monitor'
+  | 'backup-restore'
   | 'settings';
 
 const ROUTES: Route[] = [
@@ -30,6 +31,7 @@ const ROUTES: Route[] = [
   'audit',
   'modules',
   'ssh-monitor',
+  'backup-restore',
   'settings',
 ];
 

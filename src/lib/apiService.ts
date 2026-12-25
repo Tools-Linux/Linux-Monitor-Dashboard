@@ -491,6 +491,26 @@ export type SshMonitorDetails = {
   recentLogs: string[];
 };
 
+export type BackupRestoreConfig = {
+  sources: string[];
+  destination: string;
+  retention: number;
+  schedule: 'daily' | 'weekly' | string;
+};
+
+export type BackupArchiveInfo = {
+  id: string;
+  createdAt: string;
+  sizeBytes: number;
+};
+
+export type BackupRestoreDetails = {
+  summary: ModuleSummary;
+  config: BackupRestoreConfig;
+  backups: BackupArchiveInfo[];
+  timerStatus: string;
+};
+
 export type AuthStatusResponse = {
   enabled: boolean;
   authenticated: boolean;
@@ -878,6 +898,10 @@ export function getSshMonitorDetails(force = false, signal?: AbortSignal) {
   return fetchJson<SshMonitorDetails>(`/modules/ssh-monitor${force ? '?force=true' : ''}`, signal);
 }
 
+export function getBackupRestoreDetails(force = false, signal?: AbortSignal) {
+  return fetchJson<BackupRestoreDetails>(`/modules/backup-restore${force ? '?force=true' : ''}`, signal);
+}
+
 async function postModuleAction(path: string, body?: unknown): Promise<{ ok: boolean; message: string }> {
   const response = await fetch(`${getApiBaseUrl()}${path}`, {
     method: 'POST',
@@ -902,6 +926,47 @@ export function updateSshMonitor() {
 
 export function uninstallSshMonitor() {
   return postModuleAction('/modules/ssh-monitor/uninstall');
+}
+
+export function installBackupRestore() {
+  return postModuleAction('/modules/backup-restore/install');
+}
+
+export function updateBackupRestore() {
+  return postModuleAction('/modules/backup-restore/update');
+}
+
+export function uninstallBackupRestore() {
+  return postModuleAction('/modules/backup-restore/uninstall');
+}
+
+export function createBackup() {
+  return postModuleAction('/modules/backup-restore/backup');
+}
+
+export function restoreBackup(backupId: string) {
+  return postModuleAction('/modules/backup-restore/restore', { backupId });
+}
+
+export async function saveBackupRestoreConfig(
+  config: BackupRestoreConfig
+): Promise<{ ok: boolean; message: string; config?: BackupRestoreConfig }> {
+  const response = await fetch(`${getApiBaseUrl()}/modules/backup-restore/config`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(config),
+  });
+  const data = (await response.json()) as {
+    ok?: boolean;
+    message?: string;
+    config?: BackupRestoreConfig;
+  };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Enregistré.' : `Erreur HTTP ${response.status}`),
+    config: data.config,
+  };
 }
 
 export function controlSshMonitorService(action: 'start' | 'stop' | 'restart') {

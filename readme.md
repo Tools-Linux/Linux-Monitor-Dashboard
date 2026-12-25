@@ -53,7 +53,7 @@
 | **Processus** | Liste des processus actifs triables par CPU, RAM, PID, utilisateur et état. |
 | **Journaux & Logs comptes** | Flux en direct `journalctl` / syslog + historique des commandes exécutées par compte Linux (`bash`, `zsh`, `fish` et `sudo`) avec protection anti-symlink. |
 | **Journal d'audit** | Journal persistant en **lecture seule** enregistrant connexions réussies/échouées (+ IP + heure), blocages brute-force, actions services/modules, mises à jour, alimentation et commandes sensibles détectées. |
-| **Modules (`Tools-Linux`)** | Catalogue de modules officiels avec installation, mise à jour et suppression en 1 clic. Inclut **[SSH-Monitor](https://github.com/Tools-Linux/SSH-Monitor)** avec sa propre page dédiée dans le menu latéral (sessions SSH actives, gestion de la whitelist IP, webhook Discord, logs et contrôle du service). |
+| **Modules (`Tools-Linux`)** | Catalogue de modules avec installation, mise à jour et suppression. Inclut **[SSH-Monitor](https://github.com/Tools-Linux/SSH-Monitor)** et **[Linux-Monitor-Backup](https://github.com/Tools-Linux/Linux-Monitor-Backup)** : sauvegardes quotidiennes/hebdomadaires, rétention, lancement manuel et restauration depuis leur page du menu latéral. |
 
 ### Administration & Alertes Discord
 - **Mises à jour système Linux (`apt`)** : affiche le nombre de paquets en attente et les **correctifs de sécurité** sur le Dashboard, avec liste dépliable et bouton sécurisé pour lancer `apt upgrade` en direct avec logs en temps réel.
