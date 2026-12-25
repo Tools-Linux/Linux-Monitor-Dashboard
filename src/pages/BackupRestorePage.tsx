@@ -3,6 +3,7 @@ import {
   Archive,
   CheckCircle2,
   Clock3,
+  Download,
   HardDrive,
   Loader2,
   RefreshCw,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   createBackup,
+  exportBackup,
   getBackupRestoreDetails,
   restoreBackup,
   saveBackupRestoreConfig,
@@ -28,9 +30,11 @@ export function BackupRestorePage() {
   const [details, setDetails] = useState<BackupRestoreDetails | null>(null);
   const [sourcesText, setSourcesText] = useState('');
   const [destination, setDestination] = useState('/var/backups/linux-monitor');
+  const [automaticEnabled, setAutomaticEnabled] = useState(true);
   const [retention, setRetention] = useState(7);
   const [schedule, setSchedule] = useState<'daily' | 'weekly'>('daily');
   const [confirmRestore, setConfirmRestore] = useState<string | null>(null);
+  const [exportingBackupId, setExportingBackupId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -43,6 +47,7 @@ export function BackupRestorePage() {
       if (!initialized.current && next.summary.installed) {
         setSourcesText(next.config.sources.join('\n'));
         setDestination(next.config.destination);
+        setAutomaticEnabled(next.config.enabled ?? true);
         setRetention(next.config.retention);
         setSchedule(next.config.schedule === 'weekly' ? 'weekly' : 'daily');
         initialized.current = true;
@@ -92,11 +97,28 @@ export function BackupRestorePage() {
     }
   }
 
+  async function handleExport(backupId: string) {
+    setExportingBackupId(backupId);
+    setFeedback(null);
+    try {
+      await exportBackup(backupId);
+      setFeedback({ ok: true, message: `Archive ${backupId} téléchargée.` });
+    } catch (error) {
+      setFeedback({
+        ok: false,
+        message: error instanceof Error ? error.message : 'Impossible d’exporter cette archive.',
+      });
+    } finally {
+      setExportingBackupId(null);
+    }
+  }
+
   async function handleSave() {
     setSaving(true);
     setFeedback(null);
     try {
       const result = await saveBackupRestoreConfig({
+        enabled: automaticEnabled,
         sources: sourcesText.split(/\r?\n/).map((path) => path.trim()).filter(Boolean),
         destination,
         retention,
@@ -120,6 +142,7 @@ export function BackupRestorePage() {
   }
 
   const busy = Boolean(details?.summary.busy);
+  const configuredAutomaticEnabled = details?.config.enabled ?? true;
 
   if (loading && !details) {
     return (
@@ -159,25 +182,38 @@ export function BackupRestorePage() {
             <div className="card card-pad">
               <p className="text-xs uppercase tracking-wider text-ink-400">Fréquence</p>
               <p className="mt-1 flex items-center gap-2 text-lg font-semibold text-white">
-                <Clock3 size={17} className="text-brand-300" />
-                {details.config.schedule === 'weekly' ? 'Hebdomadaire · lundi 02:00' : 'Quotidienne · 02:00'}
+                <Clock3 size={17} className={configuredAutomaticEnabled ? 'text-brand-300' : 'text-ink-500'} />
+                {configuredAutomaticEnabled
+                  ? details.config.schedule === 'weekly' ? 'Hebdomadaire · lundi 02:00' : 'Quotidienne · 02:00'
+                  : 'Automatique désactivée'}
               </p>
             </div>
             <div className="card card-pad">
               <p className="text-xs uppercase tracking-wider text-ink-400">Minuteur systemd</p>
               <p className={`mt-1 text-lg font-semibold ${
-                details.timerStatus === 'active' ? 'text-brand-300' : 'text-warn-300'
+                !configuredAutomaticEnabled || details.timerStatus === 'active' ? 'text-brand-300' : 'text-warn-300'
               }`}>
-                {details.timerStatus === 'active' ? 'Actif' : details.timerStatus}
+                {!configuredAutomaticEnabled ? 'Désactivé' : details.timerStatus === 'active' ? 'Actif' : details.timerStatus}
               </p>
             </div>
           </div>
+
+          <section className="card card-pad space-y-3">
+            <h2 className="text-sm font-semibold text-white">Comment fonctionnent les sauvegardes ?</h2>
+            <ul className="list-disc space-y-1.5 pl-5 text-xs leading-relaxed text-ink-300">
+              <li>Seuls les chemins listés dans la configuration sont inclus (par défaut, /etc et /home s’ils existent). La racine / est interdite et les montages rencontrés sous ces chemins ne sont pas inclus.</li>
+              <li>Les fichiers sont regroupés en archives compressées .tar.gz sur ce serveur, dans le dossier choisi (par défaut /var/backups/linux-monitor). Le module ne les envoie pas vers un cloud et ne les chiffre pas.</li>
+              <li>Les chemins choisis peuvent contenir des données sensibles, notamment /etc : protégez le disque et les archives exportées.</li>
+              <li>Le contenu, les propriétaires et les permissions des fichiers sont conservés. La rétention supprime automatiquement les archives les plus anciennes au-delà de la limite configurée.</li>
+              <li>L’export télécharge une copie de l’archive sur votre appareil sans supprimer celle du serveur. Une restauration réécrit les fichiers aux chemins d’origine et peut remplacer leur contenu actuel.</li>
+            </ul>
+          </section>
 
           <section className="card card-pad space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-sm font-semibold text-white">Planification et rétention</h2>
-                <p className="mt-1 text-xs text-ink-400">Les sauvegardes s’exécutent avec systemd et restent locales.</p>
+                <p className="mt-1 text-xs text-ink-400">La planification systemd s’exécute à 02:00. La désactiver laisse les sauvegardes manuelles disponibles.</p>
               </div>
               <button
                 onClick={() => void handleBackup()}
@@ -210,6 +246,17 @@ export function BackupRestorePage() {
                 onChange={(event) => setDestination(event.target.value)}
                 disabled={busy}
               />
+            </label>
+
+            <label className="flex items-center gap-2 text-xs text-ink-300">
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-brand-500"
+                checked={automaticEnabled}
+                onChange={(event) => setAutomaticEnabled(event.target.checked)}
+                disabled={busy}
+              />
+              Activer les sauvegardes automatiques
             </label>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -280,25 +327,37 @@ export function BackupRestorePage() {
                         {new Date(backup.createdAt).toLocaleString()} · {formatBytes(backup.sizeBytes)}
                       </p>
                     </div>
-                    {confirmRestore === backup.id ? (
-                      <div className="flex items-center gap-2 rounded-lg border border-err-500/40 bg-err-500/10 px-2.5 py-1.5">
-                        <span className="text-[11px] text-err-200">Remplacer les fichiers ?</span>
-                        <button onClick={() => void handleRestore(backup.id)} className="rounded bg-err-500 px-2 py-1 text-[11px] font-semibold text-white">
-                          Confirmer
-                        </button>
-                        <button onClick={() => setConfirmRestore(null)} className="rounded bg-ink-800 px-2 py-1 text-[11px] text-ink-300">
-                          Annuler
-                        </button>
-                      </div>
-                    ) : (
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
-                        onClick={() => setConfirmRestore(backup.id)}
-                        disabled={busy}
+                        onClick={() => void handleExport(backup.id)}
+                        disabled={busy || exportingBackupId !== null}
                         className="btn btn-ghost border border-ink-700 py-1.5 text-xs disabled:opacity-50"
                       >
-                        <RotateCcw size={13} /> Restaurer
+                        {exportingBackupId === backup.id
+                          ? <Loader2 size={13} className="animate-spin" />
+                          : <Download size={13} />}
+                        Exporter
                       </button>
-                    )}
+                      {confirmRestore === backup.id ? (
+                        <div className="flex items-center gap-2 rounded-lg border border-err-500/40 bg-err-500/10 px-2.5 py-1.5">
+                          <span className="text-[11px] text-err-200">Remplacer les fichiers ?</span>
+                          <button onClick={() => void handleRestore(backup.id)} className="rounded bg-err-500 px-2 py-1 text-[11px] font-semibold text-white">
+                            Confirmer
+                          </button>
+                          <button onClick={() => setConfirmRestore(null)} className="rounded bg-ink-800 px-2 py-1 text-[11px] text-ink-300">
+                            Annuler
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => setConfirmRestore(backup.id)}
+                          disabled={busy}
+                          className="btn btn-ghost border border-ink-700 py-1.5 text-xs disabled:opacity-50"
+                        >
+                          <RotateCcw size={13} /> Restaurer
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
