@@ -20,12 +20,27 @@ export type DiskItem = {
   healthNote?: string | null;
 };
 
+export type PhysicalDisk = {
+  device: string;
+  model: string;
+  sizeGB: number;
+  tempC?: number | null;
+  readMBps: number;
+  writeMBps: number;
+  /** « unknown » quand S.M.A.R.T. ne répond pas ; healthPercent est alors absent. */
+  health: 'ok' | 'warn' | 'critical' | 'unknown' | string;
+  healthPercent?: number | null;
+};
+
 export type DiskSnapshot = {
   totalGb: number;
   usedGb: number;
   freeGb: number;
   usage: number;
+  /** Volumes montés. */
   disks: DiskItem[];
+  /** Tous les disques branchés, montés ou non. Vide avec une ancienne API. */
+  physicalDisks: PhysicalDisk[];
 };
 
 export type GpuInfo = {
@@ -532,25 +547,21 @@ export type AuthStatusResponse = {
   username: string | null;
 };
 
+/** Les détails du serveur manquent une fois le panel configuré, et avant la saisie du code d'installation. */
 export type SetupStatusResponse = {
   completed: boolean;
-  skipped: boolean;
-  completedAt: string | null;
-  hostname: string;
-  os: string;
-  kernel: string;
-  apiVersion: string;
-  authEnabled: boolean;
-  hasPassword: boolean;
-  hasWebhook: boolean;
-  sshMonitorInstalled: boolean;
+  hostname?: string;
+  os?: string;
+  kernel?: string;
+  apiVersion?: string;
+  sshMonitorInstalled?: boolean;
 };
 
 export type SetupCompletePayload = {
-  auth?: {
-    enabled: boolean;
+  auth: {
+    enabled: true;
     username: string;
-    password?: string;
+    password: string;
   };
   discord?: {
     enabled: boolean;
@@ -579,9 +590,13 @@ export function getStoredToken(): string | null {
   }
 }
 
+/**
+ * Normalement la session tient dans un cookie HttpOnly, illisible depuis JavaScript.
+ * Le jeton n'est gardé que pour une API sur une autre adresse, qui ne reçoit pas ce cookie.
+ */
 export function setStoredToken(token: string | null): void {
   try {
-    if (token) sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+    if (token && getConfiguredOrigin()) sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
     else sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
   } catch {
     // ignore
@@ -602,8 +617,12 @@ export function getConfiguredOrigin(): string {
   return '';
 }
 
+// Les versions précédentes gardaient toujours le jeton : on efface celui qui ne sert plus.
+if (!getConfiguredOrigin()) setStoredToken(null);
+
 export function setConfiguredOrigin(origin: string): void {
   const cleaned = origin.trim().replace(/\/+$/, '');
+  setStoredToken(null); // il appartient à l'ancien serveur : le nouveau ne doit pas le recevoir
   try {
     if (cleaned) {
       localStorage.setItem(API_URL_STORAGE_KEY, cleaned);
@@ -699,12 +718,13 @@ export async function login(
 }
 
 export async function logout(): Promise<void> {
+  const headers = authHeaders(); // avant d'effacer le jeton, sinon le serveur ne sait pas quelle session fermer
   setStoredToken(null);
   try {
     await fetch(`${getApiBaseUrl()}/auth/logout`, {
       method: 'POST',
       credentials: 'include',
-      headers: authHeaders(),
+      headers,
     });
   } catch {
     // ignore
@@ -712,7 +732,7 @@ export async function logout(): Promise<void> {
 }
 
 export async function updateAuthConfig(payload: {
-  enabled: boolean;
+  enabled: true;
   username: string;
   password?: string;
 }): Promise<{ ok: boolean; message: string; enabled?: boolean; hasPassword?: boolean; username?: string }> {
@@ -1256,6 +1276,9 @@ export async function completeSetup(
     headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
   });
+  if (response.status === 404) {
+    return { ok: false, message: 'Ce panel est déjà configuré : rechargez la page pour vous connecter.' };
+  }
   const data = (await response.json()) as {
     ok?: boolean;
     message?: string;
@@ -1274,19 +1297,6 @@ export async function completeSetup(
     authEnabled: data.authEnabled,
     username: data.username,
     moduleMessage: data.moduleMessage,
-  };
-}
-
-export async function skipSetup(): Promise<{ ok: boolean; message: string }> {
-  const response = await fetch(`${getApiBaseUrl()}/setup/skip`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: authHeaders(),
-  });
-  const data = (await response.json()) as { ok?: boolean; message?: string };
-  return {
-    ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'OK' : `Erreur HTTP ${response.status}`),
   };
 }
 

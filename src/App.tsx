@@ -40,6 +40,8 @@ import { AccountLogsPage } from './pages/AccountLogsPage';
 import { AuditPage } from './pages/AuditPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { LoginPage } from './pages/LoginPage';
+import { ServerUnreachablePage } from './pages/ServerUnreachablePage';
+import { SetupCodePage } from './pages/SetupCodePage';
 import { SetupWizardPage } from './pages/SetupWizardPage';
 
 const META: Record<Route, { title: string; subtitle: string }> = {
@@ -86,7 +88,11 @@ function Shell() {
     if (gpu && !gpu.available && route === 'gpu') navigate('dashboard');
   }, [gpu, navigate, route]);
 
-  if (auth.loading || setup.loading) {
+  if (auth.unreachable) {
+    return <ServerUnreachablePage />;
+  }
+
+  if (auth.loading) {
     return (
       <div className="flex h-screen items-center justify-center">
         <div className="flex items-center gap-2.5 text-sm text-ink-300">
@@ -97,8 +103,10 @@ function Shell() {
     );
   }
 
-  // Première installation (non encore configurée et sans page de connexion active) -> Setup Wizard plein écran !
-  if (!setup.completed && !auth.enabled) {
+  // Première installation -> Setup Wizard plein écran ! L'API ne donne le nom du serveur qu'après la saisie
+  // du code d'installation ; une ancienne API, qui n'a pas ce code, répond « authenticated ».
+  const setupUnlocked = auth.authenticated || Boolean(setup.info?.hostname);
+  if (!setup.completed && !auth.enabled && setupUnlocked) {
     return (
       <SetupWizardPage
         setupInfo={setup.info}
@@ -107,8 +115,8 @@ function Shell() {
     );
   }
 
-  if (auth.enabled && !auth.authenticated) {
-    return <LoginPage />;
+  if (!auth.authenticated) {
+    return auth.enabled ? <LoginPage /> : <SetupCodePage createAccount={setup.completed} />;
   }
 
   const meta = META[route];

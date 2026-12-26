@@ -332,11 +332,12 @@ install_packages() {
       if apt-cache show dotnet-sdk-8.0 >/dev/null 2>&1; then
         apt-get install -y -qq dotnet-sdk-8.0
       else
-        curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
-        chmod +x /tmp/dotnet-install.sh
-        /tmp/dotnet-install.sh --channel 8.0 --install-dir /usr/share/dotnet
+        # Nom imprévisible : un autre utilisateur du serveur ne peut pas remplacer ce fichier lancé en root.
+        dotnet_installer="$(mktemp)"
+        curl -fsSL https://dot.net/v1/dotnet-install.sh -o "$dotnet_installer"
+        bash "$dotnet_installer" --channel 8.0 --install-dir /usr/share/dotnet
         ln -sf /usr/share/dotnet/dotnet /usr/local/bin/dotnet
-        rm -f /tmp/dotnet-install.sh
+        rm -f "$dotnet_installer"
       fi
     fi
   elif command -v dnf >/dev/null 2>&1; then
@@ -615,6 +616,19 @@ fi
 SERVER_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 SERVER_IP="${SERVER_IP:-localhost}"
 
+# Sans mot de passe, le panel reste bloqué : récupérer le code qui permet d'en créer un.
+SETUP_CODE=""
+if systemctl is-active --quiet "${SERVICE_NAME}.service" 2>/dev/null; then
+  log "Attente du démarrage de l'API..."
+  for _ in {1..30}; do
+    if curl -fsS --max-time 2 "http://127.0.0.1:${PORT}/api/health" >/dev/null 2>&1; then
+      SETUP_CODE="$(cat "${INSTALL_DIR}/data/setup-code" 2>/dev/null || true)"
+      break
+    fi
+    sleep 1
+  done
+fi
+
 progress 7 "Installation terminée"
 echo ""
 echo -e "${GREEN}======================================================================${NC}"
@@ -625,6 +639,10 @@ else
 fi
 echo -e "${GREEN}======================================================================${NC}"
 echo -e "  Panel & API   : ${BLUE}http://${SERVER_IP}:${PORT}${NC}"
+if [[ -n "$SETUP_CODE" ]]; then
+  echo -e "  ${YELLOW}Code d'installation : ${BOLD}${SETUP_CODE}${NC}"
+  echo -e "  Le panel le demande à la première ouverture, pour créer votre mot de passe."
+fi
 echo -e "  Canal         : ${CYAN}${CHANNEL}${NC}"
 echo -e "  Version API   : ${CYAN}${API_VERSION}${NC}"
 echo -e "  Version Panel : ${CYAN}${DASHBOARD_VERSION}${NC}"

@@ -52,7 +52,10 @@ export interface SystemAlert {
 }
 
 export interface AuthState {
+  /** Vrai jusqu'à la première réponse de l'API. */
   loading: boolean;
+  /** Le premier chargement a échoué : on ne sait pas encore si l'accès est autorisé. */
+  unreachable: boolean;
   enabled: boolean;
   authenticated: boolean;
   hasPassword: boolean;
@@ -60,7 +63,6 @@ export interface AuthState {
 }
 
 export interface SetupState {
-  loading: boolean;
   completed: boolean;
   info: SetupStatusResponse | null;
 }
@@ -97,7 +99,6 @@ interface MonitorContextValue {
   refreshVersionInfo: (force?: boolean) => Promise<void>;
   refreshModules: (force?: boolean) => Promise<void>;
   refreshAuth: () => Promise<void>;
-  refreshSetup: () => Promise<void>;
   logoutUser: () => Promise<void>;
 }
 
@@ -180,6 +181,7 @@ function normalizeDisk(raw: any): DiskSnapshot {
     usedGb: Number(raw.usedGb ?? raw.UsedGb ?? 0),
     freeGb: Number(raw.freeGb ?? raw.FreeGb ?? 0),
     usage: Number(raw.usage ?? raw.Usage ?? 0),
+    physicalDisks: raw.physicalDisks ?? [],
     disks: (raw.disks ?? raw.Disks ?? []).map((d: any) => ({
       device: String(d.device ?? d.Device ?? '-'),
       model: String(d.model ?? d.Model ?? 'Volume Linux'),
@@ -334,14 +336,14 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
 
   const [auth, setAuth] = useState<AuthState>({
     loading: true,
+    unreachable: false,
     enabled: false,
-    authenticated: true,
+    authenticated: false,
     hasPassword: false,
     username: null,
   });
 
   const [setup, setSetup] = useState<SetupState>({
-    loading: true,
     completed: true,
     info: null,
   });
@@ -361,30 +363,28 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
   }, [settings]);
 
   const refreshAuth = useCallback(async () => {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 10_000);
     try {
-      const res = await getAuthStatus();
+      const [res, setupRes] = await Promise.all([
+        getAuthStatus(controller.signal),
+        getSetupStatus(controller.signal),
+      ]);
       setAuth({
         loading: false,
+        unreachable: false,
         enabled: res.enabled,
         authenticated: res.authenticated,
         hasPassword: res.hasPassword,
         username: res.username,
       });
+      setSetup({ completed: setupRes.completed, info: setupRes });
     } catch {
-      setAuth((prev) => ({ ...prev, loading: false, authenticated: true }));
-    }
-  }, []);
-
-  const refreshSetup = useCallback(async () => {
-    try {
-      const res = await getSetupStatus();
-      setSetup({
-        loading: false,
-        completed: res.completed,
-        info: res,
-      });
-    } catch {
-      setSetup((prev) => ({ ...prev, loading: false, completed: true }));
+      // Aucun accès tant que l'API n'a jamais répondu. Ensuite on garde l'état connu :
+      // le service est peut-être simplement en train de redémarrer.
+      setAuth((prev) => (prev.loading ? { ...prev, unreachable: true } : prev));
+    } finally {
+      window.clearTimeout(timeout);
     }
   }, []);
 
@@ -416,9 +416,11 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
   // Load auth status + setup status + version info on boot & API origin changes
   useEffect(() => {
     void refreshAuth();
-    void refreshSetup();
-    void refreshVersionInfo(false);
-  }, [refreshAuth, refreshSetup, refreshVersionInfo, reconnectTrigger]);
+  }, [refreshAuth, reconnectTrigger]);
+
+  useEffect(() => {
+    if (!auth.unreachable) void refreshVersionInfo(false);
+  }, [auth.unreachable, refreshVersionInfo, reconnectTrigger]);
 
   const applyDashboardPayload = useCallback((payload: DashboardPayload) => {
     if (payload.cpu) {
@@ -456,7 +458,8 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
     setLastUpdated(new Date());
   }, []);
 
-  const canConnectProtected = !auth.loading && (!auth.enabled || auth.authenticated);
+  // Une ancienne API dont la connexion est désactivée répond elle aussi « authenticated »
+  const canConnectProtected = auth.authenticated;
 
   useEffect(() => {
     if (!canConnectProtected) {
@@ -471,6 +474,8 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
         if (active) setGpu(snapshot);
       } catch (error) {
         console.error('Impossible de détecter les cartes graphiques.', error);
+        // Une session révoquée garde ses WebSockets ouverts : cet appel régulier permet de s'en apercevoir
+        if (error instanceof Error && error.message === 'HTTP 401') void refreshAuth();
       }
     };
 
@@ -480,7 +485,7 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       active = false;
       window.clearInterval(timer);
     };
-  }, [canConnectProtected, reconnectTrigger]);
+  }, [canConnectProtected, reconnectTrigger, refreshAuth]);
 
   const refreshModules = useCallback(
     async (force = false) => {
@@ -572,6 +577,7 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       socket.onclose = () => {
         if (closed) return;
         setStatus('disconnected');
+        void refreshAuth(); // session expirée ou révoquée : retour à la page de connexion
         retryTimer = window.setTimeout(() => {
           retryDelay = Math.min(retryDelay * 1.5, 5000);
           connect();
@@ -586,7 +592,7 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       if (retryTimer) window.clearTimeout(retryTimer);
       socket?.close();
     };
-  }, [applyDashboardPayload, reconnectTrigger, canConnectProtected]);
+  }, [applyDashboardPayload, reconnectTrigger, canConnectProtected, refreshAuth]);
 
   // Shared Services WebSocket with auto-reconnect
   useEffect(() => {
@@ -747,7 +753,6 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       refreshVersionInfo,
       refreshModules,
       refreshAuth,
-      refreshSetup,
       logoutUser,
     }),
     [
@@ -782,7 +787,6 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       refreshVersionInfo,
       refreshModules,
       refreshAuth,
-      refreshSetup,
       logoutUser,
     ]
   );

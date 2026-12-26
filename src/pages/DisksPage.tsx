@@ -27,6 +27,7 @@ const healthMeta: Record<string, { cls: string; text: string }> = {
   ok: { cls: 'bg-brand-500/10 text-brand-300 ring-brand-500/30', text: 'Sain' },
   warn: { cls: 'bg-warn-500/10 text-warn-300 ring-warn-500/30', text: 'Attention' },
   critical: { cls: 'bg-err-500/10 text-err-300 ring-err-500/30', text: 'Critique' },
+  unknown: { cls: 'bg-ink-700 text-ink-300 ring-ink-600', text: 'Inconnue' },
 };
 
 const QUICK_PATHS = ['/', '/var', '/usr', '/home', '/opt', '/root', '/tmp'];
@@ -71,6 +72,7 @@ export function DisksPage() {
   const [ioHistory, setIoHistory] = useState<Array<{ read: number; write: number }>>([]);
 
   const disks = disk?.disks ?? EMPTY_DISKS;
+  const physicalDisks = disk?.physicalDisks ?? [];
   const selectedDisk = disks.find((item) => `${item.device}|${item.mount}` === selectedDiskId)
     ?? disks[0]
     ?? null;
@@ -374,6 +376,59 @@ export function DisksPage() {
           </div>
         </div>
       </div>
+
+      {physicalDisks.length > 0 && (
+        <div className="card overflow-hidden">
+          <div className="border-b border-ink-700/60 px-4 py-3">
+            <h2 className="text-sm font-semibold text-white">Disques physiques ({physicalDisks.length})</h2>
+            <p className="mt-0.5 text-xs text-ink-300">
+              Tous les disques branchés, même ceux sans volume monté (stockage de machines virtuelles, LVM…).
+            </p>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-ink-700/60 bg-ink-850/40 text-left text-xs uppercase text-ink-400">
+                  <th className="px-4 py-3">Disque</th>
+                  <th className="px-4 py-3">Capacité</th>
+                  <th className="px-4 py-3">Température</th>
+                  <th className="px-4 py-3 text-right">Lecture / Écriture</th>
+                  <th className="px-4 py-3">Santé (S.M.A.R.T.)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {physicalDisks.map((d) => {
+                  const health = healthMeta[d.health] ?? healthMeta.unknown;
+                  return (
+                    <tr key={d.device} className="table-row-hover border-b border-ink-800/60">
+                      <td className="px-4 py-3">
+                        <p className="font-medium text-ink-100">{d.model}</p>
+                        <p className="font-mono text-xs text-ink-400">{d.device}</p>
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs text-ink-200">{fmtBytes(d.sizeGB)}</td>
+                      <td className="px-4 py-3 font-mono text-xs text-ink-200">
+                        {d.tempC != null ? `${d.tempC.toFixed(0)} °C` : '—'}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs">
+                        <span className="text-brand-400">↓ {d.readMBps.toFixed(2)} MB/s</span>
+                        <span className="mx-1.5 text-ink-600">/</span>
+                        <span className="text-accent-400">↑ {d.writeMBps.toFixed(2)} MB/s</span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className={`chip py-0.5 text-[10px] ring-1 ring-inset ${health.cls}`}>
+                          {health.text}
+                          {d.healthPercent != null && ` · ${d.healthPercent}%`}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       <div className="card overflow-hidden">
         <div className="border-b border-ink-700/60 px-4 py-3">

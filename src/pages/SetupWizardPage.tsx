@@ -16,15 +16,12 @@ import {
   Server,
   Shield,
   ShieldAlert,
-  ShieldCheck,
   Sparkles,
   Terminal,
-  Unlock,
 } from 'lucide-react';
 import {
   completeSetup,
   PANEL_VERSION,
-  skipSetup,
   testSetupDiscordWebhook,
   type SetupStatusResponse,
 } from '../lib/apiService';
@@ -72,8 +69,7 @@ interface SetupWizardPageProps {
 }
 
 export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps) {
-  const { settings, updateSettings, updateThresholds, refreshAuth, refreshSetup, refreshModules } =
-    useMonitor();
+  const { settings, updateSettings, updateThresholds, refreshAuth, refreshModules } = useMonitor();
 
   const [stepIndex, setStepIndex] = useState(0);
 
@@ -82,7 +78,6 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
   const [uiNotifications, setUiNotifications] = useState(settings.notificationsEnabled);
 
   // Step 3: Security
-  const [authEnabled, setAuthEnabled] = useState(true);
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
@@ -117,11 +112,9 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
 
   // Submit state
   const [submitting, setSubmitting] = useState(false);
-  const [skipping, setSkipping] = useState(false);
   const [stepError, setStepError] = useState<string | null>(null);
 
   const pwdStrength = useMemo(() => evaluatePasswordStrength(password), [password]);
-  const hasExistingPassword = false;
 
   function selectTheme(next: 'dark' | 'midnight') {
     setTheme(next);
@@ -135,15 +128,16 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
 
   function validateCurrentStep(): string | null {
     const current = STEPS[stepIndex].id;
-    if (current === 'security' && authEnabled) {
-      if (username.trim().length < 2) {
-        return "Le nom d'utilisateur doit contenir au moins 2 caractères.";
+    if (current === 'security') {
+      const name = username.trim();
+      if (name.length < 2 || name.length > 64) {
+        return "Le nom d'utilisateur doit contenir entre 2 et 64 caractères.";
       }
-      if (!hasExistingPassword && password.length < 8) {
+      if (name.includes('|')) {
+        return "Le nom d'utilisateur ne peut pas contenir le caractère « | ».";
+      }
+      if (password.length < 8) {
         return 'Définissez un mot de passe de 8 caractères minimum pour sécuriser le panel.';
-      }
-      if (password && password.length < 8) {
-        return 'Le nouveau mot de passe doit contenir au moins 8 caractères.';
       }
       if (password !== passwordConfirm) {
         return 'Les mots de passe ne correspondent pas.';
@@ -194,20 +188,6 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
     }
   }
 
-  async function handleSkip() {
-    setSkipping(true);
-    setStepError(null);
-    try {
-      await skipSetup();
-      await refreshSetup();
-      onFinished();
-    } catch (err) {
-      setStepError(err instanceof Error ? err.message : 'Impossible de passer le setup.');
-    } finally {
-      setSkipping(false);
-    }
-  }
-
   async function handleComplete() {
     setSubmitting(true);
     setStepError(null);
@@ -223,9 +203,9 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
 
       const res = await completeSetup({
         auth: {
-          enabled: authEnabled,
-          username: username.trim() || 'admin',
-          password: password || undefined,
+          enabled: true,
+          username: username.trim(),
+          password,
         },
         discord: {
           enabled: discordEnabled,
@@ -251,7 +231,7 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
         return;
       }
 
-      await Promise.all([refreshAuth(), refreshSetup()]);
+      await refreshAuth();
       void refreshModules(true);
       onFinished();
     } catch (err) {
@@ -365,24 +345,14 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
                 </div>
               </div>
 
-              <div className="mt-8 flex w-full flex-col items-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  className="btn btn-primary w-full justify-center rounded-2xl py-3.5 text-sm font-semibold sm:w-auto sm:px-10"
-                >
-                  Commencer la configuration
-                  <ArrowRight size={16} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleSkip()}
-                  disabled={skipping}
-                  className="text-xs text-ink-400 transition hover:text-ink-200"
-                >
-                  {skipping ? 'Redirection…' : 'Configurer plus tard'}
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={handleNext}
+                className="btn btn-primary mt-8 w-full justify-center rounded-2xl py-3.5 text-sm font-semibold sm:w-auto sm:px-10"
+              >
+                Commencer la configuration
+                <ArrowRight size={16} />
+              </button>
             </div>
           )}
 
@@ -495,124 +465,78 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
               <StepHeader
                 icon={<Lock size={22} className="text-brand-300" />}
                 title="Sécurise l'accès au panel"
-                subtitle="Comme le code de verrouillage de ton téléphone : protège ton serveur et déverrouille apt upgrade."
+                subtitle="Comme le code de verrouillage de ton téléphone : sans ce mot de passe, personne n'entre dans le panel."
               />
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => setAuthEnabled(true)}
-                  className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition ${
-                    authEnabled
-                      ? 'border-brand-400 bg-brand-500/10 ring-2 ring-brand-500/30'
-                      : 'border-ink-700/70 bg-ink-950/40 hover:border-ink-600'
-                  }`}
-                >
-                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-500/15 text-brand-300">
-                    <ShieldCheck size={18} />
-                  </div>
+              <div className="space-y-3 rounded-2xl border border-ink-700/60 bg-ink-950/50 p-4">
+                <div>
+                  <label className="block text-xs font-medium text-ink-200">Identifiant administrateur</label>
+                  <input
+                    type="text"
+                    autoComplete="username"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="admin"
+                    className="input mt-1.5 rounded-xl"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-sm font-semibold text-white">Page de connexion</span>
-                      <span className="rounded-full bg-brand-500/20 px-2 py-0.5 text-[9px] font-semibold text-brand-300">
-                        Recommandé
-                      </span>
+                    <label className="block text-xs font-medium text-ink-200">
+                      Mot de passe (min. 8 car.)
+                    </label>
+                    <div className="relative mt-1.5">
+                      <input
+                        type={showPwd ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="••••••••••••"
+                        className="input rounded-xl pr-9"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPwd((v) => !v)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-400 hover:text-white"
+                      >
+                        {showPwd ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
                     </div>
-                    <p className="mt-1 text-xs text-ink-400">
-                      Session signée PBKDF2 + anti-brute-force + journal d&apos;audit + déverrouille apt upgrade.
-                    </p>
                   </div>
-                </button>
 
-                <button
-                  type="button"
-                  onClick={() => setAuthEnabled(false)}
-                  className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition ${
-                    !authEnabled
-                      ? 'border-warn-400 bg-warn-500/10 ring-2 ring-warn-500/25'
-                      : 'border-ink-700/70 bg-ink-950/40 hover:border-ink-600'
-                  }`}
-                >
-                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-ink-800 text-ink-300">
-                    <Unlock size={18} />
-                  </div>
                   <div>
-                    <span className="text-sm font-semibold text-white">Accès direct</span>
-                    <p className="mt-1 text-xs text-ink-400">
-                      Uniquement conseillé sur réseau privé isolé / VPN. Le bouton apt upgrade reste bloqué.
-                    </p>
-                  </div>
-                </button>
-              </div>
-
-              {authEnabled && (
-                <div className="space-y-3 rounded-2xl border border-ink-700/60 bg-ink-950/50 p-4">
-                  <div>
-                    <label className="block text-xs font-medium text-ink-200">Identifiant administrateur</label>
+                    <label className="block text-xs font-medium text-ink-200">Confirmer le mot de passe</label>
                     <input
-                      type="text"
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                      placeholder="admin"
+                      type={showPwd ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={passwordConfirm}
+                      onChange={(e) => setPasswordConfirm(e.target.value)}
+                      placeholder="••••••••••••"
                       className="input mt-1.5 rounded-xl"
                     />
                   </div>
+                </div>
 
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="block text-xs font-medium text-ink-200">
-                        {hasExistingPassword ? 'Nouveau mot de passe (optionnel)' : 'Mot de passe (min. 8 car.)'}
-                      </label>
-                      <div className="relative mt-1.5">
-                        <input
-                          type={showPwd ? 'text' : 'password'}
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          placeholder={hasExistingPassword ? 'Laisser vide pour conserver' : '••••••••••••'}
-                          className="input rounded-xl pr-9"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPwd((v) => !v)}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-400 hover:text-white"
-                        >
-                          {showPwd ? <EyeOff size={15} /> : <Eye size={15} />}
-                        </button>
-                      </div>
+                {password && (
+                  <div className="space-y-1.5 pt-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-ink-400">Robustesse du mot de passe</span>
+                      <span className="font-semibold text-ink-200">{pwdStrength.label}</span>
                     </div>
-
-                    <div>
-                      <label className="block text-xs font-medium text-ink-200">Confirmer le mot de passe</label>
-                      <input
-                        type={showPwd ? 'text' : 'password'}
-                        value={passwordConfirm}
-                        onChange={(e) => setPasswordConfirm(e.target.value)}
-                        placeholder="••••••••••••"
-                        className="input mt-1.5 rounded-xl"
-                      />
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {[1, 2, 3, 4].map((lvl) => (
+                        <div
+                          key={lvl}
+                          className={`h-1.5 rounded-full transition-all ${
+                            pwdStrength.score >= lvl ? pwdStrength.color : 'bg-ink-800'
+                          }`}
+                        />
+                      ))}
                     </div>
                   </div>
-
-                  {password && (
-                    <div className="space-y-1.5 pt-1">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-ink-400">Robustesse du mot de passe</span>
-                        <span className="font-semibold text-ink-200">{pwdStrength.label}</span>
-                      </div>
-                      <div className="grid grid-cols-4 gap-1.5">
-                        {[1, 2, 3, 4].map((lvl) => (
-                          <div
-                            key={lvl}
-                            className={`h-1.5 rounded-full transition-all ${
-                              pwdStrength.score >= lvl ? pwdStrength.color : 'bg-ink-800'
-                            }`}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
+                )}
+              </div>
             </div>
           )}
 
@@ -978,9 +902,9 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
                   ok
                 />
                 <SummaryItem
-                  label="Page de connexion"
-                  value={authEnabled ? `Activée (${username.trim() || 'admin'})` : 'Désactivée'}
-                  ok={authEnabled}
+                  label="Compte administrateur"
+                  value={username.trim()}
+                  ok
                 />
                 <SummaryItem
                   label="Alertes Discord"
