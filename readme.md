@@ -92,7 +92,7 @@ Linux-Monitor est conçu pour tourner sur des serveurs contenant des données se
 | --- | --- | --- |
 | **Debian 11/12/13, Ubuntu 20.04/22.04/24.04+, Proxmox VE, Raspberry Pi OS (64-bit)** | **Complet (100 %)** | `install.sh` automatique + `systemd` + `apt upgrade` + `/var/run/reboot-required` + S.M.A.R.T. |
 | **Fedora, Rocky Linux, AlmaLinux, RHEL** | **Partiel** | `dnf` supporté par `install.sh` ; la carte `apt` se masque automatiquement. |
-| **Arch Linux, Manjaro, openSUSE** | **Partiel** | Fonctionne si `git`, `curl`, `jq`, `node 18+` et `.NET 8 SDK` sont installés. |
+| **Arch Linux, Manjaro, openSUSE** | **Partiel** | Fonctionne si `git`, `curl`, `jq`, `node 22+` et `.NET 8 SDK` sont installés. |
 | **Conteneurs Docker / LXC (sans `systemd`)** | **Partiel** | Métriques `/proc` & `/sys`, ports via `/proc/net`, ping, SQLite, audit et Discord fonctionnent ; contrôle `systemd` en mode repli. |
 | **Navigateurs clients** | **Tous OS** | Accessible depuis Windows, macOS, Linux, iOS et Android. |
 

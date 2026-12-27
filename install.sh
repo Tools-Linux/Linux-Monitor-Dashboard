@@ -312,7 +312,7 @@ if [[ "$ACTION" == "remove" ]]; then
 fi
 
 # ------------------------------------------------------------------------------
-# Installation des dépendances système (git, curl, Node.js 20, .NET 8 SDK)
+# Installation des dépendances système (git, curl, Node.js 26, .NET 8 SDK)
 # ------------------------------------------------------------------------------
 install_packages() {
   if command -v apt-get >/dev/null 2>&1; then
@@ -321,9 +321,9 @@ install_packages() {
     apt-get update -qq
     apt-get install -y -qq curl git jq ca-certificates gnupg
 
-    if ! command -v node >/dev/null 2>&1 || [[ "$(node -v | tr -d 'v' | cut -d. -f1)" -lt 18 ]]; then
-      log "Installation de Node.js 20 LTS..."
-      curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+    if ! command -v node >/dev/null 2>&1 || [[ "$(node -v | tr -d 'v' | cut -d. -f1)" -lt 22 ]]; then
+      log "Installation de Node.js 26 LTS..."
+      curl -fsSL https://deb.nodesource.com/setup_26.x | bash -
       apt-get install -y -qq nodejs
     fi
 
