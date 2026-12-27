@@ -1650,7 +1650,24 @@ export async function saveServerNote(
     headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ content }),
   });
-  const data = (await response.json()) as { ok?: boolean; message?: string; note?: ServerNoteSnapshot };
+
+  const raw = await response.text();
+  let data: { ok?: boolean; message?: string; note?: ServerNoteSnapshot } = {};
+  if (raw.trim()) {
+    try {
+      data = JSON.parse(raw) as { ok?: boolean; message?: string; note?: ServerNoteSnapshot };
+    } catch {
+      // non-JSON response body
+    }
+  }
+
+  if (response.status === 404) {
+    return {
+      ok: false,
+      message: "Route /api/system/note absente : mettez à jour l'API sur ce serveur.",
+    };
+  }
+
   return {
     ok: response.ok && Boolean(data.ok),
     message: data.message ?? (response.ok ? 'Note enregistrée.' : `Erreur HTTP ${response.status}`),
