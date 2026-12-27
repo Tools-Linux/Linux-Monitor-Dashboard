@@ -14,7 +14,6 @@ import {
   Settings,
   Shield,
   ShieldCheck,
-  Terminal,
   UserSearch,
 } from 'lucide-react';
 import type { Route } from '../lib/router';
@@ -89,8 +88,8 @@ export function Sidebar({ route, navigate }: SidebarProps) {
   return (
     <aside className="hidden w-64 shrink-0 flex-col border-r border-ink-700/60 bg-ink-900/50 p-4 md:flex">
       <div className="flex items-center gap-3 px-2 py-3">
-        <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-500/10 ring-1 ring-inset ring-brand-500/30">
-          <Terminal className="text-brand-300" size={20} />
+        <div className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-1 shadow-sm ring-1 ring-white/20">
+          <img src="/logo-icon.png" alt="Tools-Linux" className="h-full w-full object-contain" />
         </div>
 
         <div className="min-w-0">

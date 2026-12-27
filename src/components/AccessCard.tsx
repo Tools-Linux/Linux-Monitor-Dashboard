@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { Terminal } from 'lucide-react';
 import { PANEL_VERSION } from '../lib/apiService';
 import { useMonitor } from '../lib/MonitorContext';
 
@@ -18,8 +17,8 @@ export function AccessCard({ title, subtitle, children }: AccessCardProps) {
       <div className="w-full max-w-md animate-slideIn">
         <div className="card p-7">
           <div className="flex flex-col items-center text-center">
-            <div className="grid h-14 w-14 place-items-center rounded-2xl bg-brand-500/10 ring-1 ring-inset ring-brand-500/30">
-              <Terminal className="text-brand-300" size={26} />
+            <div className="grid h-16 w-16 place-items-center overflow-hidden rounded-2xl bg-white p-1.5 shadow-md ring-1 ring-white/20">
+              <img src="/logo-icon.png" alt="Tools-Linux" className="h-full w-full object-contain" />
             </div>
             <h1 className="mt-4 text-xl font-semibold text-white">{title}</h1>
             <p className="mt-1 text-xs text-ink-300">{subtitle}</p>

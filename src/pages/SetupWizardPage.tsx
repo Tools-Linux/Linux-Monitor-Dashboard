@@ -19,7 +19,6 @@ import {
   Shield,
   ShieldAlert,
   Sparkles,
-  Terminal,
 } from 'lucide-react';
 import {
   completeSetup,
@@ -298,8 +297,8 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
       <div className="relative z-10 w-full max-w-2xl space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="grid h-8 w-8 place-items-center rounded-xl bg-brand-500/15 ring-1 ring-inset ring-brand-500/35">
-              <Terminal size={16} className="text-brand-300" />
+            <div className="grid h-8 w-8 overflow-hidden rounded-xl bg-white p-0.5 shadow-sm ring-1 ring-white/20">
+              <img src="/logo-icon.png" alt="Tools-Linux" className="h-full w-full object-contain" />
             </div>
             <span className="text-sm font-semibold tracking-tight text-white">Linux-Monitor</span>
             <span className="rounded-full bg-ink-800/80 px-2 py-0.5 font-mono text-[10px] text-ink-400">
@@ -346,8 +345,8 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
             <div className="flex flex-col items-center text-center">
               <div className="animate-float-slow relative mb-6">
                 <div className="absolute inset-0 rounded-3xl bg-brand-500/25 blur-2xl" />
-                <div className="relative grid h-20 w-20 place-items-center rounded-3xl bg-gradient-to-br from-brand-500/25 via-ink-900 to-accent-500/25 ring-1 ring-inset ring-brand-400/40 shadow-glow">
-                  <Terminal size={36} className="text-brand-300" />
+                <div className="relative grid h-24 w-24 place-items-center overflow-hidden rounded-3xl bg-white p-2 shadow-glow ring-1 ring-white/30">
+                  <img src="/logo-icon.png" alt="Tools-Linux" className="h-full w-full object-contain" />
                 </div>
               </div>
 
