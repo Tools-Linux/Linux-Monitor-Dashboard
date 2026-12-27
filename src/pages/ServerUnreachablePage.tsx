@@ -26,11 +26,12 @@ export function ServerUnreachablePage() {
 
   return (
     <AccessCard
+      down
       title="Serveur injoignable"
       subtitle="L'API de Linux-Monitor ne répond pas. Elle redémarre peut-être, ou est en maintenance."
     >
-      <p className="mt-6 flex items-center justify-center gap-2.5 text-sm text-ink-200">
-        <Loader2 size={16} className="animate-spin text-brand-400" />
+      <p className="flex items-center gap-2.5" role="status">
+        <Loader2 size={16} className="animate-spin text-fg-2" />
         Nouvelle tentative automatique…
       </p>
     </AccessCard>

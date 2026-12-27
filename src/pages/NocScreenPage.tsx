@@ -1,63 +1,30 @@
-import { useEffect, useMemo, useState } from 'react';
-import {
-  Activity,
-  AlertTriangle,
-  CheckCircle2,
-  Cpu,
-  HardDrive,
-  LayoutGrid,
-  MemoryStick,
-  Minimize2,
-  Monitor,
-  Network,
-  Server,
-  ShieldCheck,
-  Thermometer,
-  Wifi,
-  WifiOff,
-} from 'lucide-react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { AlertTriangle, ArrowRight, CheckCircle2, LayoutGrid, Minimize2, Monitor, XCircle } from 'lucide-react';
 import { InteractiveChart } from '../components/Charts';
+import { TickMeter } from '../components/Meters';
+import { ServerGauges } from '../components/ServerGauges';
+import { Button, Rate, Segmented, Select, Status, Tag } from '../components/ui';
 import { getNodes, type NodeSummary } from '../lib/apiService';
-import { fmtBytes, fmtMbps, usageTone } from '../lib/format';
+import { count, fmtBytes, fmtMbps, fmtUptime, splitUnit, type Level, usageLevel } from '../lib/format';
+import { liveLabels } from '../lib/history';
 import { useMonitor } from '../lib/MonitorContext';
+import { nodeState } from '../lib/nodes';
+import { hue, LEVEL_INK, type Hue } from '../lib/palette';
+import { useServerStatus } from '../lib/useServerStatus';
 
 interface NocScreenPageProps {
   onExit: () => void;
 }
 
+type NocView = 'single' | 'wall';
+
 export function NocScreenPage({ onExit }: NocScreenPageProps) {
-  const {
-    status,
-    cpu,
-    memory,
-    disk,
-    info,
-    services,
-    processes,
-    alerts,
-    cpuHistory,
-    memHistory,
-    netRxHistory,
-    netTxHistory,
-    totalRxMbps,
-    totalTxMbps,
-    nodes,
-    activeNodeId,
-    activeNode,
-    selectNode,
-  } = useMonitor();
+  const { cpu, info, nodes, activeNodeId, activeNode, selectNode } = useMonitor();
+  const { tone, label, load } = useServerStatus();
 
-  const [clock, setClock] = useState(() => new Date());
   const [probedNodes, setProbedNodes] = useState<NodeSummary[]>(nodes);
-  const [nocView, setNocView] = useState<'single' | 'wall'>('single');
+  const [nocView, setNocView] = useState<NocView>('single');
 
-  // Horloge en direct chaque seconde
-  useEffect(() => {
-    const id = window.setInterval(() => setClock(new Date()), 1000);
-    return () => window.clearInterval(id);
-  }, []);
-
-  // Sondage périodique des nodes distants pour le mur NOC (toutes les 20s)
   useEffect(() => {
     let stopped = false;
     const probe = () => {
@@ -75,105 +42,44 @@ export function NocScreenPage({ onExit }: NocScreenPageProps) {
     };
   }, []);
 
-  const cpuPct = cpu?.usage ?? 0;
-  const ramPct = memory?.usage ?? 0;
-  const diskPct = disk?.usage ?? 0;
-  const load = cpu?.load ?? [0, 0, 0];
-
-  const cpuTone = usageTone(cpuPct);
-  const ramTone = usageTone(ramPct);
-  const diskTone = usageTone(diskPct);
-
-  const failedServices = useMemo(
-    () => (services?.list ?? []).filter((s) => s.state === 'failed'),
-    [services]
-  );
-
-  const topProcs = useMemo(
-    () => (processes?.processes ?? []).slice(0, 5),
-    [processes]
-  );
-
-  const perfLabels = useMemo(
-    () => cpuHistory.map((_, i) => `-${Math.max(0, (cpuHistory.length - 1 - i) * 2)}s`),
-    [cpuHistory]
-  );
-
-  const netLabels = useMemo(
-    () => netRxHistory.map((_, i) => `-${Math.max(0, (netRxHistory.length - 1 - i) * 2)}s`),
-    [netRxHistory]
-  );
-
-  const netMax = useMemo(
-    () => Math.max(1, ...netRxHistory, ...netTxHistory) * 1.15,
-    [netRxHistory, netTxHistory]
-  );
+  const openServer = (nodeId: string | null) => {
+    selectNode(nodeId);
+    setNocView('single');
+  };
 
   const serverTitle = activeNode?.name || cpu?.host || 'Linux-Monitor';
 
   return (
-    <div className="flex min-h-screen flex-col justify-between gap-4 bg-ink-950 p-4 text-ink-100 md:p-6">
-      {/* Top NOC Bar */}
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-ink-800 bg-ink-900/80 px-5 py-3.5">
-        <div className="flex items-center gap-3.5">
-          <div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-1 shadow-sm">
-            <img src="/logo-icon.png" alt="Tools-Linux" className="h-full w-full object-contain" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2.5">
-              <h1 className="text-xl font-bold tracking-tight text-white">{serverTitle}</h1>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                  status === 'connected'
-                    ? 'bg-brand-500/15 text-brand-300'
-                    : 'bg-err-500/15 text-err-300'
-                }`}
-              >
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    status === 'connected' ? 'bg-brand-400 animate-pulseSoft' : 'bg-err-500'
-                  }`}
-                />
-                {status === 'connected' ? 'EN LIGNE' : 'HORS LIGNE'}
-              </span>
+    <div className="bands flex min-h-dvh flex-col bg-sheet">
+      <header className="gutter flex flex-wrap items-center justify-between gap-x-8 gap-y-4 py-4">
+        <div className="flex min-w-0 flex-1 basis-80 items-center gap-4">
+          <img src="/logo-icon-dark.png" alt="Tools-Linux" className="h-12 w-12 shrink-0" />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <h1 className="truncate text-2xl font-semibold">{serverTitle}</h1>
+              <Status tone={tone} pulse={tone !== 'crit'} className="font-medium">
+                {label}
+              </Status>
             </div>
-            <p className="font-mono text-xs text-ink-400">
-              {cpu?.os || 'Linux'} · Noyau {cpu?.kernel || '—'} · Load {load[0].toFixed(2)} / {load[1].toFixed(2)} /{' '}
-              {load[2].toFixed(2)} {info?.time ? `· Uptime ${info.time}` : ''}
+            <p className="mt-0.5 flex flex-wrap gap-x-5 text-sm text-fg-2">
+              <span>
+                {cpu?.os || 'Linux'}, noyau {cpu?.kernel || '—'}
+              </span>
+              <span title="Charge moyenne sur 1, 5 et 15 minutes">
+                Charge {load.map((value) => value.toFixed(2)).join('  ')}
+              </span>
+              {info?.uptimeSeconds !== undefined && <span>Allumé depuis {fmtUptime(info.uptimeSeconds)}</span>}
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Switcher Vue Serveur / Mur Multi-Nodes */}
-          <div className="flex items-center rounded-xl border border-ink-700 bg-ink-950 p-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => setNocView('single')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition ${
-                nocView === 'single' ? 'bg-brand-500 text-ink-950' : 'text-ink-400 hover:text-white'
-              }`}
-            >
-              <Monitor size={13} />
-              Vue Serveur
-            </button>
-            <button
-              type="button"
-              onClick={() => setNocView('wall')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition ${
-                nocView === 'wall' ? 'bg-brand-500 text-ink-950' : 'text-ink-400 hover:text-white'
-              }`}
-            >
-              <LayoutGrid size={13} />
-              Mur Multi-Nodes ({probedNodes.length + 1})
-            </button>
-          </div>
-
+        <div className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-3 sm:w-auto">
           {nocView === 'single' && probedNodes.length > 0 && (
-            <select
+            <Select
+              aria-label="Serveur affiché"
+              className="w-full sm:w-52"
               value={activeNodeId ?? 'local'}
               onChange={(e) => selectNode(e.target.value === 'local' ? null : e.target.value)}
-              className="rounded-xl border border-ink-700 bg-ink-950 px-3 py-2 text-xs font-medium text-ink-100 outline-none focus:border-brand-500"
             >
               <option value="local">Serveur local (Master)</option>
               {probedNodes.map((n) => (
@@ -181,477 +87,461 @@ export function NocScreenPage({ onExit }: NocScreenPageProps) {
                   {n.name} ({n.group})
                 </option>
               ))}
-            </select>
+            </Select>
           )}
-
-          <div className="rounded-xl border border-ink-800 bg-ink-950/80 px-3.5 py-1.5 text-right font-mono">
-            <p className="text-lg font-bold leading-tight text-white">
-              {clock.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-            </p>
-            <p className="text-[10px] text-ink-400">
-              {clock.toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short' })}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={onExit}
-            className="btn btn-ghost border border-ink-700 text-xs"
-            title="Quitter l'écran de supervision (Échap)"
-          >
-            <Minimize2 size={15} />
+          <Segmented<NocView>
+            label="Vue de l'écran"
+            value={nocView}
+            onChange={setNocView}
+            options={[
+              {
+                value: 'single',
+                label: (
+                  <>
+                    <Monitor size={14} /> Un serveur
+                  </>
+                ),
+              },
+              {
+                value: 'wall',
+                label: (
+                  <>
+                    <LayoutGrid size={14} /> Tous
+                  </>
+                ),
+                count: probedNodes.length + 1,
+              },
+            ]}
+          />
+          <Clock />
+          <Button icon={Minimize2} onClick={onExit} title="Quitter l'écran mural (Échap)">
             Quitter
-          </button>
+          </Button>
         </div>
       </header>
 
-      {/* MODE MUR MULTI-NODES (Tous les serveurs côte à côte) */}
       {nocView === 'wall' ? (
-        <div className="flex flex-1 flex-col gap-4">
-          {/* Résumé Cluster */}
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-            <div className="card p-4">
-              <p className="text-[11px] uppercase tracking-wider text-ink-400">Serveurs supervisés</p>
-              <p className="mt-1 font-mono text-3xl font-extrabold text-white">{probedNodes.length + 1}</p>
-            </div>
-            <div className="card p-4">
-              <p className="text-[11px] uppercase tracking-wider text-ink-400">En ligne</p>
-              <p className="mt-1 font-mono text-3xl font-extrabold text-brand-300">
-                {(status === 'connected' ? 1 : 0) + probedNodes.filter((n) => n.status === 'online').length}
-              </p>
-            </div>
-            <div className="card p-4">
-              <p className="text-[11px] uppercase tracking-wider text-ink-400">Hors ligne</p>
-              <p
-                className={`mt-1 font-mono text-3xl font-extrabold ${
-                  probedNodes.some((n) => n.status !== 'online') ? 'text-err-400' : 'text-ink-400'
-                }`}
-              >
-                {probedNodes.filter((n) => n.status !== 'online').length}
-              </p>
-            </div>
-            <div className="card p-4">
-              <p className="text-[11px] uppercase tracking-wider text-ink-400">Alertes actives (local)</p>
-              <p
-                className={`mt-1 font-mono text-3xl font-extrabold ${
-                  alerts.length > 0 ? 'text-warn-300' : 'text-brand-300'
-                }`}
-              >
-                {alerts.length}
-              </p>
-            </div>
-          </div>
-
-          {/* Grille murale Master + tous les Nodes */}
-          <div className="grid flex-1 grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {/* Carte Master */}
-            <div className="card flex flex-col justify-between border-brand-500/40 p-5">
-              <div>
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <Server size={16} className="text-brand-300" />
-                      <h2 className="text-lg font-bold text-white">{cpu?.host || 'Serveur local'}</h2>
-                      <span className="rounded-md bg-brand-500/20 px-2 py-0.5 text-[10px] font-semibold text-brand-300">
-                        MASTER
-                      </span>
-                    </div>
-                    <p className="mt-0.5 font-mono text-xs text-ink-400">{cpu?.os || 'Linux'}</p>
-                  </div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-brand-500/15 px-2.5 py-1 text-xs font-semibold text-brand-300">
-                    <Wifi size={12} /> EN LIGNE
-                  </span>
-                </div>
-
-                <div className="mt-5 grid grid-cols-3 gap-3">
-                  <div className="rounded-xl bg-ink-950/70 p-3">
-                    <p className="text-[10px] uppercase text-ink-500">CPU</p>
-                    <p className={`mt-1 font-mono text-2xl font-extrabold ${cpuTone.text}`}>{cpuPct.toFixed(0)}%</p>
-                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-800">
-                      <div className={`h-full rounded-full ${cpuTone.bar}`} style={{ width: `${Math.min(100, cpuPct)}%` }} />
-                    </div>
-                  </div>
-                  <div className="rounded-xl bg-ink-950/70 p-3">
-                    <p className="text-[10px] uppercase text-ink-500">RAM</p>
-                    <p className={`mt-1 font-mono text-2xl font-extrabold ${ramTone.text}`}>{ramPct.toFixed(0)}%</p>
-                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-800">
-                      <div className={`h-full rounded-full ${ramTone.bar}`} style={{ width: `${Math.min(100, ramPct)}%` }} />
-                    </div>
-                  </div>
-                  <div className="rounded-xl bg-ink-950/70 p-3">
-                    <p className="text-[10px] uppercase text-ink-500">Disque</p>
-                    <p className={`mt-1 font-mono text-2xl font-extrabold ${diskTone.text}`}>{diskPct.toFixed(0)}%</p>
-                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-800">
-                      <div className={`h-full rounded-full ${diskTone.bar}`} style={{ width: `${Math.min(100, diskPct)}%` }} />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-4 flex items-center justify-between border-t border-ink-800 pt-3 font-mono text-xs text-ink-400">
-                <span>↓ {fmtMbps(totalRxMbps)} · ↑ {fmtMbps(totalTxMbps)}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    selectNode(null);
-                    setNocView('single');
-                  }}
-                  className="rounded-lg bg-brand-500/15 px-3 py-1 font-sans text-xs font-semibold text-brand-300 hover:bg-brand-500/25"
-                >
-                  Zoomer →
-                </button>
-              </div>
-            </div>
-
-            {/* Cartes des Nodes distants */}
-            {probedNodes.map((n) => {
-              const online = n.status === 'online';
-              const nCpu = n.cpuUsage ?? 0;
-              const nRam = n.memoryUsage ?? 0;
-              const nDisk = n.diskUsage ?? 0;
-              const nCpuTone = usageTone(nCpu);
-              const nRamTone = usageTone(nRam);
-              const nDiskTone = usageTone(nDisk);
-
-              return (
-                <div
-                  key={n.id}
-                  className={`card flex flex-col justify-between p-5 ${
-                    online ? 'border-ink-700/80' : 'border-err-500/50 bg-err-500/5'
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h2 className="truncate text-lg font-bold text-white">{n.name}</h2>
-                          <span className="rounded-md bg-ink-800 px-2 py-0.5 text-[10px] text-ink-300">
-                            {n.group}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 truncate font-mono text-xs text-ink-400">
-                          {n.hostname || n.url} · {n.os || 'Linux'}
-                        </p>
-                      </div>
-                      <span
-                        className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${
-                          online ? 'bg-brand-500/15 text-brand-300' : 'bg-err-500/20 text-err-300'
-                        }`}
-                      >
-                        {online ? <Wifi size={12} /> : <WifiOff size={12} />}
-                        {online ? `${n.latencyMs ?? 0} ms` : 'HORS LIGNE'}
-                      </span>
-                    </div>
-
-                    {online ? (
-                      <div className="mt-5 grid grid-cols-3 gap-3">
-                        <div className="rounded-xl bg-ink-950/70 p-3">
-                          <p className="text-[10px] uppercase text-ink-500">CPU</p>
-                          <p className={`mt-1 font-mono text-2xl font-extrabold ${nCpuTone.text}`}>{nCpu.toFixed(0)}%</p>
-                          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-800">
-                            <div className={`h-full rounded-full ${nCpuTone.bar}`} style={{ width: `${Math.min(100, nCpu)}%` }} />
-                          </div>
-                        </div>
-                        <div className="rounded-xl bg-ink-950/70 p-3">
-                          <p className="text-[10px] uppercase text-ink-500">RAM</p>
-                          <p className={`mt-1 font-mono text-2xl font-extrabold ${nRamTone.text}`}>{nRam.toFixed(0)}%</p>
-                          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-800">
-                            <div className={`h-full rounded-full ${nRamTone.bar}`} style={{ width: `${Math.min(100, nRam)}%` }} />
-                          </div>
-                        </div>
-                        <div className="rounded-xl bg-ink-950/70 p-3">
-                          <p className="text-[10px] uppercase text-ink-500">Disque</p>
-                          <p className={`mt-1 font-mono text-2xl font-extrabold ${nDiskTone.text}`}>{nDisk.toFixed(0)}%</p>
-                          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-800">
-                            <div className={`h-full rounded-full ${nDiskTone.bar}`} style={{ width: `${Math.min(100, nDisk)}%` }} />
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="mt-5 rounded-xl border border-err-500/30 bg-err-500/10 p-4 text-xs text-err-200">
-                        {n.error || 'Serveur injoignable.'}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="mt-4 flex items-center justify-between border-t border-ink-800 pt-3 font-mono text-xs text-ink-400">
-                    <span>API {n.apiVersion || '—'}</span>
-                    <button
-                      type="button"
-                      disabled={!online}
-                      onClick={() => {
-                        selectNode(n.id);
-                        setNocView('single');
-                      }}
-                      className="rounded-lg bg-brand-500/15 px-3 py-1 font-sans text-xs font-semibold text-brand-300 hover:bg-brand-500/25 disabled:opacity-40"
-                    >
-                      Zoomer →
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <WallView nodes={probedNodes} onOpen={openServer} />
       ) : (
-        <>
-      {/* 4 Big NOC KPI Tiles */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {/* CPU */}
-        <div className="card p-5">
-          <div className="flex items-center justify-between text-xs uppercase tracking-wider text-ink-400">
-            <span className="flex items-center gap-2 font-semibold">
-              <Cpu size={16} className="text-brand-300" /> Processeur
-            </span>
-            {cpu?.tempCpu != null && (
-              <span className="flex items-center gap-1 font-mono text-warn-300">
-                <Thermometer size={14} /> {cpu.tempCpu.toFixed(0)}°C
-              </span>
-            )}
-          </div>
-          <p className={`mt-2 font-mono text-5xl font-extrabold tracking-tight ${cpuTone.text}`}>
-            {cpuPct.toFixed(1)}<span className="text-2xl">%</span>
-          </p>
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-ink-800">
-            <div className={`h-full rounded-full transition-all duration-500 ${cpuTone.bar}`} style={{ width: `${Math.min(100, cpuPct)}%` }} />
-          </div>
-          <p className="mt-2 truncate font-mono text-xs text-ink-400">
-            {cpu?.core ?? 0} cœurs · {cpu?.processes ?? 0} proc · {cpu?.name || 'CPU'}
-          </p>
-        </div>
-
-        {/* RAM */}
-        <div className="card p-5">
-          <div className="flex items-center justify-between text-xs uppercase tracking-wider text-ink-400">
-            <span className="flex items-center gap-2 font-semibold">
-              <MemoryStick size={16} className="text-accent-400" /> Mémoire RAM
-            </span>
-            <span className="font-mono text-ink-300">
-              Swap {memory ? `${(memory.swapUsage ?? 0).toFixed(0)}%` : '—'}
-            </span>
-          </div>
-          <p className={`mt-2 font-mono text-5xl font-extrabold tracking-tight ${ramTone.text}`}>
-            {ramPct.toFixed(1)}<span className="text-2xl">%</span>
-          </p>
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-ink-800">
-            <div className={`h-full rounded-full transition-all duration-500 ${ramTone.bar}`} style={{ width: `${Math.min(100, ramPct)}%` }} />
-          </div>
-          <p className="mt-2 font-mono text-xs text-ink-400">
-            {memory ? `${fmtBytes(memory.usedGb)} / ${fmtBytes(memory.totalGb)} (${fmtBytes(memory.freeGb)} libres)` : '—'}
-          </p>
-        </div>
-
-        {/* Disk */}
-        <div className="card p-5">
-          <div className="flex items-center justify-between text-xs uppercase tracking-wider text-ink-400">
-            <span className="flex items-center gap-2 font-semibold">
-              <HardDrive size={16} className="text-brand-300" /> Stockage
-            </span>
-            <span className="font-mono text-ink-300">{disk?.disks.length ?? 0} vol.</span>
-          </div>
-          <p className={`mt-2 font-mono text-5xl font-extrabold tracking-tight ${diskTone.text}`}>
-            {diskPct.toFixed(1)}<span className="text-2xl">%</span>
-          </p>
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-ink-800">
-            <div className={`h-full rounded-full transition-all duration-500 ${diskTone.bar}`} style={{ width: `${Math.min(100, diskPct)}%` }} />
-          </div>
-          <p className="mt-2 font-mono text-xs text-ink-400">
-            {disk ? `${fmtBytes(disk.usedGb)} / ${fmtBytes(disk.totalGb)} (${fmtBytes(disk.freeGb)} libres)` : '—'}
-          </p>
-        </div>
-
-        {/* Network */}
-        <div className="card p-5">
-          <div className="flex items-center justify-between text-xs uppercase tracking-wider text-ink-400">
-            <span className="flex items-center gap-2 font-semibold">
-              <Network size={16} className="text-accent-400" /> Trafic Réseau
-            </span>
-            <Activity size={15} className="text-brand-400" />
-          </div>
-          <div className="mt-2 space-y-1 font-mono">
-            <p className="text-3xl font-extrabold text-brand-300">↓ {fmtMbps(totalRxMbps)}</p>
-            <p className="text-2xl font-bold text-accent-400">↑ {fmtMbps(totalTxMbps)}</p>
-          </div>
-          <p className="mt-2 font-mono text-xs text-ink-400">
-            Flux temps réel agrégé (interfaces actives)
-          </p>
-        </div>
-      </section>
-
-      {/* 2 Large Live Charts */}
-      <section className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="card flex flex-col justify-between p-5">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-white">Charge CPU &amp; Mémoire RAM (Live)</h2>
-            <div className="flex gap-3 font-mono text-xs">
-              <span className="text-brand-300">● CPU {cpuPct.toFixed(0)}%</span>
-              <span className="text-accent-400">● RAM {ramPct.toFixed(0)}%</span>
-            </div>
-          </div>
-          <InteractiveChart
-            labels={perfLabels}
-            series={[
-              { id: 'cpu', label: 'CPU', color: '#34d399', values: cpuHistory },
-              { id: 'ram', label: 'RAM', color: '#38bdf8', values: memHistory },
-            ]}
-            max={100}
-            unit="%"
-            height={210}
-          />
-        </div>
-
-        <div className="card flex flex-col justify-between p-5">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-white">Débit Réseau RX / TX (Live)</h2>
-            <div className="flex gap-3 font-mono text-xs">
-              <span className="text-brand-300">↓ {fmtMbps(totalRxMbps)}</span>
-              <span className="text-accent-400">↑ {fmtMbps(totalTxMbps)}</span>
-            </div>
-          </div>
-          <InteractiveChart
-            labels={netLabels}
-            series={[
-              { id: 'rx', label: 'Réception (RX)', color: '#34d399', values: netRxHistory },
-              { id: 'tx', label: 'Émission (TX)', color: '#38bdf8', values: netTxHistory },
-            ]}
-            max={Number(netMax.toFixed(2))}
-            unit=" Mbps"
-            height={210}
-          />
-        </div>
-      </section>
-
-      {/* Bottom 3-Column Status Strip */}
-      <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        {/* Column 1: Remote Nodes OR Top Processes */}
-        <div className="card p-4">
-          {probedNodes.length > 0 ? (
-            <>
-              <div className="mb-3 flex items-center justify-between">
-                <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-300">
-                  <Server size={14} className="text-brand-300" /> Parc Multi-Node ({probedNodes.length})
-                </h3>
-                <span className="font-mono text-[11px] text-brand-300">
-                  {probedNodes.filter((n) => n.status === 'online').length}/{probedNodes.length} en ligne
-                </span>
-              </div>
-              <div className="space-y-2">
-                {probedNodes.slice(0, 5).map((n) => (
-                  <button
-                    key={n.id}
-                    type="button"
-                    onClick={() => selectNode(n.id)}
-                    className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition ${
-                      activeNodeId === n.id
-                        ? 'border-brand-500/50 bg-brand-500/10'
-                        : 'border-ink-800 bg-ink-950/60 hover:border-ink-700'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      {n.status === 'online' ? (
-                        <Wifi size={13} className="text-brand-400" />
-                      ) : (
-                        <WifiOff size={13} className="text-err-400" />
-                      )}
-                      <span className="font-semibold text-white">{n.name}</span>
-                    </div>
-                    <span className="font-mono text-[11px] text-ink-300">
-                      {n.status === 'online'
-                        ? `CPU ${n.cpuUsage?.toFixed(0) ?? '—'}% · RAM ${n.memoryUsage?.toFixed(0) ?? '—'}% · ${n.latencyMs ?? 0}ms`
-                        : 'HORS LIGNE'}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : (
-            <>
-              <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-300">
-                <Activity size={14} className="text-brand-300" /> Top 5 Processus
-              </h3>
-              <div className="space-y-1.5 font-mono text-xs">
-                {topProcs.map((p) => (
-                  <div
-                    key={p.pid}
-                    className="flex items-center justify-between rounded-lg bg-ink-950/60 px-2.5 py-1.5"
-                  >
-                    <span className="truncate text-ink-200">{p.command}</span>
-                    <span className="shrink-0 text-brand-300">
-                      {p.cpu.toFixed(1)}% CPU · {p.memMB.toFixed(0)} Mo
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-
-        {/* Column 2: Services Health */}
-        <div className="card p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-300">
-              <ShieldCheck size={14} className="text-brand-300" /> Services systemd
-            </h3>
-            <span className="font-mono text-xs text-ink-300">
-              {services ? `${services.active} actifs / ${services.total}` : '—'}
-            </span>
-          </div>
-          {failedServices.length === 0 ? (
-            <div className="flex items-center gap-2.5 rounded-xl border border-brand-500/30 bg-brand-500/10 p-3.5 text-xs text-brand-200">
-              <CheckCircle2 size={18} className="shrink-0 text-brand-400" />
-              <span>Aucun service en échec. Tous les démons critiques répondent normalement.</span>
-            </div>
-          ) : (
-            <div className="space-y-1.5">
-              {failedServices.slice(0, 5).map((s) => (
-                <div
-                  key={s.name}
-                  className="flex items-center justify-between rounded-lg border border-err-500/30 bg-err-500/10 px-3 py-2 text-xs"
-                >
-                  <span className="font-mono font-semibold text-err-200">{s.name}</span>
-                  <span className="rounded bg-err-500/20 px-1.5 py-0.5 font-mono text-[10px] text-err-300">
-                    FAILED
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Column 3: Active Alerts */}
-        <div className="card p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-300">
-              <AlertTriangle size={14} className={alerts.length > 0 ? 'text-err-400' : 'text-brand-300'} /> Alertes actives
-            </h3>
-            <span className="font-mono text-xs text-ink-400">{alerts.length}</span>
-          </div>
-          {alerts.length === 0 ? (
-            <div className="flex items-center gap-2.5 rounded-xl border border-brand-500/30 bg-brand-500/10 p-3.5 text-xs text-brand-200">
-              <CheckCircle2 size={18} className="shrink-0 text-brand-400" />
-              <span>Tous les indicateurs sont dans les seuils normaux.</span>
-            </div>
-          ) : (
-            <div className="space-y-1.5">
-              {alerts.slice(0, 4).map((a) => (
-                <div
-                  key={a.id}
-                  className={`rounded-lg border px-3 py-2 text-xs ${
-                    a.level === 'critical'
-                      ? 'border-err-500/35 bg-err-500/10 text-err-200'
-                      : 'border-warn-500/35 bg-warn-500/10 text-warn-200'
-                  }`}
-                >
-                  <p className="font-semibold">{a.title}</p>
-                  <p className="text-[11px] opacity-85">{a.detail}</p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
-        </>
+        <SingleView nodes={probedNodes} onSelect={selectNode} />
       )}
     </div>
+  );
+}
+
+function Clock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  return (
+    <div className="whitespace-nowrap sm:text-right">
+      <p className="figure text-2xl">
+        {now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+      </p>
+      <p className="text-sm text-fg-2">
+        {now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
+      </p>
+    </div>
+  );
+}
+
+function SingleView({ nodes, onSelect }: { nodes: NodeSummary[]; onSelect: (nodeId: string | null) => void }) {
+  const {
+    cpu,
+    memory,
+    disk,
+    services,
+    processes,
+    alerts,
+    cpuHistory,
+    memHistory,
+    netRxHistory,
+    netTxHistory,
+    totalRxMbps,
+    totalTxMbps,
+    activeNodeId,
+  } = useMonitor();
+
+  const failedServices = useMemo(() => (services?.list ?? []).filter((s) => s.state === 'failed'), [services]);
+  const topProcs = useMemo(() => (processes?.processes ?? []).slice(0, 5), [processes]);
+  const perfLabels = useMemo(() => liveLabels(cpuHistory.length), [cpuHistory.length]);
+  const netLabels = useMemo(() => liveLabels(netRxHistory.length), [netRxHistory.length]);
+  const onlineNodes = nodes.filter((n) => n.status === 'online').length;
+
+  return (
+    <>
+      <div className="cells sm:grid-cols-2 xl:grid-cols-4">
+        <WallFigure
+          label="Processeur"
+          note={cpu?.tempCpu != null && `${cpu.tempCpu.toFixed(0)}°C`}
+          percent={cpu?.usage}
+          hue="cpu"
+          sub={`${count(cpu?.core ?? 0, 'cœur')}, ${cpu?.processes ?? 0} processus, ${cpu?.name || 'CPU'}`}
+        />
+        <WallFigure
+          label="Mémoire RAM"
+          note={memory && `Swap ${(memory.swapUsage ?? 0).toFixed(0)}%`}
+          percent={memory?.usage}
+          hue="mem"
+          sub={
+            memory
+              ? `${fmtBytes(memory.usedGb)} sur ${fmtBytes(memory.totalGb)}, ${fmtBytes(memory.freeGb)} libres`
+              : '—'
+          }
+        />
+        <WallFigure
+          label="Stockage"
+          note={count(disk?.disks.length ?? 0, 'volume')}
+          percent={disk?.usage}
+          hue="disk"
+          sub={
+            disk ? `${fmtBytes(disk.usedGb)} sur ${fmtBytes(disk.totalGb)}, ${fmtBytes(disk.freeGb)} libres` : '—'
+          }
+        />
+        <div className="gutter flex flex-col py-5">
+          <p className="text-fg-2">Réseau, toutes interfaces actives</p>
+          <div className="mt-auto space-y-4 pt-3">
+            <NetworkRate dir="in" mbps={totalRxMbps} />
+            <NetworkRate dir="out" mbps={totalTxMbps} />
+          </div>
+        </div>
+      </div>
+
+      <div className="cells flex-1 lg:grid-cols-2">
+        <LiveChart title="Processeur et mémoire">
+          <InteractiveChart
+            bleed
+            height="fill"
+            labels={perfLabels}
+            max={100}
+            unit="%"
+            series={[
+              { id: 'ram', label: 'RAM', color: hue('mem'), values: memHistory },
+              { id: 'cpu', label: 'CPU', color: hue('cpu'), values: cpuHistory },
+            ]}
+          />
+        </LiveChart>
+        <LiveChart title="Débit réseau">
+          <InteractiveChart
+            bleed
+            height="fill"
+            labels={netLabels}
+            unit=" Mbps"
+            series={[
+              { id: 'rx', label: 'Reçu', color: hue('net'), values: netRxHistory },
+              { id: 'tx', label: 'Émis', color: hue('alt'), values: netTxHistory, fill: false },
+            ]}
+          />
+        </LiveChart>
+      </div>
+
+      <div className="cells lg:grid-cols-3">
+        {nodes.length > 0 ? (
+          <Panel title="Nodes" aside={`${onlineNodes} sur ${nodes.length} en ligne`} more={nodes.length - 5}>
+            {nodes.slice(0, 5).map((n) => {
+              const { tone, label } = nodeState(n);
+              return (
+                <li key={n.id}>
+                  <button
+                    type="button"
+                    aria-pressed={activeNodeId === n.id}
+                    onClick={() => onSelect(n.id)}
+                    className={`-mx-2.5 flex w-[calc(100%+1.25rem)] items-center justify-between gap-4 rounded-lg px-2.5 py-1.5 text-left transition-colors ${
+                      activeNodeId === n.id ? 'bg-raised' : 'hover:bg-raised/60'
+                    }`}
+                  >
+                    <Status tone={tone} className="font-medium">
+                      {n.name}
+                    </Status>
+                    <span className="shrink-0 text-sm text-fg-2">
+                      {n.status === 'online'
+                        ? `CPU ${n.cpuUsage?.toFixed(0) ?? '—'}%, RAM ${n.memoryUsage?.toFixed(0) ?? '—'}%, ${n.latencyMs ?? 0} ms`
+                        : label}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </Panel>
+        ) : (
+          <Panel title="Processus les plus gourmands">
+            {topProcs.map((p) => (
+              <li key={p.pid} className="flex items-baseline justify-between gap-4 py-1.5">
+                <span className="truncate font-mono text-sm">{p.command}</span>
+                <span className="shrink-0 text-sm text-fg-2">
+                  <span className="font-semibold text-fg">{p.cpu.toFixed(1)}%</span>, {p.memMB.toFixed(0)} MB
+                </span>
+              </li>
+            ))}
+          </Panel>
+        )}
+
+        <Panel
+          title="Services"
+          aside={services ? `${services.active} actifs sur ${services.total}` : '—'}
+          more={failedServices.length - 5}
+          calm="Aucun service en échec."
+        >
+          {failedServices.slice(0, 5).map((s) => (
+            <li key={s.name} className="flex items-center justify-between gap-4 py-1.5">
+              <span className="flex min-w-0 items-center gap-2.5">
+                <XCircle size={16} className="shrink-0 text-crit" />
+                <span className="truncate font-mono text-sm">{s.name}</span>
+              </span>
+              <Tag tone="crit">En échec</Tag>
+            </li>
+          ))}
+        </Panel>
+
+        <Panel
+          title="Alertes"
+          aside={String(alerts.length)}
+          more={alerts.length - 4}
+          calm="Tous les indicateurs sont sous leurs seuils."
+        >
+          {alerts.slice(0, 4).map((a) => (
+            <li key={a.id} className="flex gap-2.5 py-1.5">
+              <AlertTriangle
+                size={16}
+                className={`mt-[3px] shrink-0 ${a.level === 'critical' ? 'text-crit' : 'text-warn'}`}
+              />
+              <div className="min-w-0">
+                <p className="truncate font-medium">{a.title}</p>
+                <p className="truncate text-sm text-fg-2">{a.detail}</p>
+              </div>
+            </li>
+          ))}
+        </Panel>
+      </div>
+    </>
+  );
+}
+
+function WallFigure({
+  label,
+  note,
+  percent,
+  hue: resource,
+  sub,
+}: {
+  label: string;
+  note?: ReactNode;
+  percent?: number;
+  hue: Hue;
+  sub: string;
+}) {
+  return (
+    <div className="gutter py-5">
+      <div className="flex items-baseline justify-between gap-3 text-fg-2">
+        <span>{label}</span>
+        <span>{note}</span>
+      </div>
+      <p className={`figure mt-2 text-[max(3.75rem,4.4vw)] leading-none ${LEVEL_INK[usageLevel(percent ?? 0)]}`}>
+        {percent != null ? percent.toFixed(1) : '—'}
+        {percent != null && <span className="ml-1 text-[0.45em] font-medium tracking-normal text-fg-3">%</span>}
+      </p>
+      <TickMeter value={percent ?? 0} hue={resource} className="mt-4 h-5" />
+      <p className="mt-3 truncate text-sm text-fg-2" title={sub}>
+        {sub}
+      </p>
+    </div>
+  );
+}
+
+function NetworkRate({ dir, mbps }: { dir: 'in' | 'out'; mbps: number }) {
+  const [main, unit] = splitUnit(fmtMbps(mbps));
+  return (
+    <div>
+      <p className="figure text-[max(2.25rem,2.6vw)] leading-none">
+        {main}
+        <span className="ml-1.5 text-[0.45em] font-medium tracking-normal text-fg-3">{unit}</span>
+      </p>
+      <p className="mt-1.5 flex items-center gap-2 text-sm text-fg-2">
+        <span className={`h-[3px] w-3.5 rounded-full ${dir === 'in' ? 'bg-net' : 'bg-alt'}`} />
+        <Rate dir={dir}>{dir === 'in' ? 'reçus' : 'émis'}</Rate>
+      </p>
+    </div>
+  );
+}
+
+function LiveChart({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex min-h-72 flex-col pb-1 pt-5">
+      <h2 className="gutter mb-2 text-lg font-semibold">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Panel({
+  title,
+  aside,
+  more = 0,
+  calm,
+  children,
+}: {
+  title: string;
+  aside?: string;
+  more?: number;
+  calm?: string;
+  children: ReactNode[];
+}) {
+  return (
+    <section className="gutter py-5">
+      <div className="mb-2.5 flex items-baseline justify-between gap-4">
+        <h2 className="text-lg font-semibold">{title}</h2>
+        {aside && <span className="text-fg-2">{aside}</span>}
+      </div>
+      {children.length === 0 && calm ? (
+        <p className="flex items-center gap-2.5 py-1.5 text-fg-2">
+          <CheckCircle2 size={17} className="shrink-0 text-ok" />
+          {calm}
+        </p>
+      ) : (
+        <ul>{children}</ul>
+      )}
+      {more > 0 && (
+        <p className="mt-1.5 text-sm text-fg-2">
+          et {more} {more > 1 ? 'autres' : 'autre'}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function WallView({ nodes, onOpen }: { nodes: NodeSummary[]; onOpen: (nodeId: string | null) => void }) {
+  const { status, cpu, memory, disk, alerts, totalRxMbps, totalTxMbps, versionInfo, activeNodeId } = useMonitor();
+
+  // Quand un node est affiché, les mesures en direct sont les siennes, pas celles du Master.
+  const masterShown = !activeNodeId;
+  const masterOnline = !masterShown || status === 'connected';
+  const offline = nodes.filter((n) => n.status !== 'online').length;
+
+  return (
+    <>
+      <div className="cells grid-cols-2 lg:grid-cols-4">
+        <Total label="Serveurs supervisés" value={nodes.length + 1} />
+        <Total label="En ligne" value={(masterOnline ? 1 : 0) + nodes.length - offline} />
+        <Total label="Hors ligne" value={offline} tone={offline > 0 ? 'crit' : 'ok'} />
+        <Total label="Alertes du serveur affiché" value={alerts.length} tone={alerts.length > 0 ? 'warn' : 'ok'} />
+      </div>
+
+      <div className="cells cells-open flex-1 auto-rows-fr md:grid-cols-2 xl:grid-cols-3">
+        <WallServer
+          name={(masterShown && cpu?.host) || 'Serveur local'}
+          tag="Master"
+          system={(masterShown && cpu?.os) || 'Machine qui héberge ce panel'}
+          tone={masterOnline ? 'ok' : 'warn'}
+          state={masterOnline ? 'En ligne' : 'Connexion…'}
+          footer={
+            masterShown ? (
+              <span className="flex gap-4">
+                <Rate dir="in">{fmtMbps(totalRxMbps)}</Rate>
+                <Rate dir="out">{fmtMbps(totalTxMbps)}</Rate>
+              </span>
+            ) : (
+              `API ${versionInfo?.api.current || '—'}`
+            )
+          }
+          onOpen={() => onOpen(null)}
+        >
+          {masterShown ? (
+            <ServerGauges large cpu={cpu?.usage} memory={memory?.usage} disk={disk?.usage} />
+          ) : (
+            <p className="text-fg-2">Ses mesures reviennent quand vous l&apos;affichez.</p>
+          )}
+        </WallServer>
+
+        {nodes.map((n) => {
+          const online = n.status === 'online';
+          const { tone, label } = nodeState(n);
+          return (
+            <WallServer
+              key={n.id}
+              name={n.name}
+              tag={n.group}
+              system={`${n.hostname || n.url}, ${n.os || 'Linux'}`}
+              tone={tone}
+              state={label}
+              footer={`API ${n.apiVersion || '—'}`}
+              onOpen={online ? () => onOpen(n.id) : undefined}
+            >
+              {online ? (
+                <ServerGauges large cpu={n.cpuUsage} memory={n.memoryUsage} disk={n.diskUsage} />
+              ) : (
+                <p className="flex gap-2.5 text-lg">
+                  <AlertTriangle
+                    size={18}
+                    className={`mt-[3px] shrink-0 ${tone === 'warn' ? 'text-warn' : 'text-crit'}`}
+                  />
+                  {n.error || 'Serveur injoignable.'}
+                </p>
+              )}
+            </WallServer>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+function Total({ label, value, tone = 'ok' }: { label: string; value: number; tone?: Level }) {
+  return (
+    <div className="gutter flex items-baseline gap-4 py-4">
+      <p className={`figure text-[max(2.25rem,3vw)] leading-none ${LEVEL_INK[tone]}`}>{value}</p>
+      <p className="text-fg-2">{label}</p>
+    </div>
+  );
+}
+
+const WALL_BACKGROUND: Record<Level, string> = { ok: '', warn: 'bg-warn/[0.07]', crit: 'bg-crit/[0.09]' };
+
+function WallServer({
+  name,
+  tag,
+  system,
+  tone,
+  state,
+  footer,
+  onOpen,
+  children,
+}: {
+  name: string;
+  tag: string;
+  system: string;
+  tone: Level;
+  state: string;
+  footer: ReactNode;
+  onOpen?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section>
+      <div className={`gutter flex h-full flex-col justify-between gap-5 py-5 ${WALL_BACKGROUND[tone]}`}>
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="flex items-center gap-2.5 text-[max(1.1875rem,1.2vw)] font-semibold leading-snug">
+              <span className="truncate">{name}</span>
+              <Tag>{tag}</Tag>
+            </h2>
+            <p className="mt-0.5 truncate text-sm text-fg-2">{system}</p>
+          </div>
+          <Status tone={tone} pulse={tone === 'crit'} className="shrink-0 font-medium">
+            {state}
+          </Status>
+        </div>
+        {children}
+        <div className="flex min-h-8 items-center justify-between gap-4 text-sm text-fg-2">
+          {footer}
+          {onOpen && (
+            <Button small variant="ghost" onClick={onOpen} className="-mr-2.5">
+              Agrandir <ArrowRight size={14} />
+            </Button>
+          )}
+        </div>
+      </div>
+    </section>
   );
 }

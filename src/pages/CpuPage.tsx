@@ -1,65 +1,28 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Activity,
-  Cpu,
-  Gauge,
-  Layers,
-  ListTree,
-  Loader2,
-  Thermometer,
-  Zap,
-} from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { useMonitor } from '../lib/MonitorContext';
-import { getMetricsHistory, type MetricHistoryResponse } from '../lib/apiService';
-import { InteractiveChart, Ring } from '../components/Charts';
-import { usageTone } from '../lib/format';
+import { count, type Level, usageLevel } from '../lib/format';
+import { historyLabel, liveLabels, RANGE_OPTIONS, useMetricsHistory, type HistoryRange } from '../lib/history';
+import { LEVEL_INK, hue } from '../lib/palette';
 import type { Route } from '../lib/router';
+import { InteractiveChart } from '../components/Charts';
+import { SplitMeter, Swatch, TickMeter } from '../components/Meters';
+import { TopProcesses } from '../components/TopProcesses';
+import { Band, Facts, Figure, Notice, Segmented, Stats } from '../components/ui';
 
-type HistoryRange = 'live' | '1h' | '24h' | '7d' | '30d';
 type ChartMode = 'usage' | 'load';
-
-function formatTick(iso: string, range: HistoryRange): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  if (range === '7d' || range === '30d') {
-    return d.toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-  }
-  return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-}
 
 export function CpuPage({ navigate }: { navigate?: (r: Route) => void }) {
   const { cpu, cpuHistory, processes } = useMonitor();
 
   const [range, setRange] = useState<HistoryRange>('live');
   const [chartMode, setChartMode] = useState<ChartMode>('usage');
-  const [historyData, setHistoryData] = useState<MetricHistoryResponse | null>(null);
-  const [loadingHistory, setLoadingHistory] = useState(false);
-
-  const loadHistory = useCallback(async (r: HistoryRange) => {
-    if (r === 'live') return;
-    setLoadingHistory(true);
-    try {
-      const res = await getMetricsHistory(r);
-      setHistoryData(res);
-    } catch {
-      // ignore
-    } finally {
-      setLoadingHistory(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (range === 'live') return;
-    void loadHistory(range);
-    const id = window.setInterval(() => void loadHistory(range), 30000);
-    return () => window.clearInterval(id);
-  }, [range, loadHistory]);
+  const { data: historyData, loading: loadingHistory } = useMetricsHistory(range);
 
   const cpuPct = cpu?.usage ?? 0;
   const cores = cpu?.core ?? 0;
   const physicalCores = cpu?.physicalCores || cores;
   const load = cpu?.load ?? [0, 0, 0];
-  const charge = cpu?.charge ?? [];
+  const charge = useMemo(() => cpu?.charge ?? [], [cpu?.charge]);
   const temp = cpu?.tempCpu ?? null;
   const watts = cpu?.powerWatts ?? null;
   const avgFreq = cpu?.avgFreqGHz ?? null;
@@ -74,47 +37,42 @@ export function CpuPage({ navigate }: { navigate?: (r: Route) => void }) {
   const loadRatio = cores > 0 ? load[0] / cores : 0;
   const loadStatus =
     loadRatio >= 1.2
-      ? { label: 'Saturé', cls: 'bg-err-500/15 text-err-300 ring-err-500/30' }
+      ? { label: 'Saturé', tone: 'crit' as const }
       : loadRatio >= 0.75
-        ? { label: 'Chargé', cls: 'bg-warn-500/15 text-warn-300 ring-warn-500/30' }
-        : { label: 'Fluide', cls: 'bg-brand-500/10 text-brand-300 ring-brand-500/30' };
+        ? { label: 'Chargé', tone: 'warn' as const }
+        : { label: 'Fluide', tone: 'ok' as const };
+  const tempLevel: Level = temp == null || temp < 65 ? 'ok' : temp >= 80 ? 'crit' : 'warn';
 
   const topCpuProcesses = useMemo(() => {
     const list = processes?.processes ?? [];
     return [...list].sort((a, b) => b.cpu - a.cpu).slice(0, 10);
   }, [processes]);
 
-  const chartConfig = useMemo(() => {
+  const chart = useMemo(() => {
+    const usage = { unit: '%', max: 100 as number | undefined };
     if (range === 'live') {
-      const labels = cpuHistory.map((_, i) => {
-        const secsAgo = (cpuHistory.length - 1 - i) * 2;
-        return secsAgo === 0 ? 'Maintenant' : `-${secsAgo}s`;
-      });
       return {
-        labels,
-        unit: '%',
-        max: 100 as number | undefined,
-        series: [{ id: 'cpu', label: 'Charge CPU', color: '#10b981', values: cpuHistory }],
+        ...usage,
+        labels: liveLabels(cpuHistory.length),
+        series: [{ id: 'cpu', label: 'Charge CPU', color: hue('cpu'), values: cpuHistory }],
       };
     }
-
     const pts = historyData?.points ?? [];
-    const labels = pts.map((p) => formatTick(p.timestamp, range));
-
+    const labels = pts.map((p) => historyLabel(p.timestamp, range));
     if (chartMode === 'load') {
       return {
         labels,
         unit: '',
-        max: undefined as number | undefined,
-        series: [{ id: 'load1', label: 'Load Avg (1m)', color: '#f59e0b', values: pts.map((p) => p.load1) }],
+        max: undefined,
+        series: [
+          { id: 'load1', label: 'Charge moyenne (1 min)', color: hue('cpu'), values: pts.map((p) => p.load1) },
+        ],
       };
     }
-
     return {
+      ...usage,
       labels,
-      unit: '%',
-      max: 100 as number | undefined,
-      series: [{ id: 'cpu', label: 'Charge CPU', color: '#10b981', values: pts.map((p) => p.cpu) }],
+      series: [{ id: 'cpu', label: 'Charge CPU', color: hue('cpu'), values: pts.map((p) => p.cpu) }],
     };
   }, [range, chartMode, cpuHistory, historyData]);
 
@@ -123,390 +81,202 @@ export function CpuPage({ navigate }: { navigate?: (r: Route) => void }) {
     return charge.reduce((best, cur) => (cur.usage > best.usage ? cur : best), charge[0]);
   }, [charge]);
 
+  const parts = [
+    { id: 'user', label: 'Applications', value: userPct, className: 'bg-cpu' },
+    { id: 'system', label: 'Noyau', value: systemPct, className: 'bg-cpu-2' },
+    { id: 'iowait', label: 'Attente disque (I/O wait)', value: iowaitPct, className: 'bg-cpu-3' },
+    { id: 'steal', label: 'Pris par l’hôte (steal)', value: stealPct, className: stealPct >= 5 ? 'bg-crit' : 'bg-alt' },
+  ];
+
   return (
-    <div className="space-y-6">
-      {/* Top 4 KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="card card-pad">
-          <div className="flex items-center justify-between text-xs uppercase text-ink-400">
-            <span>Charge globale</span>
-            <Cpu size={16} className="text-brand-300" />
-          </div>
-          <p className={`mt-2 font-mono text-2xl font-semibold ${usageTone(cpuPct).text}`}>
-            {cpuPct.toFixed(1)}%
-          </p>
-          <p className="mt-1 text-xs text-ink-400">
-            {busiestCore
+    <>
+      <div className="cells grid-cols-2 xl:grid-cols-4">
+        <Figure
+          ready={cpu != null}
+          label="Charge globale"
+          value={`${cpuPct.toFixed(1)}%`}
+          tone={usageLevel(cpuPct)}
+          sub={
+            busiestCore
               ? `Pic : ${busiestCore.core.toUpperCase()} à ${busiestCore.usage.toFixed(0)}%`
-              : `${cores} cœurs logiques`}
-          </p>
-        </div>
-
-        <div className="card card-pad">
-          <div className="flex items-center justify-between text-xs uppercase text-ink-400">
-            <span>Fréquence & Profil</span>
-            <Gauge size={16} className="text-accent-400" />
-          </div>
-          <p className="mt-2 font-mono text-2xl font-semibold text-white">
-            {avgFreq != null ? `${avgFreq.toFixed(2)} GHz` : '—'}
-          </p>
-          <p className="mt-1 text-xs text-ink-400">
-            {maxFreq != null ? `Max ${maxFreq.toFixed(2)} GHz · ` : ''}
-            {cpu?.governor ? `Governor : ${cpu.governor}` : `${physicalCores} phys. / ${cores} log.`}
-          </p>
-        </div>
-
-        <div className="card card-pad">
-          <div className="flex items-center justify-between text-xs uppercase text-ink-400">
-            <span>Load Average</span>
-            <span className={`chip py-0.5 text-[10px] ring-1 ring-inset ${loadStatus.cls}`}>
-              {loadStatus.label}
-            </span>
-          </div>
-          <p className="mt-2 font-mono text-xl font-semibold text-white">
-            {load[0].toFixed(2)}{' '}
-            <span className="text-sm font-normal text-ink-400">
-              / {load[1].toFixed(2)} / {load[2].toFixed(2)}
-            </span>
-          </p>
-          <p className="mt-1 text-xs text-ink-400">1 min · 5 min · 15 min (seuil {cores}.00)</p>
-        </div>
-
-        <div className="card card-pad">
-          <div className="flex items-center justify-between text-xs uppercase text-ink-400">
-            <span>Capteurs thermiques</span>
-            <Thermometer size={16} className="text-warn-400" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-3">
-            <span
-              className={`font-mono text-2xl font-semibold ${
-                temp == null
-                  ? 'text-ink-400'
-                  : temp >= 80
-                    ? 'text-err-400'
-                    : temp >= 65
-                      ? 'text-warn-400'
-                      : 'text-brand-300'
-              }`}
-            >
-              {temp != null ? `${temp.toFixed(1)}°C` : 'N/A'}
-            </span>
-            {watts != null && (
-              <span className="inline-flex items-center gap-1 font-mono text-xs text-warn-300">
-                <Zap size={12} /> {watts.toFixed(1)} W
-              </span>
-            )}
-          </div>
-          <p className="mt-1 text-xs text-ink-400">
-            {cpu?.processes ?? 0} processus · {cpu?.threads ?? 0} threads actifs
-          </p>
-        </div>
+              : count(cores, 'cœur logique', 'cœurs logiques')
+          }
+        />
+        <Figure
+          ready={cpu != null}
+          label="Fréquence moyenne"
+          value={avgFreq != null ? `${avgFreq.toFixed(2)} GHz` : '—'}
+          sub={
+            <>
+              {maxFreq != null ? `Max ${maxFreq.toFixed(2)} GHz · ` : ''}
+              {cpu?.governor ? `governor ${cpu.governor}` : `${physicalCores} physiques, ${cores} logiques`}
+            </>
+          }
+        />
+        <Figure
+          ready={cpu != null}
+          label="Charge moyenne"
+          value={load[0].toFixed(2)}
+          tone={loadStatus.tone}
+          sub={`${loadStatus.label} · 5 min ${load[1].toFixed(2)} · 15 min ${load[2].toFixed(2)} · seuil ${cores}`}
+        />
+        <Figure
+          ready={cpu != null}
+          label="Température"
+          value={temp != null ? `${temp.toFixed(1)}°C` : 'N/A'}
+          tone={tempLevel}
+          sub={`${watts != null ? `${watts.toFixed(1)} W · ` : ''}${cpu?.processes ?? 0} processus, ${cpu?.threads ?? 0} threads`}
+        />
       </div>
 
-      {/* Interactive Chart + CPU Time Breakdown */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="card card-pad lg:col-span-2 space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-semibold text-white">Historique Processeur</h2>
-              <p className="text-xs text-ink-400">
-                {range === 'live'
-                  ? 'Flux WebSocket temps réel · survolez ou glissez pour zoomer'
-                  : `Historique SQLite (${historyData?.stats.sampleCount ?? 0} relevés)`}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
+      <div className="cells lg:grid-cols-3">
+        <Band
+          className="lg:col-span-2"
+          title="Historique"
+          hint={
+            range === 'live'
+              ? 'En direct. Glissez pour zoomer.'
+              : `${historyData?.stats.sampleCount ?? 0} relevés enregistrés`
+          }
+          flush
+          actions={
+            <>
               {range !== 'live' && (
-                <div className="flex rounded-lg border border-ink-700/70 bg-ink-900/70 p-0.5 text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() => setChartMode('usage')}
-                    className={`rounded-md px-2 py-1 font-medium transition ${
-                      chartMode === 'usage' ? 'bg-ink-700 text-white' : 'text-ink-400 hover:text-white'
-                    }`}
-                  >
-                    CPU %
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setChartMode('load')}
-                    className={`rounded-md px-2 py-1 font-medium transition ${
-                      chartMode === 'load' ? 'bg-ink-700 text-white' : 'text-ink-400 hover:text-white'
-                    }`}
-                  >
-                    Load 1m
-                  </button>
-                </div>
+                <Segmented
+                  label="Mesure affichée"
+                  value={chartMode}
+                  onChange={setChartMode}
+                  options={[
+                    { value: 'usage', label: 'CPU %' },
+                    { value: 'load', label: 'Load 1 min' },
+                  ]}
+                />
               )}
-
-              <div className="flex rounded-lg border border-ink-700/70 bg-ink-900/70 p-0.5 text-[11px]">
-                {(
-                  [
-                    { id: 'live', label: 'Direct' },
-                    { id: '1h', label: '1h' },
-                    { id: '24h', label: '24h' },
-                    { id: '7d', label: '7j' },
-                    { id: '30d', label: '30j' },
-                  ] as const
-                ).map((r) => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => setRange(r.id)}
-                    className={`rounded-md px-2 py-1 font-mono font-medium transition ${
-                      range === r.id ? 'bg-brand-500 text-ink-950' : 'text-ink-400 hover:text-white'
-                    }`}
-                  >
-                    {r.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {loadingHistory && range !== 'live' ? (
-            <div className="flex h-[184px] items-center justify-center gap-2 text-xs text-ink-400">
-              <Loader2 size={15} className="animate-spin text-brand-300" /> Chargement de l&apos;historique…
-            </div>
-          ) : (
-            <InteractiveChart
-              key={`${range}-${chartMode}`}
-              labels={chartConfig.labels}
-              series={chartConfig.series}
-              max={chartConfig.max}
-              unit={chartConfig.unit}
-              height={184}
-            />
-          )}
-
+              <Segmented label="Période" value={range} onChange={setRange} options={RANGE_OPTIONS} />
+            </>
+          }
+        >
+          <InteractiveChart
+            key={`${range}-${chartMode}`}
+            labels={chart.labels}
+            series={chart.series}
+            max={chart.max}
+            unit={chart.unit}
+            height={280}
+            bleed
+            loading={loadingHistory}
+          />
           {range !== 'live' && historyData && historyData.stats.sampleCount > 0 && (
-            <div className="grid grid-cols-3 gap-2 border-t border-ink-800 pt-3">
-              <MiniStat label="Moyenne CPU" value={`${historyData.stats.avgCpu.toFixed(1)}%`} tone="text-brand-300" />
-              <MiniStat label="Pic CPU" value={`${historyData.stats.maxCpu.toFixed(1)}%`} tone="text-warn-300" />
-              <MiniStat
-                label="Pic Temp."
-                value={historyData.stats.maxTemp != null ? `${historyData.stats.maxTemp.toFixed(1)}°C` : 'N/A'}
-                tone="text-err-300"
-              />
-            </div>
+            <Stats
+              className="gutter mt-5"
+              items={[
+                { label: 'CPU moyen', value: `${historyData.stats.avgCpu.toFixed(1)}%` },
+                {
+                  label: 'Pic CPU',
+                  value: `${historyData.stats.maxCpu.toFixed(1)}%`,
+                  tone: usageLevel(historyData.stats.maxCpu),
+                },
+                {
+                  label: 'Pic de température',
+                  value: historyData.stats.maxTemp != null ? `${historyData.stats.maxTemp.toFixed(1)}°C` : 'N/A',
+                },
+              ]}
+            />
           )}
-        </div>
+        </Band>
 
-        {/* CPU Time Breakdown (User / System / IOWait / Steal) */}
-        <div className="card card-pad flex flex-col justify-between space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-white">Répartition temps CPU</h2>
-            <Activity size={16} className="text-brand-300" />
-          </div>
-
-          <div className="flex justify-center">
-            <Ring
-              value={cpuPct}
-              size={128}
-              stroke={11}
-              color={cpuPct >= 85 ? '#ef4444' : cpuPct >= 65 ? '#f59e0b' : '#10b981'}
-              sublabel="UTILISÉ"
+        <Band ready={cpu != null} title="À quoi sert le processeur" hint="Répartition du temps CPU">
+          <SplitMeter
+            className="h-14"
+            total={100}
+            parts={parts}
+            label={parts.map((p) => `${p.label} ${p.value.toFixed(1)}%`).join(', ')}
+          />
+          <div className="mt-5">
+            <Facts
+              rows={[
+                ...parts.map((p) => ({
+                  label: <Swatch className={p.className}>{p.label}</Swatch>,
+                  value: (
+                    <span className={p.id === 'steal' && stealPct >= 5 ? 'text-crit-ink' : ''}>
+                      {p.value.toFixed(1)}%
+                    </span>
+                  ),
+                })),
+                {
+                  label: <Swatch className="bg-line-strong">Inactif</Swatch>,
+                  value: `${idlePct.toFixed(1)}%`,
+                },
+              ]}
             />
           </div>
-
-          {/* Multi-segment breakdown bar */}
-          <div className="space-y-2.5">
-            <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-ink-800">
-              <div className="bg-brand-500 transition-all duration-500" style={{ width: `${userPct}%` }} title="Utilisateur" />
-              <div className="bg-accent-500 transition-all duration-500" style={{ width: `${systemPct}%` }} title="Système" />
-              <div className="bg-warn-500 transition-all duration-500" style={{ width: `${iowaitPct}%` }} title="I/O Wait" />
-              <div className="bg-err-500 transition-all duration-500" style={{ width: `${stealPct}%` }} title="Steal (VM)" />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <BreakdownItem dot="bg-brand-500" label="Utilisateur" value={`${userPct.toFixed(1)}%`} />
-              <BreakdownItem dot="bg-accent-500" label="Noyau / Sys" value={`${systemPct.toFixed(1)}%`} />
-              <BreakdownItem dot="bg-warn-500" label="I/O Wait" value={`${iowaitPct.toFixed(1)}%`} />
-              <BreakdownItem
-                dot="bg-err-500"
-                label="Steal (Hôte)"
-                value={`${stealPct.toFixed(1)}%`}
-                highlight={stealPct >= 5}
-              />
-            </div>
-
-            <p className="text-[11px] text-ink-500">
-              Inactif : <span className="font-mono text-ink-300">{idlePct.toFixed(1)}%</span>
-              {stealPct >= 5 && ' · Steal élevé : contention CPU sur l’hyperviseur !'}
-            </p>
-          </div>
-        </div>
+          {stealPct >= 5 && (
+            <Notice tone="crit" title="Steal élevé" className="mt-5">
+              D&apos;autres machines virtuelles prennent du temps CPU sur l&apos;hyperviseur.
+            </Notice>
+          )}
+        </Band>
       </div>
 
-      {/* Per-Core Detailed Grid */}
-      <div className="card card-pad">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Layers size={16} className="text-brand-300" />
-            <h2 className="text-sm font-semibold text-white">Charge détaillée par cœur logique</h2>
-          </div>
-          <span className="font-mono text-xs text-ink-400">
-            {charge.length} cœur(s) · {avgFreq != null ? `Moy. ${avgFreq.toFixed(2)} GHz` : 'Fréquence auto'}
-          </span>
-        </div>
-
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
-          {charge.map((c) => {
-            const val = Number(c.usage ?? 0);
-            const tone = usageTone(val);
+      <Band
+        ready={charge.length > 0}
+        title="Charge par cœur"
+        hint={`${count(charge.length, 'cœur logique', 'cœurs logiques')}${avgFreq != null ? `, ${avgFreq.toFixed(2)} GHz en moyenne` : ''}`}
+      >
+        <ol className="grid gap-x-10 gap-y-3 sm:grid-cols-2 2xl:grid-cols-4">
+          {charge.map((c, i) => {
+            const value = Number(c.usage ?? 0);
             return (
-              <div key={c.core} className="rounded-xl border border-ink-700/70 bg-ink-850/60 p-3">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-mono font-semibold text-ink-300">{c.core.toUpperCase()}</span>
-                  <span className={`font-mono font-semibold ${tone.text}`}>{val.toFixed(1)}%</span>
-                </div>
-                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-ink-700">
-                  <div
-                    className={`h-full rounded-full ${tone.bar} transition-all duration-500`}
-                    style={{ width: `${Math.min(100, val)}%` }}
-                  />
-                </div>
-                <p className="mt-2 font-mono text-[10px] text-ink-400">
-                  {c.freqGHz != null ? `${c.freqGHz.toFixed(2)} GHz` : 'Actif'}
-                </p>
-              </div>
+              <li key={c.core} className="flex items-center gap-3" title={c.core.toUpperCase()}>
+                <span className="w-5 shrink-0 text-right text-sm text-fg-3">{i}</span>
+                <TickMeter value={value} hue="cpu" className="h-3.5" />
+                <span className={`w-12 shrink-0 text-right font-semibold ${LEVEL_INK[usageLevel(value)]}`}>
+                  {value.toFixed(1)}%
+                </span>
+                <span className="w-16 shrink-0 text-right text-sm text-fg-2">
+                  {c.freqGHz != null ? `${c.freqGHz.toFixed(2)} GHz` : 'actif'}
+                </span>
+              </li>
             );
           })}
-          {charge.length === 0 && (
-            <p className="col-span-full py-6 text-center text-xs text-ink-400">En attente des métriques CPU…</p>
-          )}
-        </div>
-      </div>
+        </ol>
+      </Band>
 
-      {/* Bottom Split: Top CPU Processes + Hardware Specifications */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-        <div className="card overflow-hidden lg:col-span-3">
-          <div className="flex items-center justify-between border-b border-ink-700/60 px-4 py-3">
-            <div className="flex items-center gap-2">
-              <ListTree size={15} className="text-brand-300" />
-              <h2 className="text-sm font-semibold text-white">Top processus consommateurs CPU</h2>
-            </div>
-            {navigate && (
-              <button
-                type="button"
-                onClick={() => navigate('processes')}
-                className="text-xs text-brand-300 hover:underline"
-              >
-                Voir tous les processus →
-              </button>
-            )}
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="border-b border-ink-700/60 bg-ink-850/40 text-left uppercase text-ink-400">
-                  <th className="px-4 py-2.5">PID</th>
-                  <th className="px-4 py-2.5">Processus</th>
-                  <th className="px-4 py-2.5">Utilisateur</th>
-                  <th className="px-4 py-2.5 text-right">CPU %</th>
-                </tr>
-              </thead>
-              <tbody>
-                {topCpuProcesses.map((p) => (
-                  <tr key={p.pid} className="table-row-hover border-b border-ink-800/60">
-                    <td className="px-4 py-2 font-mono text-ink-400">{p.pid}</td>
-                    <td className="max-w-[220px] truncate px-4 py-2 font-mono text-ink-100" title={p.command}>
-                      {p.command}
-                    </td>
-                    <td className="px-4 py-2 text-ink-300">{p.user}</td>
-                    <td className="px-4 py-2 text-right font-mono font-semibold text-brand-300">
-                      {p.cpu.toFixed(1)}%
-                    </td>
-                  </tr>
-                ))}
-                {topCpuProcesses.length === 0 && (
-                  <tr>
-                    <td colSpan={4} className="px-4 py-8 text-center text-ink-400">
-                      En attente des processus…
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div className="card card-pad lg:col-span-2 space-y-2.5">
-          <div className="flex items-center gap-2 pb-1">
-            <Cpu size={16} className="text-brand-300" />
-            <h2 className="text-sm font-semibold text-white">Fiche matérielle processeur</h2>
-          </div>
-
-          <SpecRow label="Modèle" value={cpu?.name || '—'} />
-          <SpecRow label="Fabricant" value={cpu?.vendor || '—'} mono />
-          <SpecRow label="Architecture" value={cpu?.arch || '—'} mono />
-          <SpecRow
-            label="Topologie"
-            value={`${cpu?.sockets ?? 1} socket(s) · ${physicalCores} phys. / ${cores} log.`}
+      <div className="cells lg:grid-cols-5">
+        <TopProcesses
+          className="lg:col-span-3"
+          title="Processus les plus gourmands"
+          processes={topCpuProcesses}
+          navigate={navigate}
+          columns={[
+            { label: 'CPU', render: (p) => <span className="font-semibold">{p.cpu.toFixed(1)}%</span> },
+          ]}
+        />
+        <Band ready={cpu != null} title="Fiche matérielle" className="lg:col-span-2">
+          <Facts
+            rows={[
+              { label: 'Modèle', value: cpu?.name || '—' },
+              { label: 'Fabricant', value: cpu?.vendor || '—' },
+              { label: 'Architecture', value: cpu?.arch || '—' },
+              {
+                label: 'Topologie',
+                value: `${cpu?.sockets ?? 1} socket · ${physicalCores} physiques, ${cores} logiques`,
+              },
+              { label: 'Cache L2/L3', value: cpu?.cacheSize || '—' },
+              {
+                label: 'Fréquence moy. / max',
+                value:
+                  avgFreq != null
+                    ? `${avgFreq.toFixed(2)} GHz${maxFreq != null ? ` / ${maxFreq.toFixed(2)} GHz` : ''}`
+                    : '—',
+              },
+              { label: 'Governor', value: cpu?.governor || 'Non exposé (VM ou conteneur)' },
+              { label: 'Virtualisation', value: cpu?.virtualization || '—' },
+              { label: 'Noyau Linux', value: cpu?.kernel || '—' },
+            ]}
           />
-          <SpecRow label="Cache L2/L3" value={cpu?.cacheSize || '—'} mono />
-          <SpecRow
-            label="Fréquence moy. / max"
-            value={
-              avgFreq != null
-                ? `${avgFreq.toFixed(2)} GHz${maxFreq != null ? ` / ${maxFreq.toFixed(2)} GHz` : ''}`
-                : '—'
-            }
-            mono
-          />
-          <SpecRow label="Governor" value={cpu?.governor || 'Non exposé (VM/conteneur)'} mono />
-          <SpecRow label="Virtualisation" value={cpu?.virtualization || '—'} />
-          <SpecRow label="Noyau Linux" value={cpu?.kernel || '—'} mono />
-        </div>
+        </Band>
       </div>
-    </div>
-  );
-}
-
-function MiniStat({ label, value, tone }: { label: string; value: string; tone: string }) {
-  return (
-    <div className="rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-1.5">
-      <p className="text-[10px] uppercase text-ink-500">{label}</p>
-      <p className={`font-mono text-xs font-semibold ${tone}`}>{value}</p>
-    </div>
-  );
-}
-
-function BreakdownItem({
-  dot,
-  label,
-  value,
-  highlight,
-}: {
-  dot: string;
-  label: string;
-  value: string;
-  highlight?: boolean;
-}) {
-  return (
-    <div
-      className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 ${
-        highlight ? 'border-err-500/40 bg-err-500/10' : 'border-ink-700/50 bg-ink-850/40'
-      }`}
-    >
-      <span className="flex items-center gap-1.5 text-ink-300">
-        <span className={`h-2 w-2 rounded-full ${dot}`} />
-        {label}
-      </span>
-      <span className={`font-mono font-semibold ${highlight ? 'text-err-300' : 'text-white'}`}>{value}</span>
-    </div>
-  );
-}
-
-function SpecRow({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
-  return (
-    <div className="flex items-center justify-between gap-4 rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2 text-xs">
-      <span className="shrink-0 text-ink-400">{label}</span>
-      <span className={`truncate text-right text-ink-100 ${mono ? 'font-mono' : ''}`} title={value}>
-        {value}
-      </span>
-    </div>
+    </>
   );
 }

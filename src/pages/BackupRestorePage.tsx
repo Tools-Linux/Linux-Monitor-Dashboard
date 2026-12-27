@@ -1,16 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Archive,
-  CheckCircle2,
-  Clock3,
-  Download,
-  HardDrive,
-  Loader2,
-  RefreshCw,
-  RotateCcw,
-  Save,
-  ShieldAlert,
-} from 'lucide-react';
+import { Archive, Blocks, CheckCircle2, Download, Loader2, RefreshCw, RotateCcw, Save } from 'lucide-react';
 import {
   createBackup,
   exportBackup,
@@ -19,6 +8,43 @@ import {
   saveBackupRestoreConfig,
   type BackupRestoreDetails,
 } from '../lib/apiService';
+import {
+  Band,
+  Button,
+  Confirm,
+  Empty,
+  Field,
+  Figure,
+  IconButton,
+  Loading,
+  Notice,
+  Select,
+  SettingRow,
+  Switch,
+} from '../components/ui';
+
+const GOOD_TO_KNOW = [
+  {
+    title: 'Ce qui est sauvegardé',
+    text: 'Uniquement les chemins listés, par défaut /etc et /home s’ils existent. La racine / est interdite et les disques montés sous ces chemins sont ignorés.',
+  },
+  {
+    title: 'Où vont les archives',
+    text: 'Dans des fichiers .tar.gz sur ce serveur. Rien n’est envoyé vers un cloud et rien n’est chiffré.',
+  },
+  {
+    title: 'Données sensibles',
+    text: 'Certains chemins, notamment /etc, en contiennent : protégez le disque et les archives exportées.',
+  },
+  {
+    title: 'Rétention',
+    text: 'Contenu, propriétaires et permissions sont conservés. Au-delà de la limite, les archives les plus anciennes sont supprimées.',
+  },
+  {
+    title: 'Export et restauration',
+    text: 'L’export télécharge une copie et laisse l’archive sur le serveur. La restauration réécrit les fichiers à leur emplacement d’origine et peut remplacer leur contenu actuel.',
+  },
+];
 
 function formatBytes(bytes: number) {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
@@ -144,233 +170,239 @@ export function BackupRestorePage() {
   const busy = Boolean(details?.summary.busy);
   const configuredAutomaticEnabled = details?.config.enabled ?? true;
 
-  if (loading && !details) {
+  if (loading && !details) return <Loading>Chargement des sauvegardes…</Loading>;
+
+  const notice = feedback && (
+    <Notice band tone={feedback.ok ? 'ok' : 'crit'} onDismiss={() => setFeedback(null)}>
+      {feedback.message}
+    </Notice>
+  );
+
+  if (!details?.summary.installed) {
     return (
-      <div className="card flex items-center justify-center gap-2 px-6 py-16 text-sm text-ink-300">
-        <Loader2 size={18} className="animate-spin text-brand-400" /> Chargement des sauvegardes…
-      </div>
+      <>
+        {notice}
+        <Empty icon={Archive} title="Le module de sauvegarde n'est pas installé">
+          <p>Installez Linux-Monitor Backup depuis le catalogue pour planifier vos sauvegardes.</p>
+          <a href="#/modules" className="btn btn-primary mt-5">
+            <Blocks size={15} /> Ouvrir les modules
+          </a>
+        </Empty>
+      </>
     );
   }
 
+  const totalSize = details.backups.reduce((sum, backup) => sum + backup.sizeBytes, 0);
+  const { lastTaskState, lastTaskMessage } = details.summary;
+  const timerOk = !configuredAutomaticEnabled || details.timerStatus === 'active';
+
   return (
-    <div className="space-y-5">
-      {feedback && (
-        <div className={`rounded-xl border px-4 py-3 text-sm ${
-          feedback.ok
-            ? 'border-brand-500/30 bg-brand-500/10 text-brand-200'
-            : 'border-err-500/30 bg-err-500/10 text-err-300'
-        }`}>
-          {feedback.message}
-        </div>
-      )}
+    <>
+      {notice}
 
-      {!details?.summary.installed ? (
-        <div className="card card-pad flex flex-col items-center gap-3 py-14 text-center">
-          <HardDrive size={28} className="text-ink-500" />
-          <h2 className="text-sm font-semibold text-white">Module de sauvegarde non installé</h2>
-          <p className="max-w-lg text-xs text-ink-400">
-            Ouvrez le catalogue Modules pour installer Linux-Monitor Backup et activer les sauvegardes planifiées.
+      <div className="cells sm:grid-cols-3">
+        <Figure
+          label="Archives disponibles"
+          value={String(details.backups.length)}
+          sub={details.backups.length > 0 ? `${formatBytes(totalSize)} au total` : 'Aucune pour le moment'}
+        />
+        <Figure
+          label="Fréquence"
+          value={
+            !configuredAutomaticEnabled
+              ? 'Manuelle'
+              : details.config.schedule === 'weekly'
+                ? 'Hebdomadaire'
+                : 'Quotidienne'
+          }
+          sub={
+            !configuredAutomaticEnabled
+              ? 'Sauvegardes automatiques désactivées'
+              : details.config.schedule === 'weekly'
+                ? 'Le lundi à 02:00'
+                : 'Chaque nuit à 02:00'
+          }
+        />
+        <Figure
+          label="Minuteur systemd"
+          value={
+            !configuredAutomaticEnabled
+              ? 'Désactivé'
+              : details.timerStatus === 'active'
+                ? 'Actif'
+                : details.timerStatus
+          }
+          tone={timerOk ? 'ok' : 'warn'}
+          sub={timerOk ? undefined : 'Les sauvegardes automatiques ne partiront pas'}
+        />
+      </div>
+
+      <Band
+        title="Archives"
+        hint="Une restauration remplace les fichiers actuels du serveur. Vérifiez l'archive et les chemins avant de confirmer."
+        flush
+        className="pb-0"
+        actions={
+          <>
+            <Button
+              variant="primary"
+              icon={Archive}
+              loading={busy && details.summary.busyAction === 'backup'}
+              disabled={busy}
+              onClick={() => void handleBackup()}
+            >
+              Lancer une sauvegarde
+            </Button>
+            <IconButton icon={RefreshCw} label="Actualiser" onClick={() => void refresh()} />
+          </>
+        }
+      >
+        {busy ? (
+          <p className="gutter flex items-center gap-2.5 pb-5 font-medium" role="status">
+            <Loader2 size={15} className="shrink-0 animate-spin" />
+            {lastTaskMessage}
           </p>
-        </div>
-      ) : (
-        <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="card card-pad">
-              <p className="text-xs uppercase tracking-wider text-ink-400">Archives disponibles</p>
-              <p className="mt-1 text-2xl font-semibold text-white">{details.backups.length}</p>
-            </div>
-            <div className="card card-pad">
-              <p className="text-xs uppercase tracking-wider text-ink-400">Fréquence</p>
-              <p className="mt-1 flex items-center gap-2 text-lg font-semibold text-white">
-                <Clock3 size={17} className={configuredAutomaticEnabled ? 'text-brand-300' : 'text-ink-500'} />
-                {configuredAutomaticEnabled
-                  ? details.config.schedule === 'weekly' ? 'Hebdomadaire · lundi 02:00' : 'Quotidienne · 02:00'
-                  : 'Automatique désactivée'}
-              </p>
-            </div>
-            <div className="card card-pad">
-              <p className="text-xs uppercase tracking-wider text-ink-400">Minuteur systemd</p>
-              <p className={`mt-1 text-lg font-semibold ${
-                !configuredAutomaticEnabled || details.timerStatus === 'active' ? 'text-brand-300' : 'text-warn-300'
-              }`}>
-                {!configuredAutomaticEnabled ? 'Désactivé' : details.timerStatus === 'active' ? 'Actif' : details.timerStatus}
-              </p>
-            </div>
+        ) : lastTaskState === 'failed' ? (
+          <div className="gutter pb-5">
+            <Notice tone="crit">{lastTaskMessage}</Notice>
           </div>
+        ) : (
+          lastTaskState === 'succeeded' && (
+            <p className="gutter flex items-center gap-2 pb-5 text-sm text-fg-2">
+              <CheckCircle2 size={15} className="shrink-0 text-ok" />
+              {lastTaskMessage}
+            </p>
+          )
+        )}
 
-          <section className="card card-pad space-y-3">
-            <h2 className="text-sm font-semibold text-white">Comment fonctionnent les sauvegardes ?</h2>
-            <ul className="list-disc space-y-1.5 pl-5 text-xs leading-relaxed text-ink-300">
-              <li>Seuls les chemins listés dans la configuration sont inclus (par défaut, /etc et /home s’ils existent). La racine / est interdite et les montages rencontrés sous ces chemins ne sont pas inclus.</li>
-              <li>Les fichiers sont regroupés en archives compressées .tar.gz sur ce serveur, dans le dossier choisi (par défaut /var/backups/linux-monitor). Le module ne les envoie pas vers un cloud et ne les chiffre pas.</li>
-              <li>Les chemins choisis peuvent contenir des données sensibles, notamment /etc : protégez le disque et les archives exportées.</li>
-              <li>Le contenu, les propriétaires et les permissions des fichiers sont conservés. La rétention supprime automatiquement les archives les plus anciennes au-delà de la limite configurée.</li>
-              <li>L’export télécharge une copie de l’archive sur votre appareil sans supprimer celle du serveur. Une restauration réécrit les fichiers aux chemins d’origine et peut remplacer leur contenu actuel.</li>
-            </ul>
-          </section>
-
-          <section className="card card-pad space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-semibold text-white">Planification et rétention</h2>
-                <p className="mt-1 text-xs text-ink-400">La planification systemd s’exécute à 02:00. La désactiver laisse les sauvegardes manuelles disponibles.</p>
-              </div>
-              <button
-                onClick={() => void handleBackup()}
-                disabled={busy}
-                className="btn btn-primary py-2 text-xs disabled:opacity-50"
+        {details.backups.length === 0 ? (
+          <p className="border-t border-line px-6 py-12 text-center text-fg-2">
+            Aucune archive. Lancez une sauvegarde ou attendez le prochain passage planifié.
+          </p>
+        ) : (
+          <ul>
+            {details.backups.map((backup) => (
+              <li
+                key={backup.id}
+                className="gutter flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-line py-3 transition-colors hover:bg-fg/[0.035]"
               >
-                {busy && details.summary.busyAction === 'backup'
-                  ? <Loader2 size={14} className="animate-spin" />
-                  : <Archive size={14} />}
-                Lancer une sauvegarde
-              </button>
-            </div>
+                <div className="min-w-0">
+                  <p className="break-all font-mono text-sm font-medium">{backup.id}</p>
+                  <p className="mt-0.5 text-sm text-fg-2">
+                    {new Date(backup.createdAt).toLocaleString('fr-FR')}, {formatBytes(backup.sizeBytes)}
+                  </p>
+                </div>
+                {confirmRestore === backup.id ? (
+                  <Confirm
+                    danger
+                    question="Remplacer les fichiers actuels ?"
+                    confirmLabel="Restaurer"
+                    onConfirm={() => void handleRestore(backup.id)}
+                    onCancel={() => setConfirmRestore(null)}
+                  />
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <Button
+                      small
+                      variant="ghost"
+                      icon={Download}
+                      loading={exportingBackupId === backup.id}
+                      disabled={busy || exportingBackupId !== null}
+                      onClick={() => void handleExport(backup.id)}
+                    >
+                      Exporter
+                    </Button>
+                    <Button small icon={RotateCcw} disabled={busy} onClick={() => setConfirmRestore(backup.id)}>
+                      Restaurer
+                    </Button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Band>
 
-            <label className="block text-xs text-ink-300">
-              Chemins à sauvegarder (un chemin absolu par ligne, `/` interdit)
+      <div className="cells xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+        <Band title="Planification et rétention">
+          <SettingRow
+            title="Sauvegardes automatiques"
+            hint="À 02:00, par un minuteur systemd. Désactivées, les sauvegardes manuelles restent possibles."
+          >
+            <Switch
+              checked={automaticEnabled}
+              onChange={setAutomaticEnabled}
+              label="Activer les sauvegardes automatiques"
+              disabled={busy}
+            />
+          </SettingRow>
+          <div className="grid gap-x-6 gap-y-5 border-t border-line pt-5 sm:grid-cols-2">
+            <Field label="Fréquence">
+              <Select
+                value={schedule}
+                onChange={(event) => setSchedule(event.target.value as 'daily' | 'weekly')}
+                disabled={busy}
+              >
+                <option value="daily">Tous les jours à 02:00</option>
+                <option value="weekly">Chaque lundi à 02:00</option>
+              </Select>
+            </Field>
+            <Field label="Archives à conserver (1 à 365)">
+              <input
+                className="input"
+                type="number"
+                min={1}
+                max={365}
+                value={retention}
+                onChange={(event) => setRetention(Number(event.target.value))}
+                disabled={busy}
+              />
+            </Field>
+            <Field
+              className="sm:col-span-2"
+              label="Chemins à sauvegarder"
+              hint="Un chemin absolu par ligne. La racine / n'est pas acceptée."
+            >
               <textarea
-                className="input mt-1.5 min-h-24 font-mono text-xs"
+                className="input min-h-24 font-mono text-sm"
                 value={sourcesText}
                 onChange={(event) => setSourcesText(event.target.value)}
                 disabled={busy}
                 placeholder="/etc&#10;/home"
               />
-            </label>
-
-            <label className="block text-xs text-ink-300">
-              Dossier des archives
+            </Field>
+            <Field className="sm:col-span-2" label="Dossier des archives">
               <input
-                className="input mt-1.5 font-mono text-xs"
+                className="input font-mono text-sm"
                 value={destination}
                 onChange={(event) => setDestination(event.target.value)}
                 disabled={busy}
               />
-            </label>
+            </Field>
+          </div>
+          <Button
+            variant="primary"
+            className="mt-6"
+            icon={Save}
+            loading={saving}
+            disabled={busy}
+            onClick={() => void handleSave()}
+          >
+            Enregistrer la planification
+          </Button>
+        </Band>
 
-            <label className="flex items-center gap-2 text-xs text-ink-300">
-              <input
-                type="checkbox"
-                className="h-4 w-4 accent-brand-500"
-                checked={automaticEnabled}
-                onChange={(event) => setAutomaticEnabled(event.target.checked)}
-                disabled={busy}
-              />
-              Activer les sauvegardes automatiques
-            </label>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="block text-xs text-ink-300">
-                Fréquence
-                <select
-                  className="input mt-1.5"
-                  value={schedule}
-                  onChange={(event) => setSchedule(event.target.value as 'daily' | 'weekly')}
-                  disabled={busy}
-                >
-                  <option value="daily">Tous les jours à 02:00</option>
-                  <option value="weekly">Chaque lundi à 02:00</option>
-                </select>
-              </label>
-              <label className="block text-xs text-ink-300">
-                Nombre d’archives à conserver (1–365)
-                <input
-                  className="input mt-1.5"
-                  type="number"
-                  min={1}
-                  max={365}
-                  value={retention}
-                  onChange={(event) => setRetention(Number(event.target.value))}
-                  disabled={busy}
-                />
-              </label>
-            </div>
-
-            <button onClick={() => void handleSave()} disabled={saving || busy} className="btn btn-ghost border border-ink-700 py-2 text-xs">
-              {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-              Enregistrer la planification
-            </button>
-          </section>
-
-          {busy && (
-            <div className="card flex items-center gap-2 p-3 text-xs text-ink-200">
-              <Loader2 size={14} className="animate-spin text-brand-400" />
-              {details.summary.lastTaskMessage}
-            </div>
-          )}
-
-          <section className="card overflow-hidden">
-            <div className="flex items-center justify-between border-b border-ink-700/60 px-4 py-3">
-              <div className="flex items-center gap-2">
-                <Archive size={16} className="text-brand-300" />
-                <h2 className="text-sm font-semibold text-white">Archives</h2>
+        <Band title="Bon à savoir">
+          <dl className="space-y-4">
+            {GOOD_TO_KNOW.map((item) => (
+              <div key={item.title}>
+                <dt className="font-medium">{item.title}</dt>
+                <dd className="mt-0.5 max-w-[60ch] text-sm text-fg-2">{item.text}</dd>
               </div>
-              <button onClick={() => void refresh()} className="btn btn-ghost py-1 text-xs">
-                <RefreshCw size={13} /> Actualiser
-              </button>
-            </div>
-
-            <div className="border-b border-warn-500/20 bg-warn-500/5 px-4 py-3 text-xs text-warn-200">
-              <ShieldAlert size={14} className="mr-1.5 inline" />
-              Une restauration remplace les fichiers correspondants sur le serveur. Vérifiez l’archive et les chemins avant de confirmer.
-            </div>
-
-            {details.backups.length === 0 ? (
-              <p className="px-4 py-8 text-center text-xs text-ink-400">Aucune archive. Lancez une sauvegarde ou attendez le prochain passage planifié.</p>
-            ) : (
-              <div className="divide-y divide-ink-800/70">
-                {details.backups.map((backup) => (
-                  <div key={backup.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                    <div className="min-w-0">
-                      <p className="break-all font-mono text-xs text-ink-100">{backup.id}</p>
-                      <p className="mt-1 text-[11px] text-ink-400">
-                        {new Date(backup.createdAt).toLocaleString()} · {formatBytes(backup.sizeBytes)}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        onClick={() => void handleExport(backup.id)}
-                        disabled={busy || exportingBackupId !== null}
-                        className="btn btn-ghost border border-ink-700 py-1.5 text-xs disabled:opacity-50"
-                      >
-                        {exportingBackupId === backup.id
-                          ? <Loader2 size={13} className="animate-spin" />
-                          : <Download size={13} />}
-                        Exporter
-                      </button>
-                      {confirmRestore === backup.id ? (
-                        <div className="flex items-center gap-2 rounded-lg border border-err-500/40 bg-err-500/10 px-2.5 py-1.5">
-                          <span className="text-[11px] text-err-200">Remplacer les fichiers ?</span>
-                          <button onClick={() => void handleRestore(backup.id)} className="rounded bg-err-500 px-2 py-1 text-[11px] font-semibold text-white">
-                            Confirmer
-                          </button>
-                          <button onClick={() => setConfirmRestore(null)} className="rounded bg-ink-800 px-2 py-1 text-[11px] text-ink-300">
-                            Annuler
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          onClick={() => setConfirmRestore(backup.id)}
-                          disabled={busy}
-                          className="btn btn-ghost border border-ink-700 py-1.5 text-xs disabled:opacity-50"
-                        >
-                          <RotateCcw size={13} /> Restaurer
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {details.summary.lastTaskState === 'succeeded' && (
-            <p className="flex items-center gap-2 text-xs text-brand-300">
-              <CheckCircle2 size={14} /> {details.summary.lastTaskMessage}
-            </p>
-          )}
-        </>
-      )}
-    </div>
+            ))}
+          </dl>
+        </Band>
+      </div>
+    </>
   );
 }

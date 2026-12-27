@@ -1,64 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, ShieldAlert, Trash2 } from 'lucide-react';
+import { count } from '../lib/format';
 import { getLogsSnapshot, getWsUrl } from '../lib/apiService';
+import { filterLogs, toLogLines, type LogFilter, type LogLine } from '../lib/logs';
 import { useMonitor } from '../lib/MonitorContext';
-
-type LogLevel = 'info' | 'warn' | 'error' | 'debug';
-type Filter = 'all' | LogLevel;
-
-const levelMeta: Record<LogLevel, { cls: string; dot: string; label: string }> = {
-  info: { cls: 'text-brand-300', dot: 'bg-brand-500', label: 'INFO' },
-  warn: { cls: 'text-warn-400', dot: 'bg-warn-500', label: 'WARN' },
-  error: { cls: 'text-err-400', dot: 'bg-err-500', label: 'ERR' },
-  debug: { cls: 'text-ink-400', dot: 'bg-ink-500', label: 'DBG' },
-};
-
-type UiLogEntry = {
-  id: string;
-  time: string;
-  level: LogLevel;
-  unit: string;
-  message: string;
-};
-
-function normalizeLevel(value: string): LogLevel {
-  const level = (value ?? '').toLowerCase();
-  if (level === 'info' || level === 'warn' || level === 'error' || level === 'debug') return level;
-  if (level === 'warning') return 'warn';
-  if (level === 'err' || level === 'fatal' || level === 'crit') return 'error';
-  return 'info';
-}
-
-function extractTime(timestamp: string) {
-  const date = new Date(timestamp);
-  if (!Number.isNaN(date.getTime())) return date.toISOString().substring(11, 19);
-  const match = /\d{2}:\d{2}:\d{2}/.exec(timestamp);
-  return match ? match[0] : timestamp;
-}
-
-function mapApiLogs(rawLogs: any[]): UiLogEntry[] {
-  return rawLogs.map((log, idx) => ({
-    id: `${idx}-${log.timestamp ?? ''}-${(log.message ?? '').slice(0, 24)}`,
-    time: extractTime(String(log.timestamp ?? '')),
-    level: normalizeLevel(String(log.level ?? 'info')),
-    unit: log.pid && log.pid !== '-' ? `${log.service ?? 'system'} (pid:${log.pid})` : String(log.service ?? 'system'),
-    message: String(log.message ?? ''),
-  }));
-}
+import { LogRows, LogToolbar } from '../components/LogList';
+import { Button, IconButton, Notice } from '../components/ui';
 
 export function LogsPage() {
   const { activeNodeId } = useMonitor();
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = useState<LogFilter>('all');
   const [paused, setPaused] = useState(false);
   const [query, setQuery] = useState('');
   const [source, setSource] = useState<string>('');
-  const [logs, setLogs] = useState<UiLogEntry[]>([]);
+  const [logs, setLogs] = useState<LogLine[]>([]);
   const [accessDenied, setAccessDenied] = useState(false);
 
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
 
-  // Initial REST load (re-runs whenever activeNodeId changes)
   useEffect(() => {
     const controller = new AbortController();
     setLogs([]);
@@ -67,7 +27,7 @@ export function LogsPage() {
     getLogsSnapshot(120, controller.signal)
       .then((res) => {
         if (res.source) setSource(res.source);
-        if (Array.isArray(res.logs)) setLogs(mapApiLogs(res.logs));
+        if (Array.isArray(res.logs)) setLogs(toLogLines(res.logs));
       })
       .catch((err) => {
         if (err instanceof Error && err.message === 'HTTP 403') setAccessDenied(true);
@@ -75,7 +35,6 @@ export function LogsPage() {
     return () => controller.abort();
   }, [activeNodeId]);
 
-  // Persistent WebSocket (local) OR HTTP polling (remote Node proxy)
   useEffect(() => {
     if (activeNodeId) {
       let stopped = false;
@@ -86,7 +45,7 @@ export function LogsPage() {
             if (stopped) return;
             setAccessDenied(false);
             if (res.source) setSource(res.source);
-            if (Array.isArray(res.logs)) setLogs(mapApiLogs(res.logs));
+            if (Array.isArray(res.logs)) setLogs(toLogLines(res.logs));
           })
           .catch((err) => {
             if (!stopped && err instanceof Error && err.message === 'HTTP 403') setAccessDenied(true);
@@ -118,7 +77,7 @@ export function LogsPage() {
           const payload = message.logs;
           if (message.type === 'logs' && payload && Array.isArray(payload.logs)) {
             if (payload.source) setSource(payload.source);
-            setLogs(mapApiLogs(payload.logs));
+            setLogs(toLogLines(payload.logs));
           }
         } catch {
           // ignore
@@ -141,96 +100,41 @@ export function LogsPage() {
     };
   }, [activeNodeId]);
 
-  const filteredLogs = logs.filter((l) => {
-    if (filter !== 'all' && l.level !== filter) return false;
-    if (query && !`${l.unit} ${l.message}`.toLowerCase().includes(query.toLowerCase())) return false;
-    return true;
-  });
+  const lines = filterLogs(logs, filter, query);
 
   return (
-    <div className="space-y-4">
+    <>
       {accessDenied && (
-        <div className="flex items-center gap-2.5 rounded-xl border border-warn-500/40 bg-warn-500/10 px-4 py-3 text-xs text-warn-200">
-          <ShieldAlert size={16} className="shrink-0 text-warn-400" />
-          <span>
-            Ce node distant est configuré en mode <strong>Lecture seule strict</strong> : l&apos;accès aux journaux système est bloqué. Passez le node en <strong>Contrôle complet</strong> si vous souhaitez consulter ses journaux.
-          </span>
-        </div>
+        <Notice band tone="warn" icon={ShieldAlert} title="Accès aux journaux bloqué">
+          Ce node distant est en mode Lecture seule strict. Passez-le en Contrôle complet pour consulter ses journaux.
+        </Notice>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        {(['all', 'info', 'warn', 'error', 'debug'] as Filter[]).map((f) => {
-          const active = filter === f;
-          return (
-            <button
-              key={f}
-              onClick={() => setFilter(f)}
-              className={`chip ring-1 ring-inset transition ${
-                active
-                  ? 'bg-ink-700 text-white ring-ink-500'
-                  : 'bg-ink-850/50 text-ink-300 ring-ink-700 hover:text-white'
-              }`}
-            >
-              {f !== 'all' && <span className={`dot ${levelMeta[f].dot}`} />}
-              {f === 'all' ? 'Tous' : levelMeta[f].label}
-            </button>
-          );
-        })}
-
-        {source && (
-          <span className="chip bg-ink-850/70 text-[11px] text-ink-400 ring-1 ring-inset ring-ink-700">
-            Source : {source}
-          </span>
-        )}
-
-        <div className="ml-auto flex items-center gap-2">
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filtrer les journaux…"
-            className="input w-56 py-1.5"
-          />
-
-          <button onClick={() => setPaused((p) => !p)} className="btn btn-ghost">
-            {paused ? <Play size={15} /> : <Pause size={15} />}
-            {paused ? 'Reprendre' : 'Pause'}
-          </button>
-
-          <button onClick={() => setLogs([])} className="btn btn-ghost" title="Vider la vue">
-            <Trash2 size={15} />
-          </button>
-        </div>
+      <div>
+        <LogToolbar
+          filter={filter}
+          onFilter={setFilter}
+          query={query}
+          onQuery={setQuery}
+          summary={
+            <>
+              {count(lines.length, 'entrée')}, {paused ? 'flux en pause' : 'flux en direct'}
+              {source && ` · source : ${source}`}
+            </>
+          }
+          actions={
+            <>
+              <Button icon={paused ? Play : Pause} aria-pressed={paused} onClick={() => setPaused((p) => !p)}>
+                {paused ? 'Reprendre' : 'Pause'}
+              </Button>
+              <IconButton icon={Trash2} label="Vider la vue" onClick={() => setLogs([])} />
+            </>
+          }
+        />
+        <LogRows
+          lines={lines}
+          empty={logs.length === 0 ? 'En attente des journaux système…' : 'Aucune entrée ne correspond.'}
+        />
       </div>
-
-      <div className="card overflow-hidden" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
-        <div className="sticky top-0 border-b border-ink-700/60 bg-ink-900/95 px-4 py-2.5 text-xs text-ink-400 backdrop-blur-sm">
-          {filteredLogs.length} entrées · {paused ? 'flux en pause' : 'flux en direct'}
-        </div>
-
-        <div className="divide-y divide-ink-800/40 font-mono text-xs">
-          {filteredLogs.map((l) => {
-            const m = levelMeta[l.level];
-            return (
-              <div key={l.id} className="table-row-hover flex items-start gap-3 px-4 py-2.5">
-                <span className="shrink-0 text-ink-500">{l.time}</span>
-                <span className={`w-14 shrink-0 ${m.cls}`}>
-                  <span className={`dot ${m.dot} mr-1.5 align-middle`} />
-                  {m.label}
-                </span>
-                <span className="w-40 shrink-0 truncate text-ink-400" title={l.unit}>
-                  {l.unit}
-                </span>
-                <span className="break-all text-ink-100">{l.message}</span>
-              </div>
-            );
-          })}
-
-          {filteredLogs.length === 0 && (
-            <p className="py-10 text-center font-sans text-sm text-ink-400">
-              {logs.length === 0 ? 'En attente des journaux système…' : 'Aucune entrée ne correspond.'}
-            </p>
-          )}
-        </div>
-      </div>
-    </div>
+    </>
   );
 }

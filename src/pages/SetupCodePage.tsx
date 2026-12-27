@@ -1,4 +1,6 @@
+import type { InputHTMLAttributes } from 'react';
 import { AccessCard } from '../components/AccessCard';
+import { Button, Field } from '../components/ui';
 import { getConfiguredOrigin } from '../lib/apiService';
 
 const SHOW_CODE_COMMAND = import.meta.env.DEV
@@ -26,8 +28,8 @@ export function SetupCodePage({ createAccount }: SetupCodePageProps) {
   if (origin) {
     return (
       <AccessCard title={title} subtitle={subtitle}>
-        <p className="mt-6 text-sm text-ink-200">Terminez l&apos;installation directement sur ce serveur :</p>
-        <a href={origin} className="btn btn-primary mt-4 w-full justify-center break-all py-2.5 text-sm">
+        <p>Terminez l&apos;installation directement sur ce serveur :</p>
+        <a href={origin} className="btn btn-primary mt-4 h-auto min-h-10 w-full whitespace-normal break-all py-2">
           Ouvrir {origin}
         </a>
       </AccessCard>
@@ -36,20 +38,23 @@ export function SetupCodePage({ createAccount }: SetupCodePageProps) {
 
   return (
     <AccessCard title={title} subtitle={subtitle}>
-      <p className="mt-6 text-sm text-ink-200">
-        Lancez cette commande sur le serveur et recopiez le code affiché :
-      </p>
-      <code className="mt-2 block select-all break-all rounded-lg border border-ink-700 bg-ink-950 px-3 py-2.5 font-mono text-xs text-ink-100">
-        {SHOW_CODE_COMMAND}
-      </code>
+      <p>Lancez cette commande sur le serveur, puis recopiez le code affiché :</p>
+      <code className="log mt-2.5 block select-all break-all px-3.5 py-3 text-fg">{SHOW_CODE_COMMAND}</code>
 
       {/* Formulaire classique : l'API répond par une redirection, ou par sa propre page s'il y a une erreur */}
-      <form method="post" action="/api/setup/unlock" className="mt-5 space-y-4">
-        <Field label="Code d'installation" name="code" placeholder="XXXX-XXXX-XXXX" autoComplete="off" autoFocus />
+      <form method="post" action="/api/setup/unlock" className="mt-6 space-y-5">
+        <TextField
+          label="Code d'installation"
+          name="code"
+          placeholder="XXXX-XXXX-XXXX"
+          autoComplete="off"
+          autoFocus
+          className="input font-mono"
+        />
 
         {createAccount && (
           <>
-            <Field
+            <TextField
               label="Nom d'utilisateur"
               name="username"
               defaultValue="admin"
@@ -57,14 +62,15 @@ export function SetupCodePage({ createAccount }: SetupCodePageProps) {
               maxLength={64}
               autoComplete="username"
             />
-            <Field
-              label="Mot de passe (8 caractères minimum)"
+            <TextField
+              label="Mot de passe"
+              hint="8 caractères au minimum"
               name="password"
               type="password"
               minLength={8}
               autoComplete="new-password"
             />
-            <Field
+            <TextField
               label="Confirmez le mot de passe"
               name="passwordConfirm"
               type="password"
@@ -74,19 +80,22 @@ export function SetupCodePage({ createAccount }: SetupCodePageProps) {
           </>
         )}
 
-        <button type="submit" className="btn btn-primary w-full justify-center py-2.5 text-sm">
+        <Button type="submit" variant="primary" className="h-10 w-full">
           {createAccount ? 'Créer le mot de passe' : "Ouvrir l'assistant"}
-        </button>
+        </Button>
       </form>
     </AccessCard>
   );
 }
 
-function Field({ label, ...input }: { label: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+function TextField({
+  label,
+  hint,
+  ...input
+}: { label: string; hint?: string } & InputHTMLAttributes<HTMLInputElement>) {
   return (
-    <label className="block text-xs font-medium text-ink-300">
-      {label}
-      <input {...input} required className="input mt-1.5" />
-    </label>
+    <Field label={label} hint={hint}>
+      <input required className="input" {...input} />
+    </Field>
   );
 }

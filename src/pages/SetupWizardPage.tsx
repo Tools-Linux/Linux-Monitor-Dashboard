@@ -1,25 +1,21 @@
-import { useMemo, useState } from 'react';
+import { forwardRef, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { ArrowLeft, ArrowRight, Blocks, Check, CheckCircle2, Send } from 'lucide-react';
+import { CooldownSelect, DigestSchedule, ThresholdSliders } from '../components/AlertFields';
+import { TickMeter } from '../components/Meters';
+import { ThemePicker } from '../components/ThemePicker';
 import {
-  ArrowLeft,
-  ArrowRight,
-  BellRing,
-  Blocks,
-  CalendarClock,
-  Check,
-  CheckCircle2,
-  Clock3,
-  Eye,
-  EyeOff,
-  HardDrive,
-  Loader2,
-  Lock,
-  Palette,
-  Send,
-  Server,
-  Shield,
-  ShieldAlert,
-  Sparkles,
-} from 'lucide-react';
+  Button,
+  ChoiceCard,
+  FactGrid,
+  Facts,
+  Field,
+  Notice,
+  PasswordInput,
+  SettingRow,
+  Status,
+  Switch,
+  Tag,
+} from '../components/ui';
 import {
   completeSetup,
   PANEL_VERSION,
@@ -28,7 +24,10 @@ import {
   type SetupStatusResponse,
 } from '../lib/apiService';
 import { useMonitor } from '../lib/MonitorContext';
-import { formatCurrentTimeInTz, getBrowserTimeZone, getTimeZoneOptions } from '../lib/timezones';
+import { NAV } from '../lib/nav';
+import type { Hue } from '../lib/palette';
+import type { Route } from '../lib/router';
+import { getBrowserTimeZone } from '../lib/timezones';
 
 const STEPS = [
   { id: 'welcome', label: 'Bienvenue' },
@@ -37,7 +36,7 @@ const STEPS = [
   { id: 'discord', label: 'Discord' },
   { id: 'protection', label: 'Protection' },
   { id: 'modules', label: 'Modules' },
-  { id: 'ready', label: 'Prêt' },
+  { id: 'ready', label: 'Récapitulatif' },
 ] as const;
 
 type ThresholdPreset = 'strict' | 'balanced' | 'relaxed';
@@ -46,24 +45,28 @@ const THRESHOLD_PRESETS: Record<
   ThresholdPreset,
   { label: string; desc: string; cpu: number; memory: number; disk: number; temp: number }
 > = {
-  strict: { label: 'Prudent', desc: 'Alertes rapides', cpu: 75, memory: 80, disk: 75, temp: 70 },
+  strict: { label: 'Prudent', desc: 'Alerte tôt', cpu: 75, memory: 80, disk: 75, temp: 70 },
   balanced: { label: 'Équilibré', desc: 'Recommandé', cpu: 85, memory: 90, disk: 80, temp: 75 },
   relaxed: { label: 'Tolérant', desc: 'Serveurs chargés', cpu: 92, memory: 95, disk: 90, temp: 82 },
 };
 
-function evaluatePasswordStrength(pwd: string): { score: number; label: string; color: string } {
-  if (!pwd) return { score: 0, label: '', color: 'bg-ink-700' };
+const SENSITIVE_EXAMPLES = ['rm -rf', 'passwd', 'useradd', 'chmod 777', 'sudo su', 'visudo', 'curl | sh', 'ufw disable'];
+
+function evaluatePasswordStrength(pwd: string): { score: number; label: string; hue: Hue } {
+  if (!pwd) return { score: 0, label: '', hue: 'alt' };
   let score = 0;
   if (pwd.length >= 8) score += 1;
   if (pwd.length >= 12) score += 1;
   if (/[A-Z]/.test(pwd) && /[a-z]/.test(pwd)) score += 1;
   if (/\d/.test(pwd) && /[^A-Za-z0-9]/.test(pwd)) score += 1;
 
-  if (score <= 1) return { score: 1, label: 'Faible', color: 'bg-err-500' };
-  if (score === 2) return { score: 2, label: 'Moyen', color: 'bg-warn-500' };
-  if (score === 3) return { score: 3, label: 'Bon', color: 'bg-accent-500' };
-  return { score: 4, label: 'Excellent', color: 'bg-brand-500' };
+  if (score <= 1) return { score: 1, label: 'Faible', hue: 'crit' };
+  if (score === 2) return { score: 2, label: 'Moyen', hue: 'warn' };
+  if (score === 3) return { score: 3, label: 'Bon', hue: 'ok' };
+  return { score: 4, label: 'Excellent', hue: 'ok' };
 }
+
+const pad = (n: number) => String(n).padStart(2, '0');
 
 interface SetupWizardPageProps {
   setupInfo: SetupStatusResponse | null;
@@ -75,17 +78,14 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
 
   const [stepIndex, setStepIndex] = useState(0);
 
-  // Step 2: Appearance
   const [theme, setTheme] = useState<'dark' | 'midnight'>(settings.theme);
   const [uiNotifications, setUiNotifications] = useState(settings.notificationsEnabled);
 
-  // Step 3: Security
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
   const [showPwd, setShowPwd] = useState(false);
 
-  // Step 4: Discord & Thresholds
   const [discordEnabled, setDiscordEnabled] = useState(false);
   const [webhookUrl, setWebhookUrl] = useState('');
   const [cooldownMinutes, setCooldownMinutes] = useState(5);
@@ -99,7 +99,6 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
   const [testingWebhook, setTestingWebhook] = useState(false);
   const [webhookFeedback, setWebhookFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
-  // Step 5: Sensitive Commands & Daily Digest
   const [sensitiveEnabled, setSensitiveEnabled] = useState(true);
   const [monitorAllAccounts, setMonitorAllAccounts] = useState(true);
   const [accountsText, setAccountsText] = useState('');
@@ -108,7 +107,6 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
   const [digestHour, setDigestHour] = useState(8);
   const [digestMinute, setDigestMinute] = useState(0);
 
-  // Step 6: Modules (SSH-Monitor, Backup & Restore, System Updates)
   const availableModules = useMemo<SetupModuleOption[]>(() => {
     if (setupInfo?.modules && setupInfo.modules.length > 0) {
       return setupInfo.modules;
@@ -118,7 +116,7 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
         id: 'ssh-monitor',
         name: 'SSH Monitor',
         description:
-          'Surveille les connexions SSH en temps réel, compare les adresses IP à ta whitelist et envoie une alerte Discord instantanée dès qu’une IP inconnue se connecte.',
+          'Surveille les connexions SSH en temps réel, compare les adresses IP à votre liste blanche et envoie une alerte Discord dès qu’une adresse inconnue se connecte.',
         category: 'Sécurité',
         repo: 'Tools-Linux/SSH-Monitor',
         installed: Boolean(setupInfo?.sshMonitorInstalled),
@@ -127,7 +125,7 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
         id: 'backup-restore',
         name: 'Linux-Monitor Backup',
         description:
-          'Sauvegardes planifiées (quotidiennes ou hebdomadaires), export et restauration d’archives directement depuis le Dashboard avec rétention configurable.',
+          'Sauvegardes planifiées, chaque jour ou chaque semaine, export et restauration des archives depuis le panel.',
         category: 'Sauvegarde',
         repo: 'Tools-Linux/Linux-Monitor-Backup',
         installed: false,
@@ -136,7 +134,7 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
         id: 'system-updates',
         name: 'Linux-Monitor System Updates',
         description:
-          'Planifie automatiquement les mises à jour APT Debian/Ubuntu et redémarre uniquement si le système l’exige.',
+          'Planifie les mises à jour APT de Debian et Ubuntu, et ne redémarre que si le système l’exige.',
         category: 'Maintenance',
         repo: 'Tools-Linux/Linux-Monitor-System-Updates',
         installed: false,
@@ -150,7 +148,6 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
     setSelectedModules((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
   }
 
-  // Submit state
   const [submitting, setSubmitting] = useState(false);
   const [stepError, setStepError] = useState<string | null>(null);
 
@@ -205,9 +202,9 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
     setStepIndex((i) => Math.min(STEPS.length - 1, i + 1));
   }
 
-  function handleBack() {
+  function goBackTo(index: number) {
     setStepError(null);
-    setStepIndex((i) => Math.max(0, i - 1));
+    setStepIndex(Math.max(0, index));
   }
 
   async function handleTestWebhook() {
@@ -283,876 +280,486 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
   }
 
   const step = STEPS[stepIndex];
-  const progressPct = ((stepIndex + 1) / STEPS.length) * 100;
+
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const shownStep = useRef(stepIndex);
+  useEffect(() => {
+    if (shownStep.current === stepIndex) return;
+    shownStep.current = stepIndex;
+    titleRef.current?.focus();
+    titleRef.current?.scrollIntoView({ block: 'end' });
+  }, [stepIndex]);
+
+  const modulesToInstall = availableModules.filter((m) => !m.installed && selectedModules.includes(m.id));
+  const modulesInstalled = availableModules.filter((m) => m.installed);
+  const names = (modules: SetupModuleOption[]) => modules.map((m) => m.name).join(', ');
+
+  const summary: Array<{ label: string; value: string; on: boolean }> = [
+    { label: 'Apparence', value: theme === 'dark' ? 'Sombre' : 'Minuit', on: true },
+    { label: 'Compte administrateur', value: username.trim(), on: true },
+    {
+      label: 'Alertes Discord',
+      value: !webhookUrl.trim()
+        ? 'Non configurées'
+        : discordEnabled
+          ? `Actives dès ${thresholds.cpu}% de CPU et ${thresholds.memory}% de RAM`
+          : 'Webhook enregistré, seuils désactivés',
+      on: Boolean(webhookUrl.trim()),
+    },
+    {
+      label: 'Commandes sensibles',
+      value: sensitiveEnabled ? 'Surveillées' : 'Non surveillées',
+      on: sensitiveEnabled,
+    },
+    {
+      label: 'Rapport quotidien',
+      value: digestEnabled ? `À ${pad(digestHour)}:${pad(digestMinute)} (${digestTimeZone})` : 'Désactivé',
+      on: digestEnabled,
+    },
+    {
+      label: 'Modules',
+      value:
+        modulesToInstall.length > 0
+          ? `À installer : ${names(modulesToInstall)}`
+          : modulesInstalled.length > 0
+            ? `Déjà installés : ${names(modulesInstalled)}`
+            : 'Aucun',
+      on: modulesToInstall.length > 0 || modulesInstalled.length > 0,
+    },
+  ];
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-between overflow-x-hidden px-4 py-6 sm:py-10">
-      {/* Ambient Phone-Setup Glow */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute -top-32 left-1/2 h-[420px] w-[620px] -translate-x-1/2 rounded-full bg-brand-500/12 blur-[120px]" />
-        <div className="absolute -bottom-32 right-1/4 h-[360px] w-[520px] rounded-full bg-accent-500/12 blur-[120px]" />
-      </div>
-
-      {/* Top minimal bar with iOS/Android segmented progress */}
-      <div className="relative z-10 w-full max-w-2xl space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="grid h-8 w-8 overflow-hidden rounded-xl bg-white p-0.5 shadow-sm ring-1 ring-white/20">
-              <img src="/logo-icon.png" alt="Tools-Linux" className="h-full w-full object-contain" />
-            </div>
-            <span className="text-sm font-semibold tracking-tight text-white">Linux-Monitor</span>
-            <span className="rounded-full bg-ink-800/80 px-2 py-0.5 font-mono text-[10px] text-ink-400">
-              {PANEL_VERSION}
-            </span>
+    <div className="flex min-h-dvh flex-col md:h-dvh md:flex-row">
+      <aside className="shrink-0 px-[18px] pb-4 pt-4 md:w-60 md:px-3 md:pt-5">
+        <div className="flex items-center gap-3 md:px-2.5">
+          <img src="/logo-icon-dark.png" alt="Tools-Linux" className="h-9 w-9 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold leading-tight [font-stretch:108%]">Linux-Monitor</p>
+            <p className="text-sm text-fg-2">Installation</p>
           </div>
-
-          <div className="flex items-center gap-3">
-            <span className="font-mono text-[11px] text-ink-400">
-              Étape {stepIndex + 1}/{STEPS.length}
-            </span>
-          </div>
+          <p className="text-sm text-fg-2 md:hidden">
+            Étape {stepIndex + 1} sur {STEPS.length}
+          </p>
         </div>
+        <TickMeter
+          value={((stepIndex + 1) / STEPS.length) * 100}
+          hue="alt"
+          severity={false}
+          className="mt-4 h-2 md:hidden"
+        />
+        <ol aria-label="Étapes de l'installation" className="mt-7 hidden space-y-0.5 md:block">
+          {STEPS.map((s, i) => {
+            const current = i === stepIndex;
+            const done = i < stepIndex;
+            return (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  disabled={!done || submitting}
+                  aria-current={current ? 'step' : undefined}
+                  onClick={() => goBackTo(i)}
+                  className={`flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left transition-colors ${
+                    current
+                      ? 'bg-fg/[0.09] font-semibold'
+                      : done
+                        ? 'font-medium text-fg-2 hover:bg-fg/[0.05] hover:text-fg'
+                        : 'font-medium text-fg-3'
+                  }`}
+                >
+                  <span className="grid w-[18px] shrink-0 place-items-center text-sm">
+                    {done ? <CheckCircle2 size={17} className="text-ok" /> : i + 1}
+                  </span>
+                  {s.label}
+                  {done && <span className="sr-only">, étape terminée</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </aside>
 
-        {/* Segmented pill progress bar */}
-        <div className="grid grid-cols-7 gap-1.5">
-          {STEPS.map((s, idx) => (
-            <button
-              key={s.id}
-              type="button"
-              disabled={idx > stepIndex}
-              onClick={() => idx < stepIndex && setStepIndex(idx)}
-              className={`h-1.5 rounded-full transition-all duration-500 ${
-                idx < stepIndex
-                  ? 'bg-brand-500 cursor-pointer hover:bg-brand-400'
-                  : idx === stepIndex
-                    ? 'bg-gradient-to-r from-brand-400 to-accent-400 shadow-glow'
-                    : 'bg-ink-800'
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (step.id === 'ready') void handleComplete();
+          else handleNext();
+        }}
+        className="flex min-h-0 min-w-0 flex-1 flex-col md:py-2.5 md:pr-2.5"
+      >
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-sheet md:rounded-2xl md:border md:border-line">
+          <main className="min-h-0 flex-1 overflow-y-auto">
+            <div
+              key={step.id}
+              className={`mx-auto flex w-full max-w-2xl animate-enter flex-col px-[18px] py-8 md:px-7 md:py-14 ${
+                step.id === 'welcome' ? 'min-h-full justify-center' : ''
               }`}
-              title={s.label}
-            />
-          ))}
-        </div>
-      </div>
-
-      {/* Main Glassmorphism Phone-Onboarding Card */}
-      <div className="relative z-10 my-6 w-full max-w-2xl">
-        <div
-          key={step.id}
-          className="animate-wizard rounded-3xl border border-ink-700/70 bg-ink-900/75 p-6 shadow-2xl backdrop-blur-xl sm:p-9"
-        >
-          {/* STEP 1: WELCOME ("Bonjour.") */}
-          {step.id === 'welcome' && (
-            <div className="flex flex-col items-center text-center">
-              <div className="animate-float-slow relative mb-6">
-                <div className="absolute inset-0 rounded-3xl bg-brand-500/25 blur-2xl" />
-                <div className="relative grid h-24 w-24 place-items-center overflow-hidden rounded-3xl bg-white p-2 shadow-glow ring-1 ring-white/30">
-                  <img src="/logo-icon.png" alt="Tools-Linux" className="h-full w-full object-contain" />
-                </div>
-              </div>
-
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-500/30 bg-brand-500/10 px-3 py-1 text-[11px] font-medium text-brand-300">
-                <Sparkles size={12} />
-                Première configuration · ~1 minute
-              </span>
-
-              <h1 className="mt-4 bg-gradient-to-b from-white to-ink-300 bg-clip-text text-4xl font-bold tracking-tight text-transparent sm:text-5xl">
-                Bonjour.
-              </h1>
-              <p className="mt-3 max-w-md text-sm leading-relaxed text-ink-300">
-                Préparons ton panneau <strong className="text-white">Linux-Monitor</strong> étape par étape :
-                apparence, sécurité d&apos;accès, alertes Discord, surveillance des commandes sensibles et modules.
-              </p>
-
-              {/* Detected Server Pill Card */}
-              <div className="mt-7 grid w-full grid-cols-1 gap-2.5 rounded-2xl border border-ink-700/60 bg-ink-950/60 p-4 text-left sm:grid-cols-3">
-                <div className="flex items-center gap-2.5">
-                  <Server size={16} className="shrink-0 text-brand-300" />
-                  <div className="min-w-0">
-                    <p className="text-[10px] uppercase tracking-wider text-ink-500">Serveur détecté</p>
-                    <p className="truncate font-mono text-xs font-semibold text-white">
-                      {setupInfo?.hostname || 'Linux Server'}
-                    </p>
+            >
+              {step.id === 'welcome' && (
+                <>
+                  <h1 ref={titleRef} tabIndex={-1} className="figure text-5xl focus:outline-none md:text-6xl">
+                    Bonjour.
+                  </h1>
+                  <p className="mt-5 max-w-[52ch] text-lg text-fg-2">
+                    Préparons votre panneau Linux-Monitor : apparence, mot de passe, alertes Discord, commandes sensibles
+                    et modules. Comptez environ une minute.
+                  </p>
+                  <div className="mt-10 border-t border-line pt-6">
+                    <FactGrid
+                      className="gap-y-5 sm:grid-cols-3"
+                      rows={[
+                        { label: 'Serveur détecté', value: setupInfo?.hostname || 'Serveur Linux' },
+                        { label: 'Système', value: setupInfo?.os || 'Linux' },
+                        {
+                          label: 'Versions',
+                          value: `Panel ${PANEL_VERSION}, API ${setupInfo?.apiVersion || PANEL_VERSION}`,
+                        },
+                      ]}
+                    />
                   </div>
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[10px] uppercase tracking-wider text-ink-500">Système</p>
-                  <p className="truncate text-xs text-ink-200">{setupInfo?.os || 'Linux'}</p>
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[10px] uppercase tracking-wider text-ink-500">Versions</p>
-                  <p className="truncate font-mono text-xs text-brand-300">
-                    Panel {PANEL_VERSION} · API {setupInfo?.apiVersion || PANEL_VERSION}
-                  </p>
-                </div>
-              </div>
+                </>
+              )}
 
-              <button
-                type="button"
-                onClick={handleNext}
-                className="btn btn-primary mt-8 w-full justify-center rounded-2xl py-3.5 text-sm font-semibold sm:w-auto sm:px-10"
-              >
-                Commencer la configuration
-                <ArrowRight size={16} />
-              </button>
-            </div>
-          )}
-
-          {/* STEP 2: APPEARANCE */}
-          {step.id === 'appearance' && (
-            <div className="space-y-6">
-              <StepHeader
-                icon={<Palette size={22} className="text-brand-300" />}
-                title="Choisis ton apparence"
-                subtitle="Sélectionne l'ambiance visuelle de ton tableau de bord. L'aperçu s'applique instantanément."
-              />
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                {(
-                  [
-                    {
-                      id: 'dark',
-                      title: 'Sombre Émeraude',
-                      desc: 'Contraste équilibré avec accents vert émeraude',
-                      bg: 'bg-[#070b14]',
-                      card: 'bg-[#101726]',
-                      accent: 'bg-emerald-500',
-                      bar: 'from-emerald-500 to-cyan-500',
-                    },
-                    {
-                      id: 'midnight',
-                      title: 'Minuit Saphir',
-                      desc: 'Noir profond bleuté, idéal pour les écrans OLED',
-                      bg: 'bg-[#03060f]',
-                      card: 'bg-[#0b1224]',
-                      accent: 'bg-sky-400',
-                      bar: 'from-sky-400 to-indigo-400',
-                    },
-                  ] as const
-                ).map((t) => {
-                  const selected = theme === t.id;
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => selectTheme(t.id)}
-                      className={`group relative flex flex-col rounded-2xl border p-4 text-left transition ${
-                        selected
-                          ? 'border-brand-400 bg-brand-500/10 ring-2 ring-brand-500/30'
-                          : 'border-ink-700/70 bg-ink-950/50 hover:border-ink-600'
-                      }`}
+              {step.id === 'appearance' && (
+                <>
+                  <StepTitle ref={titleRef} title="Choisissez l'apparence">
+                    L&apos;aperçu s&apos;applique tout de suite. Vous pourrez en changer dans les Paramètres.
+                  </StepTitle>
+                  <ThemePicker value={theme} onChange={selectTheme} />
+                  <Group>
+                    <SettingRow
+                      title="Alertes dans le panel"
+                      hint="La cloche signale en direct les seuils dépassés et les services en échec."
                     >
-                      {/* Mini Dashboard Preview */}
-                      <div className={`mb-4 overflow-hidden rounded-xl border border-ink-800 p-3 ${t.bg}`}>
-                        <div className="flex gap-2">
-                          <div className={`w-10 space-y-1.5 rounded-lg p-1.5 ${t.card}`}>
-                            <div className={`h-1.5 w-6 rounded-full ${t.accent}`} />
-                            <div className="h-1 w-5 rounded-full bg-ink-700" />
-                            <div className="h-1 w-4 rounded-full bg-ink-800" />
-                            <div className="h-1 w-5 rounded-full bg-ink-800" />
-                          </div>
-                          <div className="flex-1 space-y-2">
-                            <div className="grid grid-cols-2 gap-1.5">
-                              <div className={`h-7 rounded-lg p-1.5 ${t.card}`}>
-                                <div className="h-1 w-6 rounded-full bg-ink-600" />
-                                <div className={`mt-1.5 h-1.5 w-10 rounded-full ${t.accent}`} />
-                              </div>
-                              <div className={`h-7 rounded-lg p-1.5 ${t.card}`}>
-                                <div className="h-1 w-6 rounded-full bg-ink-600" />
-                                <div className="mt-1.5 h-1.5 w-8 rounded-full bg-sky-400/80" />
-                              </div>
-                            </div>
-                            <div className={`h-9 rounded-lg p-2 ${t.card}`}>
-                              <div className={`h-full w-full rounded bg-gradient-to-r opacity-30 ${t.bar}`} />
-                            </div>
-                          </div>
-                        </div>
-                      </div>
+                      <Switch
+                        checked={uiNotifications}
+                        onChange={setUiNotifications}
+                        label="Afficher les alertes dans le panel"
+                      />
+                    </SettingRow>
+                  </Group>
+                </>
+              )}
 
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="text-sm font-semibold text-white">{t.title}</p>
-                          <p className="mt-0.5 text-xs text-ink-400">{t.desc}</p>
-                        </div>
-                        <span
-                          className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border transition ${
-                            selected
-                              ? 'border-brand-400 bg-brand-500 text-ink-950'
-                              : 'border-ink-600 bg-transparent'
-                          }`}
-                        >
-                          {selected && <Check size={12} strokeWidth={3} />}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="flex items-center justify-between rounded-2xl border border-ink-700/60 bg-ink-950/50 px-4 py-3.5">
-                <div>
-                  <p className="text-sm font-medium text-white">Alertes visuelles dans le panel</p>
-                  <p className="text-xs text-ink-400">
-                    Afficher la cloche de notifications en temps réel lorsque CPU/RAM/Disque dépassent tes seuils.
-                  </p>
-                </div>
-                <WizardSwitch value={uiNotifications} onChange={setUiNotifications} />
-              </div>
-            </div>
-          )}
-
-          {/* STEP 3: SECURITY / LOCK SCREEN */}
-          {step.id === 'security' && (
-            <div className="space-y-5">
-              <StepHeader
-                icon={<Lock size={22} className="text-brand-300" />}
-                title="Sécurise l'accès au panel"
-                subtitle="Comme le code de verrouillage de ton téléphone : sans ce mot de passe, personne n'entre dans le panel."
-              />
-
-              <div className="space-y-3 rounded-2xl border border-ink-700/60 bg-ink-950/50 p-4">
-                <div>
-                  <label className="block text-xs font-medium text-ink-200">Identifiant administrateur</label>
-                  <input
-                    type="text"
-                    autoComplete="username"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="admin"
-                    className="input mt-1.5 rounded-xl"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="block text-xs font-medium text-ink-200">
-                      Mot de passe (min. 8 car.)
-                    </label>
-                    <div className="relative mt-1.5">
+              {step.id === 'security' && (
+                <>
+                  <StepTitle ref={titleRef} title="Protégez l'accès au panel">
+                    Sans ce mot de passe, personne n&apos;entre. Gardez-le : il est aussi demandé pour redémarrer ou
+                    éteindre le serveur.
+                  </StepTitle>
+                  <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2">
+                    <Field label="Identifiant administrateur" className="sm:col-span-2">
                       <input
-                        type={showPwd ? 'text' : 'password'}
+                        type="text"
+                        autoComplete="username"
+                        value={username}
+                        onChange={(e) => setUsername(e.target.value)}
+                        placeholder="admin"
+                        className="input"
+                      />
+                    </Field>
+                    <Field label="Mot de passe" hint="8 caractères au minimum">
+                      <PasswordInput
                         autoComplete="new-password"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        placeholder="••••••••••••"
-                        className="input rounded-xl pr-9"
+                        visible={showPwd}
+                        onVisibleChange={setShowPwd}
                       />
-                      <button
-                        type="button"
-                        onClick={() => setShowPwd((v) => !v)}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-400 hover:text-white"
-                      >
-                        {showPwd ? <EyeOff size={15} /> : <Eye size={15} />}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-ink-200">Confirmer le mot de passe</label>
-                    <input
-                      type={showPwd ? 'text' : 'password'}
-                      autoComplete="new-password"
-                      value={passwordConfirm}
-                      onChange={(e) => setPasswordConfirm(e.target.value)}
-                      placeholder="••••••••••••"
-                      className="input mt-1.5 rounded-xl"
-                    />
-                  </div>
-                </div>
-
-                {password && (
-                  <div className="space-y-1.5 pt-1">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-ink-400">Robustesse du mot de passe</span>
-                      <span className="font-semibold text-ink-200">{pwdStrength.label}</span>
-                    </div>
-                    <div className="grid grid-cols-4 gap-1.5">
-                      {[1, 2, 3, 4].map((lvl) => (
-                        <div
-                          key={lvl}
-                          className={`h-1.5 rounded-full transition-all ${
-                            pwdStrength.score >= lvl ? pwdStrength.color : 'bg-ink-800'
-                          }`}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* STEP 4: DISCORD WEBHOOK & THRESHOLDS */}
-          {step.id === 'discord' && (
-            <div className="space-y-5">
-              <StepHeader
-                icon={<BellRing size={22} className="text-brand-300" />}
-                title="Notifications Discord & Seuils"
-                subtitle="Connecte un webhook Discord pour recevoir des embeds en temps réel si le serveur chauffe ou sature."
-              />
-
-              <div className="space-y-3 rounded-2xl border border-ink-700/60 bg-ink-950/50 p-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium text-white">Activer les alertes seuils Discord</span>
-                  <WizardSwitch value={discordEnabled} onChange={setDiscordEnabled} />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-ink-300">URL du Webhook Discord</label>
-                  <div className="mt-1.5 flex gap-2">
-                    <input
-                      type="url"
-                      value={webhookUrl}
-                      onChange={(e) => {
-                        setWebhookUrl(e.target.value);
-                        if (!discordEnabled && e.target.value.startsWith('https://discord')) {
-                          setDiscordEnabled(true);
-                        }
-                      }}
-                      placeholder="https://discord.com/api/webhooks/..."
-                      className="input rounded-xl font-mono text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void handleTestWebhook()}
-                      disabled={testingWebhook || !webhookUrl.trim()}
-                      className="btn btn-ghost shrink-0 rounded-xl border border-ink-700 px-3 text-xs disabled:opacity-40"
-                    >
-                      {testingWebhook ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-                      Tester
-                    </button>
-                  </div>
-                </div>
-
-                {webhookFeedback && (
-                  <div
-                    className={`rounded-xl border px-3 py-2 text-xs ${
-                      webhookFeedback.ok
-                        ? 'border-brand-500/30 bg-brand-500/10 text-brand-200'
-                        : 'border-err-500/30 bg-err-500/10 text-err-300'
-                    }`}
-                  >
-                    {webhookFeedback.text}
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
-                  <label className="flex items-center gap-2 text-ink-300 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={notifyFailedServices}
-                      onChange={(e) => setNotifyFailedServices(e.target.checked)}
-                      className="accent-brand-500"
-                    />
-                    Alerter immédiatement si un service systemd échoue
-                  </label>
-
-                  <select
-                    value={cooldownMinutes}
-                    onChange={(e) => setCooldownMinutes(Number(e.target.value))}
-                    className="rounded-lg border border-ink-700 bg-ink-900 px-2.5 py-1 font-mono text-xs text-ink-200"
-                  >
-                    <option value={1}>Cooldown 1 min</option>
-                    <option value={5}>Cooldown 5 min</option>
-                    <option value={15}>Cooldown 15 min</option>
-                    <option value={30}>Cooldown 30 min</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Threshold Presets + Sliders */}
-              <div className="space-y-3">
-                <div className="grid grid-cols-3 gap-2">
-                  {(Object.keys(THRESHOLD_PRESETS) as ThresholdPreset[]).map((key) => {
-                    const p = THRESHOLD_PRESETS[key];
-                    const active =
-                      thresholds.cpu === p.cpu &&
-                      thresholds.memory === p.memory &&
-                      thresholds.disk === p.disk;
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => applyPreset(key)}
-                        className={`rounded-xl border px-3 py-2 text-left transition ${
-                          active
-                            ? 'border-brand-400 bg-brand-500/10 text-white'
-                            : 'border-ink-700/60 bg-ink-950/40 text-ink-300 hover:border-ink-600'
-                        }`}
-                      >
-                        <p className="text-xs font-semibold">{p.label}</p>
-                        <p className="text-[10px] text-ink-400">{p.desc}</p>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <CompactSlider
-                    label="CPU"
-                    unit="%"
-                    value={thresholds.cpu}
-                    onChange={(v) => setThresholds((t) => ({ ...t, cpu: v }))}
-                  />
-                  <CompactSlider
-                    label="RAM"
-                    unit="%"
-                    value={thresholds.memory}
-                    onChange={(v) => setThresholds((t) => ({ ...t, memory: v }))}
-                  />
-                  <CompactSlider
-                    label="Disque"
-                    unit="%"
-                    value={thresholds.disk}
-                    onChange={(v) => setThresholds((t) => ({ ...t, disk: v }))}
-                  />
-                  <CompactSlider
-                    label="Température"
-                    unit="°C"
-                    value={thresholds.temp}
-                    onChange={(v) => setThresholds((t) => ({ ...t, temp: v }))}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* STEP 5: SENSITIVE COMMANDS & DAILY DIGEST */}
-          {step.id === 'protection' && (
-            <div className="space-y-5">
-              <StepHeader
-                icon={<ShieldAlert size={22} className="text-err-400" />}
-                title="Protection proactive & Rapport matinal"
-                subtitle="Surveille automatiquement les commandes critiques sur la machine et reçois un bilan quotidien."
-              />
-
-              {/* Sensitive commands card */}
-              <div className="space-y-3 rounded-2xl border border-ink-700/60 bg-ink-950/50 p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-semibold text-white">Alertes sur commandes sensibles</p>
-                    <p className="text-xs text-ink-400">
-                      Détecte les commandes critiques avec masquage automatique des mots de passe/tokens.
-                    </p>
-                  </div>
-                  <WizardSwitch value={sensitiveEnabled} onChange={setSensitiveEnabled} />
-                </div>
-
-                {sensitiveEnabled && (
-                  <>
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {['rm -rf', 'passwd', 'useradd', 'chmod 777', 'sudo su', 'visudo', 'curl | sh', 'ufw disable'].map(
-                        (cmd) => (
-                          <span
-                            key={cmd}
-                            className="rounded-lg border border-err-500/25 bg-err-500/10 px-2 py-0.5 font-mono text-[11px] text-err-300"
-                          >
-                            {cmd}
-                          </span>
-                        )
-                      )}
-                    </div>
-
-                    <div className="flex items-center justify-between border-t border-ink-800 pt-2.5 text-xs">
-                      <span className="text-ink-300">Surveiller tous les comptes Linux (+ root)</span>
-                      <WizardSwitch value={monitorAllAccounts} onChange={setMonitorAllAccounts} />
-                    </div>
-
-                    {!monitorAllAccounts && (
+                    </Field>
+                    <Field label="Confirmer le mot de passe">
                       <input
-                        value={accountsText}
-                        onChange={(e) => setAccountsText(e.target.value)}
-                        placeholder="Comptes séparés par virgule (ex: root, ubuntu)"
-                        className="input rounded-xl py-1.5 font-mono text-xs"
+                        type={showPwd ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        value={passwordConfirm}
+                        onChange={(e) => setPasswordConfirm(e.target.value)}
+                        placeholder="••••••••"
+                        className="input"
                       />
-                    )}
-                  </>
-                )}
-              </div>
-
-              {/* Daily Digest card */}
-              <div className="space-y-3 rounded-2xl border border-ink-700/60 bg-ink-950/50 p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-start gap-2.5">
-                    <CalendarClock size={18} className="mt-0.5 shrink-0 text-accent-400" />
-                    <div>
-                      <p className="text-sm font-semibold text-white">Rapport quotidien Discord (Daily Digest)</p>
-                      <p className="text-xs text-ink-400">
-                        Embed matinal : uptime, pics CPU/RAM 24h, disque libre, paquets apt, SSH-Monitor & audit.
-                      </p>
-                    </div>
+                    </Field>
                   </div>
-                  <WizardSwitch value={digestEnabled} onChange={setDigestEnabled} />
-                </div>
-
-                {digestEnabled && (
-                  <div className="space-y-3 border-t border-ink-800 pt-3">
-                    <div>
-                      <div className="flex items-center justify-between text-xs">
-                        <label className="font-medium text-ink-200">1. Choisis ton fuseau horaire</label>
-                        <span className="font-mono text-[11px] text-brand-300">
-                          Maintenant : {formatCurrentTimeInTz(digestTimeZone)}
-                        </span>
-                      </div>
-                      <select
-                        value={digestTimeZone}
-                        onChange={(e) => setDigestTimeZone(e.target.value)}
-                        className="mt-1.5 w-full rounded-xl border border-ink-700 bg-ink-900 px-3 py-2 text-xs text-ink-100 focus:border-brand-500 focus:outline-none"
-                      >
-                        {getTimeZoneOptions(digestTimeZone).map((tz) => (
-                          <option key={tz.id} value={tz.id}>
-                            {tz.label}
-                          </option>
-                        ))}
-                      </select>
+                  {password && (
+                    <div className="mt-6 flex items-center gap-4" role="status">
+                      <span className="shrink-0 text-sm text-fg-2">Robustesse</span>
+                      <TickMeter value={pwdStrength.score * 25} hue={pwdStrength.hue} severity={false} className="h-3" />
+                      <span className="w-16 shrink-0 text-right text-sm font-semibold">{pwdStrength.label}</span>
                     </div>
+                  )}
+                </>
+              )}
 
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <span className="mr-1 text-xs text-ink-300">2. Heure :</span>
-                        {[7, 8, 9].map((h) => (
-                          <button
-                            key={h}
-                            type="button"
-                            onClick={() => {
-                              setDigestHour(h);
-                              setDigestMinute(0);
-                            }}
-                            className={`rounded-lg px-2.5 py-1 font-mono text-xs transition ${
-                              digestHour === h && digestMinute === 0
-                                ? 'bg-brand-500 font-semibold text-ink-950'
-                                : 'border border-ink-700 bg-ink-900 text-ink-300 hover:text-white'
-                            }`}
-                          >
-                            {String(h).padStart(2, '0')}:00
-                          </button>
-                        ))}
-                      </div>
-
-                      <div className="flex items-center gap-1.5">
-                        <select
-                          value={digestHour}
-                          onChange={(e) => setDigestHour(Number(e.target.value))}
-                          className="rounded-lg border border-ink-700 bg-ink-900 px-2 py-1 font-mono text-xs text-ink-100"
-                        >
-                          {Array.from({ length: 24 }, (_, h) => (
-                            <option key={h} value={h}>
-                              {String(h).padStart(2, '0')}h
-                            </option>
-                          ))}
-                        </select>
-                        <select
-                          value={digestMinute}
-                          onChange={(e) => setDigestMinute(Number(e.target.value))}
-                          className="rounded-lg border border-ink-700 bg-ink-900 px-2 py-1 font-mono text-xs text-ink-100"
-                        >
-                          {[0, 15, 30, 45].map((m) => (
-                            <option key={m} value={m}>
-                              :{String(m).padStart(2, '0')}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* STEP 6: MODULES (TOUS LES MODULES TOOLS-LINUX) */}
-          {step.id === 'modules' && (
-            <div className="space-y-4">
-              <StepHeader
-                icon={<Blocks size={22} className="text-accent-400" />}
-                title="Modules Tools-Linux"
-                subtitle="Sélectionne les extensions à installer automatiquement au lancement (chaque module aura sa propre catégorie dans le menu)."
-              />
-
-              <div className="space-y-3">
-                {availableModules.map((mod) => {
-                  const isSelected = selectedModules.includes(mod.id);
-                  const modMeta =
-                    mod.id === 'backup-restore'
-                      ? {
-                          icon: <HardDrive size={20} />,
-                          badgeCls: 'bg-accent-500/15 text-accent-300 ring-accent-500/30',
-                        }
-                      : mod.id === 'system-updates'
-                        ? {
-                            icon: <Clock3 size={20} />,
-                            badgeCls: 'bg-warn-500/15 text-warn-300 ring-warn-500/30',
+              {step.id === 'discord' && (
+                <>
+                  <StepTitle ref={titleRef} title="Alertes Discord">
+                    Un message quand le serveur sature, chauffe ou perd un service. Vous pouvez passer cette étape.
+                  </StepTitle>
+                  <Field label="Adresse du webhook">
+                    <span className="flex gap-2">
+                      <input
+                        type="url"
+                        value={webhookUrl}
+                        onChange={(e) => {
+                          setWebhookUrl(e.target.value);
+                          if (!discordEnabled && e.target.value.startsWith('https://discord')) {
+                            setDiscordEnabled(true);
                           }
-                        : {
-                            icon: <Shield size={20} />,
-                            badgeCls: 'bg-brand-500/15 text-brand-300 ring-brand-500/30',
-                          };
+                        }}
+                        placeholder="https://discord.com/api/webhooks/…"
+                        className="input min-w-0 font-mono text-sm"
+                      />
+                      <Button
+                        icon={Send}
+                        loading={testingWebhook}
+                        disabled={!webhookUrl.trim()}
+                        onClick={() => void handleTestWebhook()}
+                      >
+                        Tester
+                      </Button>
+                    </span>
+                  </Field>
+                  {webhookFeedback && (
+                    <Notice tone={webhookFeedback.ok ? 'ok' : 'crit'} className="mt-4">
+                      {webhookFeedback.text}
+                    </Notice>
+                  )}
+                  <Group>
+                    <SettingRow title="Seuils dépassés" hint="Processeur, mémoire, disque et température.">
+                      <Switch
+                        checked={discordEnabled}
+                        onChange={setDiscordEnabled}
+                        label="Alerter quand un seuil est dépassé"
+                      />
+                    </SettingRow>
+                    <SettingRow title="Services en échec" hint="Dès qu'un service systemd tombe.">
+                      <Switch
+                        checked={notifyFailedServices}
+                        onChange={setNotifyFailedServices}
+                        label="Alerter si un service systemd échoue"
+                      />
+                    </SettingRow>
+                    <SettingRow title="Délai entre deux alertes" hint="Évite de recevoir la même alerte en boucle.">
+                      <CooldownSelect value={cooldownMinutes} onChange={setCooldownMinutes} />
+                    </SettingRow>
+                  </Group>
+                  <Group title="Seuils">
+                    <div role="group" aria-label="Réglages prêts à l'emploi" className="mb-7 grid gap-3 sm:grid-cols-3">
+                      {(Object.keys(THRESHOLD_PRESETS) as ThresholdPreset[]).map((key) => {
+                        const p = THRESHOLD_PRESETS[key];
+                        return (
+                          <ChoiceCard
+                            key={key}
+                            title={p.label}
+                            hint={p.desc}
+                            active={
+                              thresholds.cpu === p.cpu && thresholds.memory === p.memory && thresholds.disk === p.disk
+                            }
+                            onClick={() => applyPreset(key)}
+                          />
+                        );
+                      })}
+                    </div>
+                    <ThresholdSliders
+                      values={thresholds}
+                      onChange={(change) => setThresholds((t) => ({ ...t, ...change }))}
+                    />
+                  </Group>
+                </>
+              )}
 
-                  return (
-                    <button
-                      key={mod.id}
-                      type="button"
-                      disabled={mod.installed}
-                      onClick={() => toggleModule(mod.id)}
-                      className={`flex w-full items-start justify-between gap-4 rounded-2xl border p-4 text-left transition ${
-                        mod.installed
-                          ? 'border-brand-500/35 bg-brand-500/5 cursor-default'
-                          : isSelected
-                            ? 'border-brand-400 bg-brand-500/10 ring-2 ring-brand-500/30'
-                            : 'border-ink-700/70 bg-ink-950/50 hover:border-ink-600'
-                      }`}
-                    >
-                      <div className="flex items-start gap-3.5">
-                        <div
-                          className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl ring-1 ring-inset ${modMeta.badgeCls}`}
-                        >
-                          {modMeta.icon}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-semibold text-white">{mod.name}</span>
-                            <span className="rounded-full bg-ink-800 px-2 py-0.5 text-[10px] text-ink-300">
-                              {mod.category}
-                            </span>
-                            <span className="hidden rounded-full bg-ink-900 px-2 py-0.5 font-mono text-[10px] text-ink-400 sm:inline">
-                              {mod.repo}
-                            </span>
-                            {mod.installed && (
-                              <span className="chip bg-brand-500/15 py-0.5 text-[10px] text-brand-300 ring-1 ring-inset ring-brand-500/30">
-                                <CheckCircle2 size={11} /> Déjà installé
-                              </span>
-                            )}
-                          </div>
-                          <p className="mt-1 text-xs leading-relaxed text-ink-300">{mod.description}</p>
-                        </div>
+              {step.id === 'protection' && (
+                <>
+                  <StepTitle ref={titleRef} title="Protection et rapport quotidien">
+                    Le panel surveille les commandes à risque tapées sur la machine, et peut vous envoyer un bilan chaque
+                    jour.
+                  </StepTitle>
+                  <SettingRow
+                    title="Commandes sensibles"
+                    hint="Chaque commande détectée est inscrite à l'audit et envoyée sur Discord. Mots de passe et jetons sont masqués."
+                  >
+                    <Switch
+                      checked={sensitiveEnabled}
+                      onChange={setSensitiveEnabled}
+                      label="Surveiller les commandes sensibles"
+                    />
+                  </SettingRow>
+                  {sensitiveEnabled && (
+                    <>
+                      <p className="flex flex-wrap gap-1.5" aria-label="Exemples de commandes surveillées">
+                        {SENSITIVE_EXAMPLES.map((cmd) => (
+                          <code key={cmd} className="code text-xs text-fg-2">
+                            {cmd}
+                          </code>
+                        ))}
+                      </p>
+                      <div className="mt-5">
+                        <SettingRow title="Tous les comptes Linux" hint="Root compris. Sinon, seulement ceux que vous listez.">
+                          <Switch
+                            checked={monitorAllAccounts}
+                            onChange={setMonitorAllAccounts}
+                            label="Surveiller tous les comptes Linux"
+                          />
+                        </SettingRow>
                       </div>
-
-                      {!mod.installed && (
-                        <span
-                          className={`mt-1 grid h-6 w-6 shrink-0 place-items-center rounded-full border transition ${
-                            isSelected
-                              ? 'border-brand-400 bg-brand-500 text-ink-950'
-                              : 'border-ink-600 bg-transparent'
-                          }`}
-                        >
-                          {isSelected && <Check size={14} strokeWidth={3} />}
-                        </span>
+                      {!monitorAllAccounts && (
+                        <Field label="Comptes surveillés" hint="Séparés par des virgules" className="mt-4">
+                          <input
+                            value={accountsText}
+                            onChange={(e) => setAccountsText(e.target.value)}
+                            placeholder="root, ubuntu"
+                            className="input font-mono text-sm"
+                          />
+                        </Field>
                       )}
-                    </button>
-                  );
-                })}
-              </div>
+                    </>
+                  )}
+                  <Group>
+                    <SettingRow
+                      title="Rapport quotidien sur Discord"
+                      hint="Uptime, pics de CPU et de mémoire sur 24 h, disque libre, paquets apt, SSH Monitor et audit."
+                    >
+                      <Switch
+                        checked={digestEnabled}
+                        onChange={setDigestEnabled}
+                        label="Envoyer un rapport chaque jour"
+                      />
+                    </SettingRow>
+                    {digestEnabled && (
+                      <div className="mt-5">
+                        <DigestSchedule
+                          timeZone={digestTimeZone}
+                          hour={digestHour}
+                          minute={digestMinute}
+                          onTimeZone={setDigestTimeZone}
+                          onTime={(hour, minute) => {
+                            setDigestHour(hour);
+                            setDigestMinute(minute);
+                          }}
+                        />
+                      </div>
+                    )}
+                  </Group>
+                </>
+              )}
 
-              <p className="text-center text-xs text-ink-400">
-                {selectedModules.length > 0 ? (
-                  <>
-                    <strong className="text-brand-300">{selectedModules.length} module(s)</strong> sélectionné(s) pour
-                    installation au lancement · modifiable ensuite dans <strong className="text-ink-200">Modules</strong>.
-                  </>
-                ) : (
-                  <>
-                    Tu pourras toujours installer, configurer ou désinstaller tes modules à tout moment depuis l&apos;onglet{' '}
-                    <strong className="text-ink-200">Modules</strong>.
-                  </>
-                )}
-              </p>
-            </div>
-          )}
+              {step.id === 'modules' && (
+                <>
+                  <StepTitle ref={titleRef} title="Modules Tools-Linux">
+                    Ceux que vous cochez s&apos;installent au lancement. Vous pourrez en ajouter ou en retirer à tout
+                    moment depuis la page Modules.
+                  </StepTitle>
+                  <div role="group" aria-label="Modules à installer" className="grid gap-3">
+                    {availableModules.map((mod) => {
+                      const Icon = NAV[mod.id as Route]?.icon ?? Blocks;
+                      return (
+                        <ChoiceCard
+                          key={mod.id}
+                          active={mod.installed || selectedModules.includes(mod.id)}
+                          disabled={mod.installed}
+                          onClick={() => toggleModule(mod.id)}
+                          title={
+                            <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                              <Icon size={17} className="shrink-0 text-fg-2" />
+                              {mod.name}
+                              <Tag tone={mod.installed ? 'ok' : 'neutral'}>
+                                {mod.installed ? 'Déjà installé' : mod.category}
+                              </Tag>
+                            </span>
+                          }
+                          hint={
+                            <>
+                              {mod.description}
+                              <span className="mt-1 block font-mono text-xs text-fg-3">{mod.repo}</span>
+                            </>
+                          }
+                        />
+                      );
+                    })}
+                  </div>
+                </>
+              )}
 
-          {/* STEP 7: READY SUMMARY */}
-          {step.id === 'ready' && (
-            <div className="space-y-6">
-              <div className="flex flex-col items-center text-center">
-                <div className="grid h-16 w-16 place-items-center rounded-3xl bg-brand-500/15 text-brand-300 ring-1 ring-inset ring-brand-400/40 shadow-glow">
-                  <CheckCircle2 size={32} />
-                </div>
-                <h2 className="mt-4 text-2xl font-bold text-white">Tout est prêt !</h2>
-                <p className="mt-1 text-sm text-ink-400">
-                  Vérifie tes choix ci-dessous puis lance ton panneau Linux-Monitor.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                <SummaryItem
-                  label="Apparence"
-                  value={theme === 'dark' ? 'Sombre Émeraude' : 'Minuit Saphir'}
-                  ok
-                />
-                <SummaryItem
-                  label="Compte administrateur"
-                  value={username.trim()}
-                  ok
-                />
-                <SummaryItem
-                  label="Alertes Discord"
-                  value={
-                    webhookUrl.trim()
-                      ? discordEnabled
-                        ? `Actives (CPU ${thresholds.cpu}% / RAM ${thresholds.memory}%)`
-                        : 'Webhook enregistré (seuils off)'
-                      : 'Non configuré'
-                  }
-                  ok={Boolean(webhookUrl.trim())}
-                />
-                <SummaryItem
-                  label="Commandes sensibles"
-                  value={sensitiveEnabled ? 'Surveillance active (12 règles)' : 'Désactivée'}
-                  ok={sensitiveEnabled}
-                />
-                <SummaryItem
-                  label="Rapport quotidien"
-                  value={
-                    digestEnabled
-                      ? `${String(digestHour).padStart(2, '0')}:${String(digestMinute).padStart(2, '0')} (${digestTimeZone})`
-                      : 'Désactivé'
-                  }
-                  ok={digestEnabled}
-                />
-                <SummaryItem
-                  label="Modules Tools-Linux"
-                  value={(() => {
-                    const installedNames = availableModules.filter((m) => m.installed).map((m) => m.name);
-                    const toInstallNames = availableModules
-                      .filter((m) => !m.installed && selectedModules.includes(m.id))
-                      .map((m) => m.name);
-                    if (toInstallNames.length > 0) return `Installation : ${toInstallNames.join(', ')}`;
-                    if (installedNames.length > 0) return `Déjà installés : ${installedNames.join(', ')}`;
-                    return 'Aucun sélectionné';
-                  })()}
-                  ok={selectedModules.length > 0 || availableModules.some((m) => m.installed)}
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Error banner */}
-          {stepError && (
-            <div className="mt-5 rounded-xl border border-err-500/35 bg-err-500/10 px-4 py-2.5 text-xs text-err-300">
-              {stepError}
-            </div>
-          )}
-
-          {/* Footer Navigation (Steps 2..7) */}
-          {step.id !== 'welcome' && (
-            <div className="mt-8 flex items-center justify-between gap-3 border-t border-ink-800/80 pt-5">
-              <button
-                type="button"
-                onClick={handleBack}
-                disabled={submitting}
-                className="btn btn-ghost rounded-xl border border-ink-700/70 px-4 py-2.5 text-xs"
-              >
-                <ArrowLeft size={15} />
-                Précédent
-              </button>
-
-              {step.id !== 'ready' ? (
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  className="btn btn-primary rounded-xl px-6 py-2.5 text-xs font-semibold"
-                >
-                  Continuer
-                  <ArrowRight size={15} />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void handleComplete()}
-                  disabled={submitting}
-                  className="btn btn-primary rounded-xl px-6 py-2.5 text-xs font-semibold disabled:opacity-50"
-                >
-                  {submitting ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
-                  {submitting ? 'Application…' : 'Terminer et ouvrir le panel'}
-                </button>
+              {step.id === 'ready' && (
+                <>
+                  <StepTitle ref={titleRef} title="Tout est prêt">
+                    Vérifiez vos choix, puis ouvrez le panel. Tout reste modifiable dans les Paramètres.
+                  </StepTitle>
+                  <Facts
+                    rows={summary.map(({ label, value, on }) => ({
+                      label,
+                      value: (
+                        <span className="inline-flex items-baseline gap-2.5">
+                          {on && <Check size={15} className="shrink-0 translate-y-0.5 text-ok" />}
+                          <span className={on ? '' : 'text-fg-2'}>{value}</span>
+                        </span>
+                      ),
+                    }))}
+                  />
+                  <p className="mt-8 text-sm text-fg-2">
+                    Vos réglages restent sur ce serveur, dans des fichiers que lui seul peut lire (
+                    <code className="code">chmod 600</code>).
+                  </p>
+                </>
               )}
             </div>
-          )}
+          </main>
+
+          <footer className="border-t border-line">
+            <div className="mx-auto w-full max-w-2xl px-[18px] py-4 md:px-7">
+              {stepError && (
+                <Notice tone="crit" className="mb-4">
+                  {stepError}
+                </Notice>
+              )}
+              <div className="flex items-center justify-between gap-3">
+                {step.id === 'welcome' ? (
+                  <Status tone="ok" className="text-sm text-fg-2">
+                    Serveur prêt
+                  </Status>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    icon={ArrowLeft}
+                    disabled={submitting}
+                    onClick={() => goBackTo(stepIndex - 1)}
+                    className="-ml-3.5"
+                  >
+                    Précédent
+                  </Button>
+                )}
+                <Button type="submit" variant="primary" className="h-10 px-5" loading={submitting}>
+                  {step.id === 'welcome' && 'Commencer'}
+                  {step.id === 'ready' && (submitting ? 'Application…' : 'Terminer et ouvrir le panel')}
+                  {step.id !== 'welcome' && step.id !== 'ready' && 'Continuer'}
+                  {step.id !== 'ready' && <ArrowRight size={16} />}
+                </Button>
+              </div>
+            </div>
+          </footer>
         </div>
-      </div>
-
-      {/* Bottom subtle progress hint */}
-      <div className="relative z-10 text-center text-[11px] text-ink-500">
-        Configuration locale chiffrée (<span className="font-mono">chmod 600</span>) · {Math.round(progressPct)}%
-      </div>
+      </form>
     </div>
   );
 }
 
-function StepHeader({ icon, title, subtitle }: { icon: React.ReactNode; title: string; subtitle: string }) {
+const StepTitle = forwardRef(function StepTitle(
+  { title, children }: { title: string; children: ReactNode },
+  ref: Ref<HTMLHeadingElement>
+) {
   return (
-    <div className="flex items-start gap-3.5">
-      <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-ink-850 ring-1 ring-inset ring-ink-700">
-        {icon}
-      </div>
-      <div>
-        <h2 className="text-xl font-bold tracking-tight text-white">{title}</h2>
-        <p className="mt-1 text-xs leading-relaxed text-ink-400">{subtitle}</p>
-      </div>
+    <div className="mb-8">
+      <h1 ref={ref} tabIndex={-1} className="text-3xl font-semibold focus:outline-none">
+        {title}
+      </h1>
+      <p className="mt-2 max-w-[58ch] text-lg text-fg-2">{children}</p>
     </div>
   );
-}
+});
 
-function WizardSwitch({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+function Group({ title, children }: { title?: string; children: ReactNode }) {
   return (
-    <button
-      type="button"
-      onClick={() => onChange(!value)}
-      className={`relative h-6 w-11 shrink-0 rounded-full transition ${value ? 'bg-brand-500' : 'bg-ink-700'}`}
-    >
-      <span
-        className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
-          value ? 'left-[22px]' : 'left-0.5'
-        }`}
-      />
-    </button>
-  );
-}
-
-function CompactSlider({
-  label,
-  unit,
-  value,
-  onChange,
-}: {
-  label: string;
-  unit: string;
-  value: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <div className="rounded-xl border border-ink-700/60 bg-ink-950/50 px-3 py-2">
-      <div className="flex items-center justify-between text-xs">
-        <span className="text-ink-300">{label}</span>
-        <span className="font-mono font-semibold text-brand-300">
-          {value}
-          {unit}
-        </span>
-      </div>
-      <input
-        type="range"
-        min={50}
-        max={100}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="mt-2 w-full accent-brand-500"
-      />
-    </div>
-  );
-}
-
-function SummaryItem({ label, value, ok }: { label: string; value: string; ok: boolean }) {
-  return (
-    <div className="flex items-center justify-between gap-2 rounded-xl border border-ink-700/60 bg-ink-950/50 px-3.5 py-2.5">
-      <div className="min-w-0">
-        <p className="text-[10px] uppercase tracking-wider text-ink-500">{label}</p>
-        <p className="truncate text-xs font-medium text-ink-100">{value}</p>
-      </div>
-      <span
-        className={`grid h-5 w-5 shrink-0 place-items-center rounded-full ${
-          ok ? 'bg-brand-500/15 text-brand-300' : 'bg-ink-800 text-ink-500'
-        }`}
-      >
-        <Check size={12} />
-      </span>
-    </div>
+    <section className="mt-8 border-t border-line pt-7">
+      {title && <h2 className="mb-4 text-lg font-semibold">{title}</h2>}
+      {children}
+    </section>
   );
 }
