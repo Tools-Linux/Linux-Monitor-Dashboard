@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Blocks, Gauge, Play, RefreshCw } from 'lucide-react';
+import { ArrowDown, ArrowUp, Blocks, Gauge, Play, RefreshCw, Save } from 'lucide-react';
 import { InteractiveChart } from '../components/Charts';
 import {
   getSpeedtestDetails,
@@ -14,6 +14,7 @@ import {
   Band,
   Button,
   Empty,
+  Field,
   Figure,
   IconButton,
   Loading,
@@ -35,10 +36,27 @@ export function SpeedtestPage({ navigate }: SpeedtestPageProps) {
   const [savingCfg, setSavingCfg] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
+  const [scheduleEnabled, setScheduleEnabled] = useState(false);
+  const [intervalHours, setIntervalHours] = useState(24);
+  const [notifyDiscord, setNotifyDiscord] = useState(false);
+  const [notifyOnlyIfSlow, setNotifyOnlyIfSlow] = useState(false);
+  const [minDownloadMbps, setMinDownloadMbps] = useState(50);
+  const [discordWebhookUrl, setDiscordWebhookUrl] = useState('');
+  const [cfgSynced, setCfgSynced] = useState(false);
+
   const load = useCallback(async (force = false) => {
     try {
       const res = await getSpeedtestDetails(force);
       setData(res);
+      if (!cfgSynced) {
+        setScheduleEnabled(Boolean(res.config.scheduleEnabled));
+        setIntervalHours(res.config.intervalHours || 24);
+        setNotifyDiscord(Boolean(res.config.notifyDiscord));
+        setNotifyOnlyIfSlow(Boolean(res.config.notifyOnlyIfSlow));
+        setMinDownloadMbps(res.config.minDownloadMbps || 50);
+        setDiscordWebhookUrl(res.config.discordWebhookUrl ?? '');
+        setCfgSynced(true);
+      }
     } catch (err) {
       setFeedback({
         ok: false,
@@ -47,12 +65,13 @@ export function SpeedtestPage({ navigate }: SpeedtestPageProps) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [cfgSynced]);
 
   useEffect(() => {
     setLoading(true);
+    setCfgSynced(false);
     void load(false);
-  }, [load, activeNodeId]);
+  }, [activeNodeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!data?.testRunning) return;
@@ -67,11 +86,18 @@ export function SpeedtestPage({ navigate }: SpeedtestPageProps) {
     await load(false);
   }
 
-  async function handleConfig(scheduleEnabled: boolean, intervalHours: number) {
+  async function handleSaveConfig() {
     setSavingCfg(true);
     setFeedback(null);
     try {
-      const res = await updateSpeedtestConfig({ scheduleEnabled, intervalHours });
+      const res = await updateSpeedtestConfig({
+        scheduleEnabled,
+        intervalHours,
+        notifyDiscord,
+        notifyOnlyIfSlow,
+        minDownloadMbps: Number(minDownloadMbps) || 50,
+        discordWebhookUrl: discordWebhookUrl.trim(),
+      });
       setFeedback({ ok: res.ok, text: res.message });
       await load(false);
     } finally {
@@ -206,28 +232,96 @@ export function SpeedtestPage({ navigate }: SpeedtestPageProps) {
       </Band>
 
       <Section
-        title="Planification"
-        hint="Un test régulier montre si le débit fourni par votre hébergeur reste stable."
+        title="Planification & Alertes Discord"
+        hint="Un test régulier montre si le débit fourni par votre hébergeur reste stable et vous alerte en cas de chute."
       >
         <SettingRow title="Tests automatiques" hint="Lance un test de débit à intervalle régulier.">
           <Select
             className="w-56"
             aria-label="Intervalle entre deux tests"
             disabled={savingCfg}
-            value={data?.config.intervalHours ?? 24}
-            onChange={(e) => void handleConfig(Boolean(data?.config.scheduleEnabled), Number(e.target.value))}
+            value={intervalHours}
+            onChange={(e) => setIntervalHours(Number(e.target.value))}
           >
             <option value={6}>Toutes les 6 heures</option>
             <option value={12}>Toutes les 12 heures</option>
             <option value={24}>Une fois par jour</option>
           </Select>
           <Switch
-            checked={Boolean(data?.config.scheduleEnabled)}
-            onChange={(checked) => void handleConfig(checked, data?.config.intervalHours ?? 24)}
+            checked={scheduleEnabled}
+            onChange={setScheduleEnabled}
             label="Activer les tests automatiques"
             disabled={savingCfg}
           />
         </SettingRow>
+
+        <SettingRow
+          title="Alertes Discord"
+          hint="Envoie les résultats (Download, Upload, Ping, Jitter) ou les erreurs sur Discord."
+        >
+          <Switch
+            checked={notifyDiscord}
+            onChange={setNotifyDiscord}
+            label="Activer les alertes Discord Speedtest"
+            disabled={savingCfg}
+          />
+        </SettingRow>
+
+        {notifyDiscord && (
+          <>
+            <SettingRow
+              title="Uniquement si le débit chute"
+              hint="N'envoie l'embed Discord que si le Download passe sous le seuil défini."
+            >
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={100000}
+                  aria-label="Seuil minimum en Mbps"
+                  disabled={savingCfg}
+                  value={minDownloadMbps}
+                  onChange={(e) => setMinDownloadMbps(Number(e.target.value))}
+                  className="input w-24 font-mono text-sm"
+                />
+                <span className="font-mono text-xs text-fg-2">Mbps</span>
+              </div>
+              <Switch
+                checked={notifyOnlyIfSlow}
+                onChange={setNotifyOnlyIfSlow}
+                label="Notifier uniquement si le débit Download passe sous le seuil"
+                disabled={savingCfg}
+              />
+            </SettingRow>
+
+            <div className="border-t border-line pt-4">
+              <Field
+                label="Webhook Discord spécifique (optionnel)"
+                hint="Laissez vide pour utiliser le webhook global configuré dans les Paramètres."
+              >
+                <input
+                  type="url"
+                  className="input font-mono text-sm"
+                  disabled={savingCfg}
+                  value={discordWebhookUrl}
+                  onChange={(e) => setDiscordWebhookUrl(e.target.value)}
+                  placeholder="https://discord.com/api/webhooks/..."
+                />
+              </Field>
+            </div>
+          </>
+        )}
+
+        <Button
+          variant="primary"
+          className="mt-6"
+          icon={Save}
+          loading={savingCfg}
+          disabled={savingCfg}
+          onClick={() => void handleSaveConfig()}
+        >
+          Enregistrer la configuration
+        </Button>
       </Section>
 
       {history.length > 0 && (

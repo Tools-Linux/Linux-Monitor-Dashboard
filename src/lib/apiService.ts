@@ -514,6 +514,8 @@ export type BackupRestoreConfig = {
   destination: string;
   retention: number;
   schedule: 'daily' | 'weekly' | string;
+  notifyDiscord?: boolean;
+  discordWebhookUrl?: string;
 };
 
 export type BackupArchiveInfo = {
@@ -534,6 +536,8 @@ export type UpdateSchedulerConfig = {
   schedule: 'daily' | 'weekly';
   time: string;
   rebootIfRequired: boolean;
+  notifyDiscord?: boolean;
+  discordWebhookUrl?: string;
 };
 
 export type UpdateSchedulerDetails = {
@@ -1787,6 +1791,10 @@ export type SpeedtestSample = {
 export type SpeedtestConfig = {
   scheduleEnabled: boolean;
   intervalHours: number;
+  notifyDiscord: boolean;
+  notifyOnlyIfSlow: boolean;
+  minDownloadMbps: number;
+  discordWebhookUrl: string;
   lastRunAt?: string | null;
 };
 
@@ -1831,6 +1839,10 @@ export function runSpeedtestNow() { return postSpeedtestAction('run'); }
 export async function updateSpeedtestConfig(payload: {
   scheduleEnabled: boolean;
   intervalHours: number;
+  notifyDiscord: boolean;
+  notifyOnlyIfSlow: boolean;
+  minDownloadMbps: number;
+  discordWebhookUrl: string;
 }): Promise<{ ok: boolean; message: string; config?: SpeedtestConfig }> {
   const response = await fetch(`${getApiBaseUrl()}/modules/speedtest/config`, {
     method: 'PUT',

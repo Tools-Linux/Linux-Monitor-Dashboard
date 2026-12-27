@@ -26,6 +26,8 @@ export function SystemUpdatesPage({ navigate }: { navigate: (route: Route) => vo
   const [schedule, setSchedule] = useState<'daily' | 'weekly'>('daily');
   const [time, setTime] = useState('03:00');
   const [rebootIfRequired, setRebootIfRequired] = useState(true);
+  const [notifyDiscord, setNotifyDiscord] = useState(false);
+  const [discordWebhookUrl, setDiscordWebhookUrl] = useState('');
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -40,6 +42,8 @@ export function SystemUpdatesPage({ navigate }: { navigate: (route: Route) => vo
         setSchedule(next.config.schedule === 'weekly' ? 'weekly' : 'daily');
         setTime(next.config.time);
         setRebootIfRequired(next.config.rebootIfRequired);
+        setNotifyDiscord(Boolean(next.config.notifyDiscord));
+        setDiscordWebhookUrl(next.config.discordWebhookUrl ?? '');
         initialized.current = true;
       }
     } catch (error) {
@@ -67,6 +71,8 @@ export function SystemUpdatesPage({ navigate }: { navigate: (route: Route) => vo
         schedule,
         time,
         rebootIfRequired,
+        notifyDiscord,
+        discordWebhookUrl: discordWebhookUrl.trim(),
       });
       setFeedback({ ok: result.ok, message: result.message });
       if (result.ok && result.config) {
@@ -180,6 +186,34 @@ export function SystemUpdatesPage({ navigate }: { navigate: (route: Route) => vo
             disabled={busy}
           />
         </SettingRow>
+        <SettingRow
+          title="Alertes Discord"
+          hint="Envoie un embed après une mise à jour APT (succès, échec ou redémarrage requis)."
+        >
+          <Switch
+            checked={notifyDiscord}
+            onChange={setNotifyDiscord}
+            label="Activer les alertes Discord pour les mises à jour système"
+            disabled={busy}
+          />
+        </SettingRow>
+        {notifyDiscord && (
+          <div className="border-t border-line pt-4">
+            <Field
+              label="Webhook Discord spécifique (optionnel)"
+              hint="Laissez vide pour utiliser le webhook global configuré dans les Paramètres."
+            >
+              <input
+                type="url"
+                className="input font-mono text-sm"
+                value={discordWebhookUrl}
+                onChange={(event) => setDiscordWebhookUrl(event.target.value)}
+                disabled={busy}
+                placeholder="https://discord.com/api/webhooks/..."
+              />
+            </Field>
+          </div>
+        )}
         <div className="grid gap-x-6 gap-y-5 border-t border-line pt-5 sm:grid-cols-2">
           <Field label="Fréquence">
             <Select
