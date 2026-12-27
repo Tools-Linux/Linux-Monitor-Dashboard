@@ -7,8 +7,10 @@ import {
   CalendarClock,
   Check,
   CheckCircle2,
+  Clock3,
   Eye,
   EyeOff,
+  HardDrive,
   Loader2,
   Lock,
   Palette,
@@ -23,6 +25,7 @@ import {
   completeSetup,
   PANEL_VERSION,
   testSetupDiscordWebhook,
+  type SetupModuleOption,
   type SetupStatusResponse,
 } from '../lib/apiService';
 import { useMonitor } from '../lib/MonitorContext';
@@ -106,9 +109,47 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
   const [digestHour, setDigestHour] = useState(8);
   const [digestMinute, setDigestMinute] = useState(0);
 
-  // Step 6: Modules
-  const sshAlreadyInstalled = Boolean(setupInfo?.sshMonitorInstalled);
-  const [installSshMonitor, setInstallSshMonitor] = useState(false);
+  // Step 6: Modules (SSH-Monitor, Backup & Restore, System Updates)
+  const availableModules = useMemo<SetupModuleOption[]>(() => {
+    if (setupInfo?.modules && setupInfo.modules.length > 0) {
+      return setupInfo.modules;
+    }
+    return [
+      {
+        id: 'ssh-monitor',
+        name: 'SSH Monitor',
+        description:
+          'Surveille les connexions SSH en temps réel, compare les adresses IP à ta whitelist et envoie une alerte Discord instantanée dès qu’une IP inconnue se connecte.',
+        category: 'Sécurité',
+        repo: 'Tools-Linux/SSH-Monitor',
+        installed: Boolean(setupInfo?.sshMonitorInstalled),
+      },
+      {
+        id: 'backup-restore',
+        name: 'Linux-Monitor Backup',
+        description:
+          'Sauvegardes planifiées (quotidiennes ou hebdomadaires), export et restauration d’archives directement depuis le Dashboard avec rétention configurable.',
+        category: 'Sauvegarde',
+        repo: 'Tools-Linux/Linux-Monitor-Backup',
+        installed: false,
+      },
+      {
+        id: 'system-updates',
+        name: 'Linux-Monitor System Updates',
+        description:
+          'Planifie automatiquement les mises à jour APT Debian/Ubuntu et redémarre uniquement si le système l’exige.',
+        category: 'Maintenance',
+        repo: 'Tools-Linux/Linux-Monitor-System-Updates',
+        installed: false,
+      },
+    ];
+  }, [setupInfo]);
+
+  const [selectedModules, setSelectedModules] = useState<string[]>([]);
+
+  function toggleModule(id: string) {
+    setSelectedModules((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  }
 
   // Submit state
   const [submitting, setSubmitting] = useState(false);
@@ -223,7 +264,8 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
           dailyDigestHour: digestHour,
           dailyDigestMinute: digestMinute,
         },
-        installSshMonitor: !sshAlreadyInstalled && installSshMonitor,
+        installSshMonitor: selectedModules.includes('ssh-monitor'),
+        installModules: selectedModules,
       });
 
       if (!res.ok) {
@@ -818,66 +860,101 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
             </div>
           )}
 
-          {/* STEP 6: MODULES (SSH-MONITOR) */}
+          {/* STEP 6: MODULES (TOUS LES MODULES TOOLS-LINUX) */}
           {step.id === 'modules' && (
-            <div className="space-y-5">
+            <div className="space-y-4">
               <StepHeader
                 icon={<Blocks size={22} className="text-accent-400" />}
                 title="Modules Tools-Linux"
-                subtitle="Ajoute des extensions de sécurité directement intégrées dans la barre latérale du panel."
+                subtitle="Sélectionne les extensions à installer automatiquement au lancement (chaque module aura sa propre catégorie dans le menu)."
               />
 
-              <button
-                type="button"
-                disabled={sshAlreadyInstalled}
-                onClick={() => setInstallSshMonitor((v) => !v)}
-                className={`flex w-full items-start justify-between gap-4 rounded-2xl border p-5 text-left transition ${
-                  sshAlreadyInstalled
-                    ? 'border-brand-500/35 bg-brand-500/5 cursor-default'
-                    : installSshMonitor
-                      ? 'border-brand-400 bg-brand-500/10 ring-2 ring-brand-500/30'
-                      : 'border-ink-700/70 bg-ink-950/50 hover:border-ink-600'
-                }`}
-              >
-                <div className="flex items-start gap-3.5">
-                  <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-500/15 text-brand-300 ring-1 ring-inset ring-brand-500/30">
-                    <Shield size={22} />
-                  </div>
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-base font-semibold text-white">SSH Monitor</span>
-                      <span className="rounded-full bg-ink-800 px-2 py-0.5 font-mono text-[10px] text-ink-300">
-                        Tools-Linux/SSH-Monitor
-                      </span>
-                      {sshAlreadyInstalled && (
-                        <span className="chip bg-brand-500/15 py-0.5 text-[10px] text-brand-300 ring-1 ring-inset ring-brand-500/30">
-                          <CheckCircle2 size={11} /> Déjà installé
+              <div className="space-y-3">
+                {availableModules.map((mod) => {
+                  const isSelected = selectedModules.includes(mod.id);
+                  const modMeta =
+                    mod.id === 'backup-restore'
+                      ? {
+                          icon: <HardDrive size={20} />,
+                          badgeCls: 'bg-accent-500/15 text-accent-300 ring-accent-500/30',
+                        }
+                      : mod.id === 'system-updates'
+                        ? {
+                            icon: <Clock3 size={20} />,
+                            badgeCls: 'bg-warn-500/15 text-warn-300 ring-warn-500/30',
+                          }
+                        : {
+                            icon: <Shield size={20} />,
+                            badgeCls: 'bg-brand-500/15 text-brand-300 ring-brand-500/30',
+                          };
+
+                  return (
+                    <button
+                      key={mod.id}
+                      type="button"
+                      disabled={mod.installed}
+                      onClick={() => toggleModule(mod.id)}
+                      className={`flex w-full items-start justify-between gap-4 rounded-2xl border p-4 text-left transition ${
+                        mod.installed
+                          ? 'border-brand-500/35 bg-brand-500/5 cursor-default'
+                          : isSelected
+                            ? 'border-brand-400 bg-brand-500/10 ring-2 ring-brand-500/30'
+                            : 'border-ink-700/70 bg-ink-950/50 hover:border-ink-600'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3.5">
+                        <div
+                          className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl ring-1 ring-inset ${modMeta.badgeCls}`}
+                        >
+                          {modMeta.icon}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-semibold text-white">{mod.name}</span>
+                            <span className="rounded-full bg-ink-800 px-2 py-0.5 text-[10px] text-ink-300">
+                              {mod.category}
+                            </span>
+                            <span className="hidden rounded-full bg-ink-900 px-2 py-0.5 font-mono text-[10px] text-ink-400 sm:inline">
+                              {mod.repo}
+                            </span>
+                            {mod.installed && (
+                              <span className="chip bg-brand-500/15 py-0.5 text-[10px] text-brand-300 ring-1 ring-inset ring-brand-500/30">
+                                <CheckCircle2 size={11} /> Déjà installé
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-1 text-xs leading-relaxed text-ink-300">{mod.description}</p>
+                        </div>
+                      </div>
+
+                      {!mod.installed && (
+                        <span
+                          className={`mt-1 grid h-6 w-6 shrink-0 place-items-center rounded-full border transition ${
+                            isSelected
+                              ? 'border-brand-400 bg-brand-500 text-ink-950'
+                              : 'border-ink-600 bg-transparent'
+                          }`}
+                        >
+                          {isSelected && <Check size={14} strokeWidth={3} />}
                         </span>
                       )}
-                    </div>
-                    <p className="mt-1.5 text-xs leading-relaxed text-ink-300">
-                      Surveille les connexions SSH en temps réel, compare les adresses IP à ta whitelist et envoie une
-                      alerte Discord instantanée dès qu&apos;une IP inconnue se connecte.
-                    </p>
-                  </div>
-                </div>
-
-                {!sshAlreadyInstalled && (
-                  <span
-                    className={`mt-1 grid h-6 w-6 shrink-0 place-items-center rounded-full border transition ${
-                      installSshMonitor
-                        ? 'border-brand-400 bg-brand-500 text-ink-950'
-                        : 'border-ink-600 bg-transparent'
-                    }`}
-                  >
-                    {installSshMonitor && <Check size={14} strokeWidth={3} />}
-                  </span>
-                )}
-              </button>
+                    </button>
+                  );
+                })}
+              </div>
 
               <p className="text-center text-xs text-ink-400">
-                Tu pourras toujours installer, configurer ou désinstaller tes modules à tout moment depuis l&apos;onglet{' '}
-                <strong className="text-ink-200">Modules</strong>.
+                {selectedModules.length > 0 ? (
+                  <>
+                    <strong className="text-brand-300">{selectedModules.length} module(s)</strong> sélectionné(s) pour
+                    installation au lancement · modifiable ensuite dans <strong className="text-ink-200">Modules</strong>.
+                  </>
+                ) : (
+                  <>
+                    Tu pourras toujours installer, configurer ou désinstaller tes modules à tout moment depuis l&apos;onglet{' '}
+                    <strong className="text-ink-200">Modules</strong>.
+                  </>
+                )}
               </p>
             </div>
           )}
@@ -932,15 +1009,17 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
                   ok={digestEnabled}
                 />
                 <SummaryItem
-                  label="Module SSH-Monitor"
-                  value={
-                    sshAlreadyInstalled
-                      ? 'Déjà installé'
-                      : installSshMonitor
-                        ? 'Installation au lancement'
-                        : 'Non sélectionné'
-                  }
-                  ok={sshAlreadyInstalled || installSshMonitor}
+                  label="Modules Tools-Linux"
+                  value={(() => {
+                    const installedNames = availableModules.filter((m) => m.installed).map((m) => m.name);
+                    const toInstallNames = availableModules
+                      .filter((m) => !m.installed && selectedModules.includes(m.id))
+                      .map((m) => m.name);
+                    if (toInstallNames.length > 0) return `Installation : ${toInstallNames.join(', ')}`;
+                    if (installedNames.length > 0) return `Déjà installés : ${installedNames.join(', ')}`;
+                    return 'Aucun sélectionné';
+                  })()}
+                  ok={selectedModules.length > 0 || availableModules.some((m) => m.installed)}
                 />
               </div>
             </div>

@@ -47,11 +47,14 @@ export type GpuInfo = {
   name: string;
   vendor?: string;
   deviceId?: string;
+  pciAddress?: string | null;
   driver?: string | null;
   usage?: number | null;
   memoryUsedMb?: number | null;
   memoryTotalMb?: number | null;
   tempC?: number | null;
+  powerWatts?: number | null;
+  isVirtual?: boolean;
 };
 
 export type GpuSnapshot = {
@@ -547,6 +550,15 @@ export type AuthStatusResponse = {
   username: string | null;
 };
 
+export type SetupModuleOption = {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  repo: string;
+  installed: boolean;
+};
+
 /** Les détails du serveur manquent une fois le panel configuré, et avant la saisie du code d'installation. */
 export type SetupStatusResponse = {
   completed: boolean;
@@ -555,6 +567,7 @@ export type SetupStatusResponse = {
   kernel?: string;
   apiVersion?: string;
   sshMonitorInstalled?: boolean;
+  modules?: SetupModuleOption[];
 };
 
 export type SetupCompletePayload = {
@@ -577,6 +590,7 @@ export type SetupCompletePayload = {
     dailyDigestMinute: number;
   };
   installSshMonitor?: boolean;
+  installModules?: string[];
 };
 
 const API_URL_STORAGE_KEY = 'linux-monitor-api-origin';
