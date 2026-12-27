@@ -1,22 +1,18 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   Activity,
-  ArrowUpCircle,
+  AlertTriangle,
+  ArrowRight,
   Check,
+  CheckCircle2,
   Copy,
-  Download,
   Edit3,
   KeyRound,
-  Loader2,
   Plus,
   RefreshCw,
   Server,
-  Shield,
-  ShieldCheck,
   Trash2,
   Wifi,
-  WifiOff,
-  X,
 } from 'lucide-react';
 import {
   createNode,
@@ -32,15 +28,49 @@ import {
   type NodeSummary,
   type SystemUpdatesSnapshot,
 } from '../lib/apiService';
+import { count } from '../lib/format';
 import { useMonitor } from '../lib/MonitorContext';
+import { nodeState } from '../lib/nodes';
 import type { Route } from '../lib/router';
+import { ServerGauges } from '../components/ServerGauges';
+import {
+  Band,
+  Button,
+  ChoiceCard,
+  Confirm,
+  Empty,
+  Field,
+  Figure,
+  IconButton,
+  Loading,
+  Modal,
+  Notice,
+  Section,
+  SettingRow,
+  Status,
+  Switch,
+  Tag,
+} from '../components/ui';
 
 interface NodesPageProps {
   navigate: (r: Route) => void;
 }
 
+const ACCESS_LEVELS = [
+  {
+    id: 'readonly',
+    label: 'Lecture seule',
+    hint: 'Mesures du processeur, de la mémoire, des disques et du réseau. Journaux, comptes, audit, fichiers, webhooks Discord et actions sont bloqués.',
+  },
+  {
+    id: 'full',
+    label: 'Contrôle complet',
+    hint: 'Tout le panel : journaux, comptes, audit, dossiers, services, apt upgrade, modules et redémarrage.',
+  },
+] as const;
+
 export function NodesPage({ navigate }: NodesPageProps) {
-  const { cpu, memory, disk, versionInfo, activeNodeId, selectNode, refreshNodes } = useMonitor();
+  const { cpu, memory, disk, status, versionInfo, activeNodeId, selectNode, refreshNodes } = useMonitor();
 
   const [nodes, setNodes] = useState<NodeSummary[]>([]);
   const [masterUpdates, setMasterUpdates] = useState<SystemUpdatesSnapshot | null>(null);
@@ -48,7 +78,8 @@ export function NodesPage({ navigate }: NodesPageProps) {
   const [probingId, setProbingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
-  // Add / Edit modal state
+  const [confirming, setConfirming] = useState<string | null>(null);
+
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formName, setFormName] = useState('');
@@ -58,7 +89,6 @@ export function NodesPage({ navigate }: NodesPageProps) {
   const [formInsecureTls, setFormInsecureTls] = useState(false);
   const [savingForm, setSavingForm] = useState(false);
 
-  // Local Agent config state
   const [agent, setAgent] = useState<NodeAgentConfig | null>(null);
   const [allowedIpsText, setAllowedIpsText] = useState('');
   const [savingAgent, setSavingAgent] = useState(false);
@@ -95,7 +125,6 @@ export function NodesPage({ navigate }: NodesPageProps) {
     void loadAll(true);
   }, [loadAll]);
 
-  // Rafraîchit régulièrement les connexions Master actives sur ce Node (toutes les 8s)
   useEffect(() => {
     const id = window.setInterval(() => {
       getNodeAgentConfig()
@@ -112,6 +141,7 @@ export function NodesPage({ navigate }: NodesPageProps) {
     setFormUrl('http://');
     setFormApiKey('');
     setFormInsecureTls(false);
+    setFeedback(null);
     setShowForm(true);
   }
 
@@ -122,6 +152,7 @@ export function NodesPage({ navigate }: NodesPageProps) {
     setFormUrl(node.url);
     setFormApiKey('');
     setFormInsecureTls(Boolean(node.allowInsecureTls));
+    setFeedback(null);
     setShowForm(true);
   }
 
@@ -154,7 +185,7 @@ export function NodesPage({ navigate }: NodesPageProps) {
   }
 
   async function handleDeleteNode(node: NodeSummary) {
-    if (!window.confirm(`Supprimer le node « ${node.name} » de la liste ?`)) return;
+    setConfirming(null);
     const res = await deleteNode(node.id);
     setFeedback({ ok: res.ok, text: res.message });
     if (res.ok) {
@@ -205,12 +236,7 @@ export function NodesPage({ navigate }: NodesPageProps) {
   }
 
   async function handleRotateKey() {
-    if (
-      agent?.hasKey &&
-      !window.confirm('Générer une nouvelle clé API ? L’ancienne clé cessera immédiatement de fonctionner.')
-    ) {
-      return;
-    }
+    setConfirming(null);
     setRotatingKey(true);
     try {
       const res = await rotateNodeAgentKey();
@@ -245,594 +271,502 @@ export function NodesPage({ navigate }: NodesPageProps) {
     (masterHasLmUpdate ? 1 : 0) +
     nodes.filter((n) => n.status === 'online' && (n.apiUpdateAvailable || n.dashboardUpdateAvailable)).length;
 
+  const agentPermission = agent?.permission === 'full' ? 'full' : 'readonly';
+  const askRotate = (from: string) => (agent?.hasKey ? setConfirming(from) : void handleRotateKey());
+  const connections = agent?.enabled ? (agent.activeConnections ?? []) : [];
+
   return (
-    <div className="space-y-6">
-      {/* Header action bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-xs text-ink-400">
-            Supervisez plusieurs serveurs Linux / VM Proxmox depuis ce panneau Master grâce au proxy sécurisé (Option B).
-          </p>
-          <p className="mt-1 font-mono text-[11px] text-ink-500">
-            1 serveur local (Master) · {nodes.length} node(s) distant(s) ({onlineCount} en ligne)
-          </p>
-        </div>
+    <>
+      {connections.length > 0 && (
+        <Notice
+          band
+          icon={Wifi}
+          title={connections.length > 1 ? 'Des Masters supervisent cette machine' : 'Un Master supervise cette machine'}
+          actions={
+            confirming === 'revoke' ? (
+              <Confirm
+                danger
+                question="La clé actuelle cessera de fonctionner."
+                confirmLabel="Couper l'accès"
+                onConfirm={() => void handleRotateKey()}
+                onCancel={() => setConfirming(null)}
+              />
+            ) : (
+              <Button small variant="danger" loading={rotatingKey} onClick={() => askRotate('revoke')}>
+                Couper l&apos;accès
+              </Button>
+            )
+          }
+        >
+          <ul className="space-y-1">
+            {connections.map((conn) => (
+              <li key={`${conn.masterIp}-${conn.masterHost}`} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="font-medium text-fg">{conn.masterHost}</span>
+                <span className="font-mono text-xs">{conn.masterIp}</span>
+                <Tag tone={conn.permission === 'full' ? 'warn' : 'neutral'}>
+                  {conn.permission === 'full' ? 'Contrôle complet' : 'Lecture seule'}
+                </Tag>
+                <span>
+                  vu il y a {conn.secondsAgo < 5 ? 'quelques secondes' : `${conn.secondsAgo} s`}, {conn.requestCount}{' '}
+                  requêtes
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Notice>
+      )}
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void loadAll(true)}
-            disabled={loading}
-            className="btn btn-ghost text-xs"
+      {feedback && !showForm && (
+        <Notice band tone={feedback.ok ? 'ok' : 'crit'} onDismiss={() => setFeedback(null)}>
+          {feedback.text}
+        </Notice>
+      )}
+
+      <div className="cells grid-cols-2 xl:grid-cols-4">
+        <Figure
+          ready={!loading || nodes.length > 0}
+          label="Serveurs en ligne"
+          value={String(onlineCount + 1)}
+          tone={onlineCount < nodes.length ? 'warn' : 'ok'}
+          sub={`sur ${nodes.length + 1}, celui-ci compris`}
+        />
+        <Figure
+          ready={!loading || nodes.length > 0}
+          label="Paquets à mettre à jour"
+          value={String(totalAptPending)}
+          tone={totalAptPending > 0 ? 'warn' : 'ok'}
+          sub={totalAptPending > 0 ? 'sur tout le parc' : 'Tout est à jour'}
+        />
+        <Figure
+          ready={!loading || nodes.length > 0}
+          label="Correctifs de sécurité"
+          value={String(totalAptSecurity)}
+          tone={totalAptSecurity > 0 ? 'crit' : 'ok'}
+          sub={totalAptSecurity > 0 ? 'à installer en priorité' : 'Aucun en attente'}
+        />
+        <Figure
+          ready={!loading || nodes.length > 0}
+          label="Linux-Monitor à mettre à jour"
+          value={String(serversWithLmUpdate)}
+          tone={serversWithLmUpdate > 0 ? 'warn' : 'ok'}
+          sub={serversWithLmUpdate > 0 ? (serversWithLmUpdate > 1 ? 'serveurs' : 'serveur') : 'Tous à jour'}
+        />
+      </div>
+
+      <Band
+        title="Vos serveurs"
+        hint="Celui qui héberge le panel (le Master) et ceux qu'il supervise à distance (les nodes)."
+        flush
+        className="pb-0"
+        actions={
+          <>
+            <Button icon={RefreshCw} loading={loading} onClick={() => void loadAll(true)}>
+              Actualiser
+            </Button>
+            <Button variant="primary" icon={Plus} onClick={openAddModal}>
+              Ajouter un node
+            </Button>
+          </>
+        }
+      >
+        <ul className="border-t border-line">
+          <ServerRow
+            name="Serveur local"
+            tags={<Tag>Master</Tag>}
+            address={!activeNodeId ? cpu?.host || 'localhost' : 'Machine qui héberge ce panel'}
+            state={
+              <Status tone={activeNodeId || status === 'connected' ? 'ok' : 'warn'}>
+                {activeNodeId || status === 'connected' ? 'En ligne' : 'Connexion…'}
+              </Status>
+            }
+            shown={!activeNodeId}
+            system={!activeNodeId ? cpu?.os : undefined}
+            apiVersion={versionInfo?.api.current}
+            updates={
+              <UpdateTags
+                pending={masterUpdates?.totalCount}
+                security={masterUpdates?.securityCount}
+                release={masterHasLmUpdate ? versionInfo?.api.latest || 'à mettre à jour' : null}
+              />
+            }
+            actions={<PilotButton shown={!activeNodeId} onClick={() => pilotNode(null)} />}
           >
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-            Actualiser
-          </button>
-          <button type="button" onClick={openAddModal} className="btn btn-primary text-xs">
-            <Plus size={15} />
-            Ajouter un Node
-          </button>
-        </div>
-      </div>
-
-      {agent?.enabled && agent.activeConnections && agent.activeConnections.length > 0 && (
-        <div className="rounded-2xl border border-warn-500/40 bg-warn-500/10 p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-warn-500/20 text-warn-300 ring-1 ring-warn-500/40">
-                <Wifi size={18} />
-              </div>
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-warn-400" />
-                  <h3 className="text-sm font-semibold text-white">
-                    Connexion Master active sur cet appareil ({agent.activeConnections.length})
-                  </h3>
-                </div>
-                <p className="mt-1 text-xs text-warn-200/90">
-                  Ce serveur est actuellement supervisé à distance par :
-                </p>
-                <div className="mt-2.5 flex flex-wrap gap-2">
-                  {agent.activeConnections.map((conn) => (
-                    <div
-                      key={`${conn.masterIp}-${conn.masterHost}`}
-                      className="flex flex-wrap items-center gap-2 rounded-xl border border-warn-500/30 bg-ink-950/70 px-3 py-1.5 text-xs"
-                    >
-                      <span className="font-semibold text-white">{conn.masterHost}</span>
-                      <span className="font-mono text-[11px] text-ink-400">({conn.masterIp})</span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                          conn.permission === 'full'
-                            ? 'bg-err-500/20 text-err-300'
-                            : 'bg-brand-500/20 text-brand-300'
-                        }`}
-                      >
-                        {conn.permission === 'full' ? 'Contrôle complet' : 'Lecture seule'}
-                      </span>
-                      <span className="font-mono text-[10px] text-ink-500">
-                        vu il y a {conn.secondsAgo < 5 ? 'quelques s' : `${conn.secondsAgo}s`} · {conn.requestCount} req
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              disabled={rotatingKey}
-              onClick={() => void handleRotateKey()}
-              className="shrink-0 rounded-xl border border-err-500/40 bg-err-500/15 px-3 py-1.5 text-xs font-medium text-err-200 hover:bg-err-500/25"
-            >
-              Couper l&apos;accès (révoquer la clé)
-            </button>
-          </div>
-        </div>
-      )}
-
-      {feedback && (
-        <div
-          className={`flex items-center justify-between rounded-xl border px-4 py-2.5 text-xs ${
-            feedback.ok
-              ? 'border-brand-500/35 bg-brand-500/10 text-brand-200'
-              : 'border-err-500/35 bg-err-500/10 text-err-300'
-          }`}
-        >
-          <span>{feedback.text}</span>
-          <button type="button" onClick={() => setFeedback(null)} className="text-ink-400 hover:text-white">
-            <X size={14} />
-          </button>
-        </div>
-      )}
-
-      {/* Bilan des mises à jour Multi-Nodes */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="card flex items-center justify-between px-4 py-3">
-          <div>
-            <p className="text-[10px] uppercase tracking-wider text-ink-500">Paquets APT en attente (parc)</p>
-            <p className={`mt-0.5 font-mono text-lg font-bold ${totalAptPending > 0 ? 'text-warn-300' : 'text-brand-300'}`}>
-              {totalAptPending > 0 ? `${totalAptPending} paquet(s)` : 'Tout est à jour'}
-            </p>
-          </div>
-          <Download size={18} className={totalAptPending > 0 ? 'text-warn-400' : 'text-brand-400'} />
-        </div>
-
-        <div className="card flex items-center justify-between px-4 py-3">
-          <div>
-            <p className="text-[10px] uppercase tracking-wider text-ink-500">Correctifs de sécurité APT</p>
-            <p className={`mt-0.5 font-mono text-lg font-bold ${totalAptSecurity > 0 ? 'text-err-400' : 'text-brand-300'}`}>
-              {totalAptSecurity > 0 ? `${totalAptSecurity} critique(s)` : '0 en attente'}
-            </p>
-          </div>
-          <Shield size={18} className={totalAptSecurity > 0 ? 'text-err-400' : 'text-brand-400'} />
-        </div>
-
-        <div className="card flex items-center justify-between px-4 py-3">
-          <div>
-            <p className="text-[10px] uppercase tracking-wider text-ink-500">Mises à jour Linux-Monitor</p>
-            <p className={`mt-0.5 font-mono text-lg font-bold ${serversWithLmUpdate > 0 ? 'text-warn-300' : 'text-brand-300'}`}>
-              {serversWithLmUpdate > 0 ? `${serversWithLmUpdate} serveur(s)` : 'Tous à jour'}
-            </p>
-          </div>
-          <ArrowUpCircle size={18} className={serversWithLmUpdate > 0 ? 'text-warn-400' : 'text-brand-400'} />
-        </div>
-      </div>
-
-      {/* Cluster grid: Local Master + Remote Nodes */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {/* Local Master Card */}
-        <div
-          className={`card flex flex-col justify-between p-5 ${
-            !activeNodeId ? 'ring-1 ring-brand-500/60' : ''
-          }`}
-        >
-          <div>
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-500/15 text-brand-300 ring-1 ring-brand-500/30">
-                  <Server size={18} />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-semibold text-white">Serveur local (Master)</h3>
-                    {!activeNodeId && (
-                      <span className="rounded-full bg-brand-500/20 px-2 py-0.5 text-[10px] font-semibold text-brand-300">
-                        Actif
-                      </span>
-                    )}
-                  </div>
-                  <p className="font-mono text-[11px] text-ink-400">
-                    {!activeNodeId ? cpu?.host || 'localhost' : 'Machine hébergeant ce panel'}
-                  </p>
-                </div>
-              </div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-brand-500/15 px-2 py-0.5 text-[10px] font-medium text-brand-300">
-                <Wifi size={11} /> Local
-              </span>
-            </div>
-
-            {!activeNodeId && (
-              <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-ink-950/60 p-3 text-center">
-                <div>
-                  <p className="text-[10px] text-ink-500">CPU</p>
-                  <p className="font-mono text-sm font-semibold text-white">
-                    {cpu ? `${cpu.usage.toFixed(0)}%` : '—'}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[10px] text-ink-500">RAM</p>
-                  <p className="font-mono text-sm font-semibold text-white">
-                    {memory ? `${memory.usage.toFixed(0)}%` : '—'}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[10px] text-ink-500">Disque</p>
-                  <p className="font-mono text-sm font-semibold text-white">
-                    {disk ? `${disk.usage.toFixed(0)}%` : '—'}
-                  </p>
-                </div>
-              </div>
+            {!activeNodeId ? (
+              <ServerGauges cpu={cpu?.usage} memory={memory?.usage} disk={disk?.usage} />
+            ) : (
+              <p className="text-sm text-fg-2">Ses mesures reviennent quand vous l&apos;affichez.</p>
             )}
-          </div>
+          </ServerRow>
 
-          <div className="mt-4 flex items-center justify-between border-t border-ink-800/80 pt-3">
-            <span className="font-mono text-[10px] text-ink-500">
-              API {versionInfo?.api.current || '—'}
-            </span>
-            <button
-              type="button"
-              onClick={() => pilotNode(null)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                !activeNodeId
-                  ? 'bg-brand-500/20 text-brand-300'
-                  : 'bg-brand-500 text-ink-950 hover:bg-brand-400'
-              }`}
-            >
-              {!activeNodeId ? 'Déjà affiché' : 'Basculer sur Master'}
-            </button>
-          </div>
-        </div>
-
-        {/* Remote Nodes Cards */}
-        {nodes.map((node) => {
-          const isSelected = activeNodeId === node.id;
-          const isOnline = node.status === 'online';
-          const statusColor =
-            node.status === 'online'
-              ? 'bg-brand-500/15 text-brand-300'
-              : node.status === 'unauthorized' || node.status === 'forbidden'
-                ? 'bg-warn-500/15 text-warn-300'
-                : 'bg-err-500/15 text-err-300';
-
-          return (
-            <div
-              key={node.id}
-              className={`card flex flex-col justify-between p-5 ${
-                isSelected ? 'ring-1 ring-accent-500/70' : ''
-              }`}
-            >
-              <div>
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="truncate text-sm font-semibold text-white">{node.name}</h3>
-                      <span className="rounded-md bg-ink-800 px-1.5 py-0.5 text-[10px] text-ink-300">
-                        {node.group}
-                      </span>
-                      {isSelected && (
-                        <span className="rounded-full bg-accent-500/20 px-2 py-0.5 text-[10px] font-semibold text-accent-300">
-                          Actif
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-0.5 truncate font-mono text-[11px] text-ink-400">{node.url}</p>
-                  </div>
-
-                  <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${statusColor}`}>
-                    {isOnline ? <Wifi size={11} /> : <WifiOff size={11} />}
-                    {isOnline
-                      ? `${node.latencyMs ?? 0} ms`
-                      : node.status === 'unauthorized'
-                        ? 'Clé invalide'
-                        : 'Hors ligne'}
-                  </span>
-                </div>
-
-                {isOnline ? (
-                  <div className="mt-4 space-y-2">
-                    <div className="grid grid-cols-3 gap-2 rounded-xl bg-ink-950/60 p-3 text-center">
-                      <div>
-                        <p className="text-[10px] text-ink-500">CPU</p>
-                        <p className="font-mono text-sm font-semibold text-white">
-                          {node.cpuUsage != null ? `${node.cpuUsage.toFixed(0)}%` : '—'}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] text-ink-500">RAM</p>
-                        <p className="font-mono text-sm font-semibold text-white">
-                          {node.memoryUsage != null ? `${node.memoryUsage.toFixed(0)}%` : '—'}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] text-ink-500">Disque</p>
-                        <p className="font-mono text-sm font-semibold text-white">
-                          {node.diskUsage != null ? `${node.diskUsage.toFixed(0)}%` : '—'}
-                        </p>
-                      </div>
-                    </div>
-                    <p className="truncate font-mono text-[10px] text-ink-500">
-                      {node.hostname || node.name} · {node.os || 'Linux'} · API {node.apiVersion || '—'}
-                    </p>
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {node.aptPendingCount != null && (
-                        <span
-                          className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-medium ${
-                            (node.aptSecurityCount ?? 0) > 0
-                              ? 'bg-err-500/15 text-err-300'
-                              : node.aptPendingCount > 0
-                                ? 'bg-warn-500/15 text-warn-300'
-                                : 'bg-brand-500/15 text-brand-300'
-                          }`}
-                        >
-                          {node.aptPendingCount > 0
-                            ? `APT : ${node.aptPendingCount} MAJ${(node.aptSecurityCount ?? 0) > 0 ? ` (${node.aptSecurityCount} sécu)` : ''}`
-                            : 'APT : À jour'}
-                        </span>
-                      )}
-                      {(node.apiUpdateAvailable || node.dashboardUpdateAvailable) && (
-                        <span className="rounded-full bg-warn-500/15 px-2 py-0.5 font-mono text-[10px] font-medium text-warn-300">
-                          MAJ Linux-Monitor ({node.apiLatestVersion || 'dispo'})
-                        </span>
-                      )}
-                    </div>
-                  </div>
+          {nodes.map((node) => {
+            const online = node.status === 'online';
+            const { tone, label } = nodeState(node);
+            return (
+              <ServerRow
+                key={node.id}
+                name={node.name}
+                tags={<Tag>{node.group}</Tag>}
+                address={node.url}
+                state={<Status tone={tone}>{label}</Status>}
+                shown={activeNodeId === node.id}
+                system={online ? node.os || 'Linux' : undefined}
+                hostname={online ? node.hostname : undefined}
+                apiVersion={online ? node.apiVersion : undefined}
+                updates={
+                  online && (
+                    <UpdateTags
+                      pending={node.aptPendingCount}
+                      security={node.aptSecurityCount}
+                      release={
+                        node.apiUpdateAvailable || node.dashboardUpdateAvailable
+                          ? node.apiLatestVersion || 'à mettre à jour'
+                          : null
+                      }
+                    />
+                  )
+                }
+                actions={
+                  confirming === node.id ? (
+                    <Confirm
+                      danger
+                      question={`Retirer ${node.name} de la liste ?`}
+                      confirmLabel="Retirer"
+                      onConfirm={() => void handleDeleteNode(node)}
+                      onCancel={() => setConfirming(null)}
+                    />
+                  ) : (
+                    <>
+                      <IconButton
+                        icon={Activity}
+                        label={`Tester la connexion à ${node.name}`}
+                        loading={probingId === node.id}
+                        onClick={() => void handleTestNode(node)}
+                      />
+                      <IconButton icon={Edit3} label={`Modifier ${node.name}`} onClick={() => openEditModal(node)} />
+                      <IconButton
+                        icon={Trash2}
+                        label={`Retirer ${node.name}`}
+                        onClick={() => setConfirming(node.id)}
+                      />
+                      <PilotButton
+                        shown={activeNodeId === node.id}
+                        disabled={!online}
+                        onClick={() => pilotNode(node.id)}
+                      />
+                    </>
+                  )
+                }
+              >
+                {online ? (
+                  <ServerGauges cpu={node.cpuUsage} memory={node.memoryUsage} disk={node.diskUsage} />
                 ) : (
-                  <div className="mt-4 rounded-xl border border-err-500/20 bg-err-500/5 p-3 text-[11px] text-err-300">
+                  <p className="flex gap-2.5 text-fg-2">
+                    <AlertTriangle
+                      size={16}
+                      className={`mt-[3px] shrink-0 ${tone === 'warn' ? 'text-warn' : 'text-crit'}`}
+                    />
                     {node.error || 'Serveur distant injoignable.'}
-                  </div>
+                  </p>
                 )}
-              </div>
+              </ServerRow>
+            );
+          })}
+        </ul>
 
-              <div className="mt-4 flex items-center justify-between gap-2 border-t border-ink-800/80 pt-3">
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => void handleTestNode(node)}
-                    disabled={probingId === node.id}
-                    className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-800 hover:text-white"
-                    title="Tester la connexion"
-                  >
-                    <Activity size={14} className={probingId === node.id ? 'animate-pulse text-brand-400' : ''} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openEditModal(node)}
-                    className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-800 hover:text-white"
-                    title="Modifier"
-                  >
-                    <Edit3 size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleDeleteNode(node)}
-                    className="rounded-lg p-1.5 text-ink-400 hover:bg-err-500/15 hover:text-err-300"
-                    title="Supprimer"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={!isOnline}
-                  onClick={() => pilotNode(node.id)}
-                  className="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-ink-950 transition hover:bg-brand-400 disabled:opacity-40"
-                >
-                  {isSelected ? 'Affiché' : 'Piloter ce serveur'}
-                </button>
-              </div>
+        {nodes.length === 0 &&
+          (loading ? (
+            <div className="border-t border-line">
+              <Loading>Recherche des nodes…</Loading>
             </div>
-          );
-        })}
-      </div>
-
-      {/* Mode Node Agent sur CETTE machine */}
-      <div className="card p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent-500/15 text-accent-300 ring-1 ring-accent-500/30">
-              <ShieldCheck size={20} />
+          ) : (
+            <div className="border-t border-line">
+              <Empty icon={Server} title="Aucun node pour l'instant">
+                Installez Linux-Monitor sur une autre machine, activez-y le mode Node Agent, puis ajoutez-la ici avec
+                son adresse et sa clé.
+              </Empty>
             </div>
-            <div>
-              <h3 className="text-sm font-semibold text-white">
-                Mode Node Agent (sur cette machine)
-              </h3>
-              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-ink-400">
-                Activez cette option si vous souhaitez qu&apos;un <strong className="text-ink-200">autre serveur Linux-Monitor (Master)</strong>{' '}
-                puisse superviser cette machine à distance via une clé API dédiée (<code className="text-ink-300">X-Node-Api-Key</code>).
-                Par sécurité, ce mode est désactivé par défaut.
-              </p>
-            </div>
-          </div>
+          ))}
+      </Band>
 
-          <label className="flex cursor-pointer items-center gap-2.5 text-xs font-medium text-ink-200">
-            <input
-              type="checkbox"
-              checked={Boolean(agent?.enabled)}
-              disabled={savingAgent}
-              onChange={(e) =>
-                void handleToggleAgent(e.target.checked, (agent?.permission as 'readonly' | 'full') || 'readonly')
-              }
-              className="h-4 w-4 accent-brand-500"
-            />
-            {agent?.enabled ? 'Activé' : 'Désactivé'}
-          </label>
-        </div>
+      <Section
+        title="Mode Node Agent"
+        hint={
+          <>
+            Autorise un autre serveur Linux-Monitor à superviser cette machine à distance, avec une clé dédiée (
+            <code className="code">X-Node-Api-Key</code>). Désactivé par défaut.
+          </>
+        }
+      >
+        <SettingRow
+          title="Superviser cette machine depuis un autre Master"
+          hint={agent?.enabled ? 'Activé : un Master qui a la clé peut se connecter.' : 'Désactivé : aucun accès à distance.'}
+        >
+          <Switch
+            checked={Boolean(agent?.enabled)}
+            disabled={savingAgent}
+            onChange={(enabled) => void handleToggleAgent(enabled, agentPermission)}
+            label="Activer le mode Node Agent"
+          />
+        </SettingRow>
 
         {agent?.enabled && (
-          <div className="mt-5 grid grid-cols-1 gap-4 border-t border-ink-800/80 pt-5 lg:grid-cols-2">
-            {/* Permissions */}
-            <div className="space-y-2">
-              <p className="text-xs font-medium text-ink-300">Niveau d&apos;accès autorisé au Master</p>
-              <div className="grid grid-cols-2 gap-2">
-                {(
-                  [
-                    {
-                      id: 'readonly',
-                      label: 'Lecture seule (strict)',
-                      desc: 'Métriques CPU/RAM/Disques/Réseau uniquement. Journaux, comptes, audit, fichiers, webhooks Discord et actions bloqués.',
-                    },
-                    {
-                      id: 'full',
-                      label: 'Contrôle complet',
-                      desc: 'Accès complet : journaux, comptes, audit, dossiers, services, apt upgrade, modules et redémarrage.',
-                    },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
+          <div className="mt-5 space-y-7 border-t border-line pt-6">
+            <div role="group" aria-label="Accès accordé au Master">
+              <p className="mb-2 text-sm font-medium">Accès accordé au Master</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {ACCESS_LEVELS.map((level) => (
+                  <ChoiceCard
+                    key={level.id}
+                    active={agentPermission === level.id}
                     disabled={savingAgent}
-                    onClick={() => void handleToggleAgent(true, opt.id)}
-                    className={`rounded-xl border p-3 text-left transition ${
-                      agent.permission === opt.id
-                        ? 'border-brand-500/60 bg-brand-500/10'
-                        : 'border-ink-700/70 bg-ink-950/50 hover:border-ink-600'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
-                      <Shield size={13} className={agent.permission === opt.id ? 'text-brand-300' : 'text-ink-400'} />
-                      {opt.label}
-                    </div>
-                    <p className="mt-1 text-[11px] text-ink-400">{opt.desc}</p>
-                  </button>
+                    onClick={() => void handleToggleAgent(true, level.id)}
+                    title={level.label}
+                    hint={level.hint}
+                  />
                 ))}
               </div>
             </div>
 
-            {/* API Key management */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-medium text-ink-300">Clé API Node de cette machine</p>
-                <button
-                  type="button"
-                  disabled={rotatingKey}
-                  onClick={() => void handleRotateKey()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-ink-700 bg-ink-900 px-2.5 py-1 text-[11px] font-medium text-ink-200 hover:border-brand-500/50 hover:text-white"
-                >
-                  {rotatingKey ? <Loader2 size={12} className="animate-spin" /> : <KeyRound size={12} />}
-                  {agent.hasKey ? 'Régénérer la clé' : 'Générer une clé'}
-                </button>
-              </div>
-
-              {revealedKey ? (
-                <div className="rounded-xl border border-warn-500/40 bg-warn-500/10 p-3">
-                  <p className="text-[11px] font-semibold text-warn-200">
-                    Copiez cette clé maintenant : elle ne sera plus réaffichée !
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">Clé de cette machine</p>
+                  <p className="mt-0.5 text-sm text-fg-2">
+                    {agent.hasKey ? (
+                      <>
+                        Active, conservée hachée (SHA-256) : <code className="code">{agent.apiKeyPreview}</code>
+                      </>
+                    ) : (
+                      'Aucune clé générée.'
+                    )}
                   </p>
-                  <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-ink-950/80 px-3 py-2 font-mono text-xs text-brand-300">
-                    <span className="truncate">{revealedKey}</span>
-                    <button
-                      type="button"
-                      onClick={() => copyKey(revealedKey)}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-md bg-brand-500/20 px-2 py-1 text-[11px] text-brand-200 hover:bg-brand-500/30"
-                    >
-                      {copiedKey ? <Check size={12} /> : <Copy size={12} />}
-                      {copiedKey ? 'Copié' : 'Copier'}
-                    </button>
-                  </div>
                 </div>
-              ) : (
-                <div className="rounded-xl border border-ink-800 bg-ink-950/60 px-3.5 py-3 font-mono text-xs text-ink-400">
-                  {agent.hasKey
-                    ? `Clé active (hachée SHA-256) : ${agent.apiKeyPreview}`
-                    : 'Aucune clé générée.'}
-                </div>
-              )}
-
-              {/* Restriction IP Master (recommandée) */}
-              <div className="pt-2">
-                <label className="mb-1 block text-xs font-medium text-ink-300">
-                  Restriction par IP du Master (recommandé)
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={allowedIpsText}
-                    onChange={(e) => setAllowedIpsText(e.target.value)}
-                    placeholder="ex: 192.168.1.10, 100.64.0.5 (vide = toutes IPs)"
-                    className="input font-mono text-xs"
+                {confirming === 'rotate' ? (
+                  <Confirm
+                    danger
+                    question="L'ancienne clé cessera de fonctionner."
+                    confirmLabel="Régénérer"
+                    onConfirm={() => void handleRotateKey()}
+                    onCancel={() => setConfirming(null)}
                   />
-                  <button
-                    type="button"
-                    disabled={savingAgent}
-                    onClick={() =>
-                      void handleToggleAgent(
-                        true,
-                        (agent.permission as 'readonly' | 'full') || 'readonly',
-                        true
-                      )
-                    }
-                    className="btn btn-ghost shrink-0 text-xs"
-                  >
-                    Enregistrer
-                  </button>
-                </div>
-                <p className="mt-1 text-[11px] text-ink-500">
-                  Même si la clé API était volée, toute autre IP sera bloquée (403) et enregistrée dans l&apos;audit.
-                </p>
+                ) : (
+                  <Button icon={KeyRound} loading={rotatingKey} onClick={() => askRotate('rotate')}>
+                    {agent.hasKey ? 'Régénérer la clé' : 'Générer une clé'}
+                  </Button>
+                )}
               </div>
+              {revealedKey && (
+                <Notice
+                  tone="warn"
+                  className="mt-3"
+                  title="Copiez cette clé maintenant, elle ne sera plus affichée"
+                  actions={
+                    <Button small icon={copiedKey ? Check : Copy} onClick={() => copyKey(revealedKey)}>
+                      {copiedKey ? 'Copiée' : 'Copier'}
+                    </Button>
+                  }
+                >
+                  <code className="select-all break-all font-mono text-fg">{revealedKey}</code>
+                </Notice>
+              )}
             </div>
+
+            <Field
+              label="Adresses IP autorisées (recommandé)"
+              hint="Vide : toutes les adresses. Sinon, une clé volée ne sert à rien depuis une autre adresse, et chaque tentative est inscrite à l'audit."
+            >
+              <span className="flex gap-2">
+                <input
+                  type="text"
+                  value={allowedIpsText}
+                  onChange={(e) => setAllowedIpsText(e.target.value)}
+                  placeholder="192.168.1.10, 100.64.0.5"
+                  className="input min-w-0 font-mono text-sm"
+                />
+                <Button loading={savingAgent} onClick={() => void handleToggleAgent(true, agentPermission, true)}>
+                  Enregistrer
+                </Button>
+              </span>
+            </Field>
           </div>
         )}
-      </div>
+      </Section>
 
-      {/* Add / Edit Node Modal */}
       {showForm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div className="card w-full max-w-md p-6">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-white">
-                {editingId ? 'Modifier le Node' : 'Ajouter un Node distant'}
-              </h3>
-              <button type="button" onClick={() => setShowForm(false)} className="text-ink-400 hover:text-white">
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={(e) => void handleSaveNode(e)} className="mt-4 space-y-3.5">
-              <div>
-                <label className="mb-1 block text-xs text-ink-300">Nom du serveur</label>
+        <Modal
+          keepOpen
+          title={editingId ? 'Modifier le node' : 'Ajouter un node'}
+          description={
+            editingId ? undefined : "Linux-Monitor doit déjà tourner sur la machine, avec le mode Node Agent activé."
+          }
+          onClose={() => setShowForm(false)}
+        >
+          <form onSubmit={(e) => void handleSaveNode(e)}>
+            <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+              <Field label="Nom du serveur">
                 <input
                   type="text"
                   required
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
-                  placeholder="ex: pve-web-01"
+                  placeholder="pve-web-01"
                   className="input"
                 />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs text-ink-300">Groupe / Tag</label>
+              </Field>
+              <Field label="Groupe">
                 <input
                   type="text"
                   value={formGroup}
                   onChange={(e) => setFormGroup(e.target.value)}
-                  placeholder="Production, Proxmox, VPS..."
+                  placeholder="Production, Proxmox, VPS…"
                   className="input"
                 />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs text-ink-300">URL de l&apos;API du Node</label>
+              </Field>
+              <Field label="Adresse de l'API" className="sm:col-span-2">
                 <input
                   type="url"
                   required
                   value={formUrl}
                   onChange={(e) => setFormUrl(e.target.value)}
                   placeholder="http://192.168.1.51:5000"
-                  className="input font-mono text-xs"
+                  className="input font-mono text-sm"
                 />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs text-ink-300">
-                  Clé API Node {editingId ? '(laisser vide pour conserver l’actuelle)' : ''}
-                </label>
+              </Field>
+              <Field
+                label="Clé du node"
+                hint={editingId ? 'Laissez vide pour garder la clé actuelle.' : 'Affichée par le mode Node Agent de la machine.'}
+                className="sm:col-span-2"
+              >
                 <input
                   type="password"
+                  autoComplete="off"
                   required={!editingId}
                   value={formApiKey}
                   onChange={(e) => setFormApiKey(e.target.value)}
-                  placeholder="lmn_..."
-                  className="input font-mono text-xs"
+                  placeholder="lmn_…"
+                  className="input font-mono text-sm"
                 />
-              </div>
-
-              <label className="flex items-center gap-2 text-xs text-ink-300">
-                <input
-                  type="checkbox"
+              </Field>
+            </div>
+            <div className="mt-5 border-t border-line pt-5">
+              <SettingRow title="Accepter un certificat auto-signé" hint="Pour un node en HTTPS sur le réseau local.">
+                <Switch
                   checked={formInsecureTls}
-                  onChange={(e) => setFormInsecureTls(e.target.checked)}
-                  className="accent-brand-500"
+                  onChange={setFormInsecureTls}
+                  label="Accepter un certificat HTTPS auto-signé"
                 />
-                Accepter les certificats HTTPS auto-signés (réseau local)
-              </label>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setShowForm(false)} className="btn btn-ghost text-xs">
-                  Annuler
-                </button>
-                <button type="submit" disabled={savingForm} className="btn btn-primary text-xs">
-                  {savingForm && <Loader2 size={14} className="animate-spin" />}
-                  {editingId ? 'Enregistrer' : 'Ajouter & Tester'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+              </SettingRow>
+            </div>
+            {feedback && !feedback.ok && (
+              <Notice tone="crit" className="mt-5">
+                {feedback.text}
+              </Notice>
+            )}
+            <div className="mt-6 flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setShowForm(false)}>
+                Annuler
+              </Button>
+              <Button type="submit" variant="primary" loading={savingForm}>
+                {editingId ? 'Enregistrer' : 'Ajouter et tester'}
+              </Button>
+            </div>
+          </form>
+        </Modal>
       )}
-    </div>
+    </>
+  );
+}
+
+interface ServerRowProps {
+  name: string;
+  tags?: ReactNode;
+  address: string;
+  state: ReactNode;
+  shown: boolean;
+  hostname?: string | null;
+  system?: string | null;
+  apiVersion?: string | null;
+  updates?: ReactNode;
+  actions: ReactNode;
+  children: ReactNode;
+}
+
+function ServerRow({
+  name,
+  tags,
+  address,
+  state,
+  shown,
+  hostname,
+  system,
+  apiVersion,
+  updates,
+  actions,
+  children,
+}: ServerRowProps) {
+  const sameName = hostname?.toLowerCase() === name.toLowerCase();
+  const details = [!sameName && hostname, system, apiVersion && `API ${apiVersion}`].filter(Boolean).join(', ');
+  return (
+    <li className="gutter relative grid items-center gap-x-10 gap-y-4 border-t border-line py-5 first:border-t-0 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.4fr)_minmax(0,1.1fr)_15rem]">
+      {shown && <span className="absolute inset-y-0 left-0 w-0.5 bg-fg" />}
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <h3 className="truncate text-lg font-semibold">{name}</h3>
+          {tags}
+        </div>
+        <p className="truncate font-mono text-xs text-fg-2" title={address}>
+          {address}
+        </p>
+        <p className="mt-1.5 text-sm">{state}</p>
+      </div>
+      {children}
+      <div className="min-w-0 max-xl:empty:hidden">
+        {details && <p className="text-sm text-fg-2">{details}</p>}
+        {updates}
+      </div>
+      <div className="flex flex-wrap items-center gap-1 xl:justify-end">{actions}</div>
+    </li>
+  );
+}
+
+function PilotButton({ shown, disabled, onClick }: { shown: boolean; disabled?: boolean; onClick: () => void }) {
+  return (
+    <Button
+      variant={shown ? 'ghost' : 'secondary'}
+      icon={shown ? CheckCircle2 : undefined}
+      disabled={disabled}
+      onClick={onClick}
+      className="ml-auto xl:ml-2"
+    >
+      {shown ? 'Affiché' : 'Piloter'}
+      {!shown && <ArrowRight size={15} />}
+    </Button>
+  );
+}
+
+function UpdateTags({
+  pending,
+  security,
+  release,
+}: {
+  pending?: number | null;
+  security?: number | null;
+  release?: string | null;
+}) {
+  if (pending == null && !release) return null;
+  return (
+    <p className="mt-1.5 flex flex-wrap gap-1.5">
+      {pending === 0 && (
+        <Tag>
+          <CheckCircle2 size={12} className="text-ok" /> Paquets à jour
+        </Tag>
+      )}
+      {pending != null && pending > 0 && (
+        <Tag tone={security ? 'crit' : 'warn'}>
+          {count(pending, 'paquet')}{security ? `, dont ${security} de sécurité` : ' à mettre à jour'}
+        </Tag>
+      )}
+      {release && <Tag tone="warn">Linux-Monitor {release}</Tag>}
+    </p>
   );
 }

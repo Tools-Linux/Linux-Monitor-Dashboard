@@ -1,67 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pause, Play, RefreshCw, ShieldAlert, User } from 'lucide-react';
+import { Pause, Play, RefreshCw, ShieldAlert } from 'lucide-react';
 import {
   getAccountCommandsSnapshot,
   getAccounts,
   getWsUrl,
   type AccountItem,
-  type ApiLogEntry,
 } from '../lib/apiService';
+import { count } from '../lib/format';
+import { filterLogs, toLogLines, type LogFilter, type LogLine } from '../lib/logs';
 import { useMonitor } from '../lib/MonitorContext';
-
-type LogLevel = 'info' | 'warn' | 'error' | 'debug';
-type Filter = 'all' | LogLevel;
-
-const levelMeta: Record<LogLevel, { cls: string; dot: string; label: string }> = {
-  info: { cls: 'text-brand-300', dot: 'bg-brand-500', label: 'INFO' },
-  warn: { cls: 'text-warn-400', dot: 'bg-warn-500', label: 'WARN' },
-  error: { cls: 'text-err-400', dot: 'bg-err-500', label: 'ERR' },
-  debug: { cls: 'text-ink-400', dot: 'bg-ink-500', label: 'DBG' },
-};
-
-type UiLogEntry = {
-  id: string;
-  date: string;
-  time: string;
-  level: LogLevel;
-  unit: string;
-  message: string;
-};
-
-function normalizeLevel(value: string): LogLevel {
-  const level = (value ?? '').toLowerCase();
-  if (level === 'info' || level === 'warn' || level === 'error' || level === 'debug') return level;
-  if (level === 'warning') return 'warn';
-  if (level === 'err' || level === 'fatal' || level === 'crit') return 'error';
-  return 'info';
-}
-
-function splitTimestamp(timestamp: string) {
-  const date = new Date(timestamp);
-  if (!Number.isNaN(date.getTime())) {
-    const iso = date.toISOString();
-    return { date: iso.substring(0, 10), time: iso.substring(11, 19) };
-  }
-  const match = /\d{2}:\d{2}:\d{2}/.exec(timestamp);
-  return { date: '', time: match ? match[0] : timestamp };
-}
-
-function mapLogs(rawLogs: ApiLogEntry[]): UiLogEntry[] {
-  return rawLogs.map((log, idx) => {
-    const ts = splitTimestamp(String(log.timestamp ?? ''));
-    return {
-      id: `${idx}-${log.timestamp ?? ''}-${(log.message ?? '').slice(0, 24)}`,
-      date: ts.date,
-      time: ts.time,
-      level: normalizeLevel(String(log.level ?? 'info')),
-      unit:
-        log.pid && log.pid !== '-'
-          ? `${log.service ?? 'system'} (pid:${log.pid})`
-          : String(log.service ?? 'system'),
-      message: String(log.message ?? ''),
-    };
-  });
-}
+import { LogRows, LogToolbar } from '../components/LogList';
+import { Button, IconButton, Notice, Select, Switch } from '../components/ui';
 
 export function AccountLogsPage() {
   const { activeNodeId } = useMonitor();
@@ -71,12 +20,12 @@ export function AccountLogsPage() {
   const [showSystem, setShowSystem] = useState(false);
   const [selected, setSelected] = useState<string>('');
 
-  const [logs, setLogs] = useState<UiLogEntry[]>([]);
+  const [logs, setLogs] = useState<LogLine[]>([]);
   const [source, setSource] = useState('');
   const [loading, setLoading] = useState(false);
   const [logsError, setLogsError] = useState(false);
 
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = useState<LogFilter>('all');
   const [query, setQuery] = useState('');
   const [paused, setPaused] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -84,7 +33,6 @@ export function AccountLogsPage() {
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
 
-  // Liste des comptes de la machine (rechargée à chaque changement de node)
   useEffect(() => {
     const controller = new AbortController();
     setAccounts([]);
@@ -106,7 +54,6 @@ export function AccountLogsPage() {
     return () => controller.abort();
   }, [activeNodeId]);
 
-  // Commandes du compte sélectionné : WebSocket (local) OU polling HTTP (node distant)
   useEffect(() => {
     if (!selected) return;
 
@@ -125,7 +72,7 @@ export function AccountLogsPage() {
             setAccessDenied(false);
             setLogsError(false);
             setSource(payload.source ?? '');
-            setLogs(mapLogs(Array.isArray(payload.logs) ? payload.logs : []));
+            setLogs(toLogLines(Array.isArray(payload.logs) ? payload.logs : []));
             setLoading(false);
           })
           .catch((err) => {
@@ -174,7 +121,7 @@ export function AccountLogsPage() {
           const payload = message.commands;
           if (message.type === 'commands' && payload && Array.isArray(payload.logs)) {
             setSource(payload.source ?? '');
-            setLogs(mapLogs(payload.logs));
+            setLogs(toLogLines(payload.logs));
             setLoading(false);
           }
         } catch {
@@ -201,164 +148,122 @@ export function AccountLogsPage() {
   }, [selected, refreshKey, activeNodeId]);
 
   const visibleAccounts = accounts.filter((a) => showSystem || !a.isSystem);
+  const lines = filterLogs(logs, filter, query);
+  const noAccount = accountsError ? 'Impossible de charger les comptes.' : 'Chargement des comptes…';
 
-  const filteredLogs = logs.filter((l) => {
-    if (filter !== 'all' && l.level !== filter) return false;
-    if (query && !`${l.unit} ${l.message}`.toLowerCase().includes(query.toLowerCase())) return false;
-    return true;
-  });
+  const systemToggle = (
+    <label className="flex shrink-0 cursor-pointer items-center gap-2.5 text-sm text-fg-2">
+      Système
+      <Switch checked={showSystem} onChange={setShowSystem} label="Afficher les comptes système" />
+    </label>
+  );
 
   return (
-    <div className="space-y-4">
+    <>
       {accessDenied && (
-        <div className="flex items-center gap-2.5 rounded-xl border border-warn-500/40 bg-warn-500/10 px-4 py-3 text-xs text-warn-200">
-          <ShieldAlert size={16} className="shrink-0 text-warn-400" />
-          <span>
-            Ce node distant est configuré en mode <strong>Lecture seule strict</strong> : l&apos;accès aux comptes et à l&apos;historique des commandes est bloqué.
-          </span>
-        </div>
+        <Notice band tone="warn" icon={ShieldAlert} title="Accès aux comptes bloqué">
+          Ce node distant est en mode Lecture seule strict : ses comptes et l&apos;historique de leurs commandes ne
+          sont pas consultables.
+        </Notice>
       )}
-      <div className="grid gap-4 lg:grid-cols-[240px_1fr]">
-      {/* Comptes */}
-      <div className="card h-fit overflow-hidden">
-        <div className="flex items-center justify-between border-b border-ink-700/60 px-4 py-2.5 text-xs text-ink-400">
-          <span>{visibleAccounts.length} comptes</span>
-          <label className="flex cursor-pointer items-center gap-1.5">
-            <input
-              type="checkbox"
-              checked={showSystem}
-              onChange={(e) => setShowSystem(e.target.checked)}
-              className="accent-brand-500"
-            />
-            Système
-          </label>
+
+      <div className="lg:grid lg:min-h-full lg:grid-cols-[15rem_minmax(0,1fr)]">
+        <div className="gutter flex items-center gap-4 border-b border-line py-3.5 lg:hidden">
+          <Select
+            className="min-w-0 flex-1"
+            aria-label="Compte affiché"
+            value={selected}
+            onChange={(e) => setSelected(e.target.value)}
+          >
+            {visibleAccounts.length === 0 && <option value="">{noAccount}</option>}
+            {visibleAccounts.map((a) => (
+              <option key={a.username} value={a.username}>
+                {a.username} ({a.uid})
+              </option>
+            ))}
+          </Select>
+          {systemToggle}
         </div>
-
-        <div className="flex flex-col gap-1 p-2" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
-          {visibleAccounts.map((a) => {
-            const active = selected === a.username;
-            return (
-              <button
-                key={a.username}
-                onClick={() => setSelected(a.username)}
-                className={`nav-link ${active ? 'nav-link-active' : ''}`}
-                title={a.home ? `${a.home} · ${a.shell ?? ''}` : undefined}
-              >
-                <span className={active ? 'text-brand-300' : 'text-ink-400'}>
-                  <User size={16} />
-                </span>
-                <span className="min-w-0 flex-1 truncate text-left">{a.username}</span>
-                <span className="font-mono text-[10px] text-ink-500">{a.uid}</span>
-              </button>
-            );
-          })}
-
-          {visibleAccounts.length === 0 && (
-            <p className="py-6 text-center text-xs text-ink-400">
-              {accountsError ? 'Impossible de charger les comptes.' : 'Chargement des comptes…'}
-            </p>
-          )}
-        </div>
-      </div>
-
-      {/* Logs */}
-      <div className="min-w-0 space-y-4">
-        <div className="flex flex-wrap items-center gap-2">
-          {(['all', 'info', 'warn', 'error', 'debug'] as Filter[]).map((f) => {
-            const active = filter === f;
-            return (
-              <button
-                key={f}
-                onClick={() => setFilter(f)}
-                className={`chip ring-1 ring-inset transition ${
-                  active
-                    ? 'bg-ink-700 text-white ring-ink-500'
-                    : 'bg-ink-850/50 text-ink-300 ring-ink-700 hover:text-white'
-                }`}
-              >
-                {f !== 'all' && <span className={`dot ${levelMeta[f].dot}`} />}
-                {f === 'all' ? 'Tous' : levelMeta[f].label}
-              </button>
-            );
-          })}
-
-          {source && (
-            <span className="chip bg-ink-850/70 text-[11px] text-ink-400 ring-1 ring-inset ring-ink-700">
-              Source : {source}
-            </span>
-          )}
-
-          <div className="ml-auto flex items-center gap-2">
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filtrer les journaux…"
-              className="input w-56 py-1.5"
-            />
-
-            <button onClick={() => setPaused((p) => !p)} className="btn btn-ghost">
-              {paused ? <Play size={15} /> : <Pause size={15} />}
-              {paused ? 'Reprendre' : 'Pause'}
-            </button>
-
-            <button
-              onClick={() => setRefreshKey((k) => k + 1)}
-              className="btn btn-ghost"
-              title="Rafraîchir"
-              disabled={!selected}
-            >
-              <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
-            </button>
+        <div className="hidden border-r border-line lg:block">
+          <div className="sticky top-0 max-h-[calc(100dvh-6.5rem)] overflow-y-auto">
+            <div className="flex h-[4rem] items-center justify-between gap-3 border-b border-line pl-7 pr-4">
+              <span className="text-sm font-medium">
+                {visibleAccounts.length > 0 ? count(visibleAccounts.length, 'compte') : 'Comptes'}
+              </span>
+              {systemToggle}
+            </div>
+            <ul className="p-3">
+              {visibleAccounts.map((a) => {
+                const active = selected === a.username;
+                return (
+                  <li key={a.username}>
+                    <button
+                      type="button"
+                      onClick={() => setSelected(a.username)}
+                      aria-pressed={active}
+                      title={a.home ? `${a.home} · ${a.shell ?? ''}` : undefined}
+                      className={`flex h-9 w-full items-center justify-between gap-3 rounded-lg px-4 text-left transition-colors ${
+                        active ? 'bg-fg/[0.09] font-semibold' : 'text-fg-2 hover:bg-fg/[0.05] hover:text-fg'
+                      }`}
+                    >
+                      <span className="truncate">{a.username}</span>
+                      <span className={`text-xs font-normal ${active ? 'text-fg-2' : 'text-fg-3'}`}>{a.uid}</span>
+                    </button>
+                  </li>
+                );
+              })}
+              {visibleAccounts.length === 0 && <li className="px-4 py-6 text-sm text-fg-2">{noAccount}</li>}
+            </ul>
           </div>
         </div>
 
-        <div className="card overflow-hidden" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
-          <div className="sticky top-0 border-b border-ink-700/60 bg-ink-900/95 px-4 py-2.5 text-xs text-ink-400 backdrop-blur-sm">
-            {selected ? (
+        <div className="min-w-0">
+          <LogToolbar
+            stacked
+            filter={filter}
+            onFilter={setFilter}
+            query={query}
+            onQuery={setQuery}
+            summary={
+              selected ? (
+                <>
+                  <span className="font-semibold text-fg">{selected}</span> : {count(lines.length, 'entrée')},{' '}
+                  {paused ? 'flux en pause' : 'flux en direct'}
+                  {source && ` · source : ${source}`}
+                </>
+              ) : (
+                'Aucun compte sélectionné'
+              )
+            }
+            actions={
               <>
-                <span className="font-semibold text-ink-200">{selected}</span> · {filteredLogs.length} entrées ·{' '}
-                {paused ? 'flux en pause' : 'flux en direct'}
+                <Button icon={paused ? Play : Pause} aria-pressed={paused} onClick={() => setPaused((p) => !p)}>
+                  {paused ? 'Reprendre' : 'Pause'}
+                </Button>
+                <IconButton
+                  icon={RefreshCw}
+                  label="Rafraîchir"
+                  loading={loading}
+                  disabled={!selected}
+                  onClick={() => setRefreshKey((k) => k + 1)}
+                />
               </>
-            ) : (
-              'Aucun compte sélectionné'
-            )}
-          </div>
-
-          <div className="divide-y divide-ink-800/40 font-mono text-xs">
-            {filteredLogs.map((l) => {
-              const m = levelMeta[l.level];
-              return (
-                <div key={l.id} className="table-row-hover flex items-start gap-3 px-4 py-2.5">
-                  <span className="shrink-0 text-ink-500" title={l.date}>
-                    {l.time}
-                  </span>
-                  <span className={`w-14 shrink-0 ${m.cls}`}>
-                    <span className={`dot ${m.dot} mr-1.5 align-middle`} />
-                    {m.label}
-                  </span>
-                  <span className="w-40 shrink-0 truncate text-ink-400" title={l.unit}>
-                    {l.unit}
-                  </span>
-                  <span className="break-all text-ink-100">{l.message}</span>
-                </div>
-              );
-            })}
-
-            {filteredLogs.length === 0 && (
-              <p className="py-10 text-center font-sans text-sm text-ink-400">
-                {logsError
-                  ? 'Connexion au flux perdue, nouvelle tentative…'
-                  : loading
-                    ? 'Chargement des commandes…'
-                    : logs.length === 0
-                      ? 'Aucune commande pour ce compte.'
-                      : 'Aucune entrée ne correspond.'}
-              </p>
-            )}
-          </div>
+            }
+          />
+          <LogRows
+            lines={lines}
+            empty={
+              logsError
+                ? 'Connexion au flux perdue, nouvelle tentative…'
+                : loading
+                  ? 'Chargement des commandes…'
+                  : logs.length === 0
+                    ? 'Aucune commande pour ce compte.'
+                    : 'Aucune entrée ne correspond.'
+            }
+          />
         </div>
       </div>
-    </div>
-    </div>
+    </>
   );
 }

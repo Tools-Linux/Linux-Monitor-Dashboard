@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Check, Loader2, Save, StickyNote, X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import { getServerNote, saveServerNote } from '../lib/apiService';
 import { useMonitor } from '../lib/MonitorContext';
+import { Button, IconButton, Loading } from './ui';
 
 interface ServerNotePopoverProps {
   onClose?: () => void;
@@ -67,74 +68,46 @@ export function ServerNoteCard({ onClose, onHasNoteChange }: ServerNotePopoverPr
   const serverLabel = activeNode?.name || cpu?.host || 'Serveur local';
 
   return (
-    <div className="space-y-3 p-4">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <StickyNote size={15} className="shrink-0 text-brand-300" />
-          <div className="min-w-0">
-            <p className="truncate text-xs font-semibold text-white">Bloc-notes — {serverLabel}</p>
-            {updatedAt && (
-              <p className="font-mono text-[10px] text-ink-500">
-                {new Date(updatedAt).toLocaleString('fr-FR')}
-              </p>
-            )}
-          </div>
+    <div>
+      <div className="flex items-start justify-between gap-3 border-b border-line-strong py-2.5 pl-4 pr-2">
+        <div className="min-w-0 py-0.5">
+          <p className="truncate font-semibold">Bloc-notes de {serverLabel}</p>
+          <p className="text-xs text-fg-2">
+            {updatedAt ? `Modifié le ${new Date(updatedAt).toLocaleString('fr-FR')}` : 'Aucune note enregistrée'}
+          </p>
         </div>
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1 text-ink-400 hover:bg-ink-800 hover:text-white"
-            title="Fermer"
-          >
-            <X size={14} />
-          </button>
-        )}
+        {onClose && <IconButton icon={X} label="Fermer" small onClick={onClose} />}
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center gap-2 py-6 text-xs text-ink-400">
-          <Loader2 size={14} className="animate-spin text-brand-300" />
-          Chargement…
-        </div>
+        <Loading />
       ) : (
-        <>
+        <div className="p-3">
           <textarea
-            rows={5}
+            rows={7}
             maxLength={4000}
             value={content}
             onChange={(e) => setContent(e.target.value)}
-            placeholder="Notes privées pour ce serveur (ex : Héberge Nextcloud + DB prod — maintenance le dimanche…)"
-            className="input w-full resize-y text-xs leading-relaxed"
+            aria-label="Contenu de la note"
+            placeholder="Ce qu'il faut savoir sur ce serveur : ce qu'il héberge, les jours de maintenance…"
+            className="input resize-y"
           />
-
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
+          <div className="mt-3 flex items-center justify-between gap-3 pl-1">
+            <span className="min-w-0 text-sm" role="status">
               {statusMsg ? (
-                <span
-                  className={`flex items-center gap-1 text-[11px] ${
-                    statusMsg.ok ? 'text-brand-300' : 'text-err-300'
-                  }`}
-                >
-                  {statusMsg.ok && <Check size={12} />}
-                  <span className="truncate">{statusMsg.text}</span>
+                <span className={`flex items-center gap-1.5 ${statusMsg.ok ? 'text-ok-ink' : 'text-crit-ink'}`}>
+                  {statusMsg.ok && <Check size={14} className="shrink-0" />}
+                  {statusMsg.text}
                 </span>
               ) : (
-                <span className="font-mono text-[10px] text-ink-500">{content.length}/4000</span>
+                <span className="text-fg-3">{content.length} / 4000</span>
               )}
-            </div>
-
-            <button
-              type="button"
-              disabled={!dirty || saving}
-              onClick={() => void handleSave()}
-              className="btn btn-primary py-1.5 text-xs disabled:opacity-40"
-            >
-              {saving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
+            </span>
+            <Button variant="primary" small loading={saving} disabled={!dirty} onClick={() => void handleSave()}>
               Enregistrer
-            </button>
+            </Button>
           </div>
-        </>
+        </div>
       )}
     </div>
   );

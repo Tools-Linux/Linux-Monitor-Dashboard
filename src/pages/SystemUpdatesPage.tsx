@@ -1,12 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Clock3,
-  Loader2,
-  Play,
-  Save,
-} from 'lucide-react';
+import { Blocks, CalendarClock, Loader2, Play, Save } from 'lucide-react';
 import {
   getUpdateSchedulerDetails,
   runSystemUpdateScheduler,
@@ -14,6 +7,18 @@ import {
   type UpdateSchedulerDetails,
 } from '../lib/apiService';
 import type { Route } from '../lib/router';
+import {
+  Button,
+  Empty,
+  Field,
+  Figure,
+  Loading,
+  Notice,
+  Section,
+  Select,
+  SettingRow,
+  Switch,
+} from '../components/ui';
 
 export function SystemUpdatesPage({ navigate }: { navigate: (route: Route) => void }) {
   const [details, setDetails] = useState<UpdateSchedulerDetails | null>(null);
@@ -96,175 +101,147 @@ export function SystemUpdatesPage({ navigate }: { navigate: (route: Route) => vo
 
   const busy = Boolean(details?.summary.busy);
 
-  if (loading && !details) {
+  if (loading && !details) return <Loading>Chargement du planificateur…</Loading>;
+
+  const notice = feedback && (
+    <Notice band tone={feedback.ok ? 'ok' : 'crit'} onDismiss={() => setFeedback(null)}>
+      {feedback.message}
+    </Notice>
+  );
+
+  if (!details?.summary.installed) {
     return (
-      <div className="card flex items-center justify-center gap-2 px-6 py-16 text-sm text-ink-300">
-        <Loader2 size={18} className="animate-spin text-brand-400" /> Chargement du planificateur…
-      </div>
+      <>
+        {notice}
+        <Empty icon={CalendarClock} title="Le planificateur n'est pas installé">
+          <p>Installez Linux-Monitor System Updates depuis le catalogue pour programmer les mises à jour APT.</p>
+          <Button variant="primary" icon={Blocks} className="mt-5" onClick={() => navigate('modules')}>
+            Ouvrir les modules
+          </Button>
+        </Empty>
+      </>
     );
   }
 
+  const { summary, config, timerStatus } = details;
+
   return (
-    <div className="space-y-5">
-      {feedback && (
-        <div className={`rounded-xl border px-4 py-3 text-sm ${
-          feedback.ok
-            ? 'border-brand-500/30 bg-brand-500/10 text-brand-200'
-            : 'border-err-500/30 bg-err-500/10 text-err-300'
-        }`}>
-          {feedback.message}
-        </div>
-      )}
+    <>
+      {notice}
 
-      {!details?.summary.installed ? (
-        <div className="card card-pad flex flex-col items-center gap-3 py-14 text-center">
-          <Clock3 size={28} className="text-ink-500" />
-          <h2 className="text-sm font-semibold text-white">Planificateur système non installé</h2>
-          <p className="max-w-lg text-xs text-ink-400">
-            Installez Linux-Monitor System Updates depuis le catalogue pour programmer les mises à jour APT.
-          </p>
-          <button onClick={() => navigate('modules')} className="btn btn-primary py-2 text-xs">
-            Ouvrir le catalogue Modules
-          </button>
-        </div>
-      ) : (
-        <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="card card-pad">
-              <p className="text-xs uppercase tracking-wider text-ink-400">Minuteur systemd</p>
-              <p className={`mt-1 text-lg font-semibold ${
-                details.timerStatus === 'active' ? 'text-brand-300' : 'text-warn-300'
-              }`}>
-                {details.timerStatus === 'active' ? 'Actif' : details.timerStatus}
-              </p>
-            </div>
-            <div className="card card-pad">
-              <p className="text-xs uppercase tracking-wider text-ink-400">Planification</p>
-              <p className="mt-1 flex items-center gap-2 text-lg font-semibold text-white">
-                <Clock3 size={17} className="text-brand-300" />
-                {details.config.schedule === 'weekly' ? 'Hebdomadaire' : 'Quotidienne'} · {details.config.time}
-              </p>
-            </div>
-            <div className="card card-pad">
-              <p className="text-xs uppercase tracking-wider text-ink-400">Version installée</p>
-              <p className="mt-1 text-lg font-semibold text-white">
-                {details.summary.installedVersion ?? 'inconnue'}
-              </p>
-              {details.summary.latestVersion && (
-                <a
-                  href={details.summary.releaseUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-1 inline-block text-xs text-brand-300 hover:underline"
-                >
-                  Release publiée : {details.summary.latestVersion}
+      <div className="cells sm:grid-cols-3">
+        <Figure
+          label="Minuteur systemd"
+          value={timerStatus === 'active' ? 'Actif' : timerStatus}
+          tone={timerStatus === 'active' ? 'ok' : 'warn'}
+          sub={timerStatus === 'active' ? undefined : 'Aucune mise à jour automatique ne partira'}
+        />
+        <Figure
+          label="Planification"
+          value={config.schedule === 'weekly' ? 'Hebdomadaire' : 'Quotidienne'}
+          sub={`${config.schedule === 'weekly' ? 'Le lundi' : 'Chaque jour'} à ${config.time}`}
+        />
+        <Figure
+          label="Version du module"
+          value={summary.installedVersion ?? 'Inconnue'}
+          sub={
+            summary.latestVersion && (
+              <>
+                Dernière release :{' '}
+                <a href={summary.releaseUrl} target="_blank" rel="noreferrer" className="link">
+                  {summary.latestVersion}
                 </a>
-              )}
-            </div>
-          </div>
+              </>
+            )
+          }
+        />
+      </div>
 
-          <section className="card card-pad space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-semibold text-white">Mises à jour planifiées</h2>
-                <p className="mt-1 text-xs text-ink-400">
-                  Debian/Ubuntu · APT · les mises à jour manuelles n’entraînent pas de redémarrage automatique.
-                </p>
-              </div>
-              <button
-                onClick={() => void handleRun()}
-                disabled={busy}
-                className="btn btn-primary py-2 text-xs disabled:opacity-50"
-              >
-                {busy && details.summary.busyAction === 'run'
-                  ? <Loader2 size={14} className="animate-spin" />
-                  : <Play size={14} />}
-                Lancer maintenant
-              </button>
-            </div>
-
-            <label className="flex items-center gap-2 text-xs text-ink-200">
-              <input
-                type="checkbox"
-                className="h-4 w-4 accent-brand-400"
-                checked={enabled}
-                onChange={(event) => setEnabled(event.target.checked)}
-                disabled={busy}
-              />
-              Activer les mises à jour automatiques planifiées
-            </label>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="block text-xs text-ink-300">
-                Fréquence
-                <select
-                  className="input mt-1.5"
-                  value={schedule}
-                  onChange={(event) => setSchedule(event.target.value as 'daily' | 'weekly')}
-                  disabled={busy}
-                >
-                  <option value="daily">Tous les jours</option>
-                  <option value="weekly">Chaque lundi</option>
-                </select>
-              </label>
-              <label className="block text-xs text-ink-300">
-                Heure locale du serveur
-                <input
-                  className="input mt-1.5"
-                  type="time"
-                  value={time}
-                  onChange={(event) => setTime(event.target.value)}
-                  disabled={busy}
-                />
-              </label>
-            </div>
-
-            <label className="flex items-start gap-2 rounded-lg border border-warn-500/20 bg-warn-500/5 p-3 text-xs text-ink-200">
-              <input
-                type="checkbox"
-                className="mt-0.5 h-4 w-4 accent-brand-400"
-                checked={rebootIfRequired}
-                onChange={(event) => setRebootIfRequired(event.target.checked)}
-                disabled={busy}
-              />
-              <span>
-                Redémarrer uniquement si le système le demande après une mise à jour planifiée.
-                <span className="mt-1 flex items-center gap-1 text-warn-300">
-                  <AlertTriangle size={13} /> Un redémarrage peut interrompre les services hébergés.
-                </span>
-              </span>
-            </label>
-
-            <button
-              onClick={() => void handleSave()}
-              disabled={saving || busy}
-              className="btn btn-ghost border border-ink-700 py-2 text-xs disabled:opacity-50"
+      <Section
+        title="Mises à jour planifiées"
+        hint="Pour Debian et Ubuntu, avec APT. L'heure est celle du serveur."
+      >
+        <SettingRow title="Mises à jour automatiques" hint="Installe les mises à jour à l'heure choisie.">
+          <Switch
+            checked={enabled}
+            onChange={setEnabled}
+            label="Activer les mises à jour automatiques planifiées"
+            disabled={busy}
+          />
+        </SettingRow>
+        <SettingRow
+          title="Redémarrer si le système le demande"
+          hint="Seulement après une mise à jour planifiée. Un redémarrage interrompt les services hébergés."
+        >
+          <Switch
+            checked={rebootIfRequired}
+            onChange={setRebootIfRequired}
+            label="Redémarrer si le système le demande"
+            disabled={busy}
+          />
+        </SettingRow>
+        <div className="grid gap-x-6 gap-y-5 border-t border-line pt-5 sm:grid-cols-2">
+          <Field label="Fréquence">
+            <Select
+              value={schedule}
+              onChange={(event) => setSchedule(event.target.value as 'daily' | 'weekly')}
+              disabled={busy}
             >
-              {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-              Enregistrer la planification
-            </button>
-          </section>
+              <option value="daily">Tous les jours</option>
+              <option value="weekly">Chaque lundi</option>
+            </Select>
+          </Field>
+          <Field label="Heure locale du serveur">
+            <input
+              className="input"
+              type="time"
+              value={time}
+              onChange={(event) => setTime(event.target.value)}
+              disabled={busy}
+            />
+          </Field>
+        </div>
+        <Button
+          variant="primary"
+          className="mt-6"
+          icon={Save}
+          loading={saving}
+          disabled={busy}
+          onClick={() => void handleSave()}
+        >
+          Enregistrer la planification
+        </Button>
+      </Section>
 
-          {busy && (
-            <div className="card flex items-center gap-2 p-3 text-xs text-ink-200">
-              <Loader2 size={14} className="animate-spin text-brand-400" />
-              {details.summary.lastTaskMessage}
-            </div>
-          )}
-
-          {details.summary.lastTaskLog && (
-            <section className="card card-pad">
-              <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-white">
-                <CheckCircle2 size={15} className="text-brand-300" />
-                Journaux de la dernière opération
-              </div>
-              <pre className="max-h-72 overflow-auto rounded bg-ink-950 p-3 font-mono text-[11px] text-ink-300">
-                {details.summary.lastTaskLog}
-              </pre>
-            </section>
-          )}
-        </>
-      )}
-    </div>
+      <Section
+        title="Mise à jour manuelle"
+        hint="Installe tout de suite les mises à jour disponibles. Elle ne redémarre jamais le serveur."
+        actions={
+          <Button
+            icon={Play}
+            loading={busy && summary.busyAction === 'run'}
+            disabled={busy}
+            onClick={() => void handleRun()}
+          >
+            Lancer maintenant
+          </Button>
+        }
+      >
+        {busy && (
+          <p className="mb-3 flex items-center gap-2.5 font-medium" role="status">
+            <Loader2 size={15} className="shrink-0 animate-spin" />
+            {summary.lastTaskMessage}
+          </p>
+        )}
+        {summary.lastTaskLog ? (
+          <>
+            <p className="mb-2 text-sm text-fg-2">Journal de la dernière opération</p>
+            <pre className="log max-h-80">{summary.lastTaskLog}</pre>
+          </>
+        ) : (
+          !busy && <p className="text-fg-2">Le journal de l&apos;opération s&apos;affichera ici.</p>
+        )}
+      </Section>
+    </>
   );
 }

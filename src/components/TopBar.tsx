@@ -1,19 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   AlertTriangle,
   Bell,
   CheckCircle2,
   LogOut,
   Monitor,
+  NotebookText,
   RefreshCw,
   Search,
-  StickyNote,
+  type LucideIcon,
 } from 'lucide-react';
 import { useMonitor } from '../lib/MonitorContext';
 import { getServerNote } from '../lib/apiService';
-import { fmtMbps } from '../lib/format';
 import type { Route } from '../lib/router';
 import { ServerNoteCard } from './ServerNoteCard';
+import { IconButton } from './ui';
 
 interface TopBarProps {
   title: string;
@@ -22,88 +23,47 @@ interface TopBarProps {
   onOpenNocMode: () => void;
 }
 
-export function TopBar({ title, subtitle, navigate, onOpenNocMode }: TopBarProps) {
-  const {
-    status,
-    cpu,
-    activeNodeId,
-    totalRxMbps,
-    totalTxMbps,
-    isRefreshing,
-    refreshNow,
-    alerts,
-    services,
-    processes,
-    auth,
-    logoutUser,
-  } = useMonitor();
+interface SearchResult {
+  id: string;
+  kind: 'Service' | 'Processus';
+  title: string;
+  meta: string;
+  route: Route;
+}
 
+const SERVICE_STATE: Record<string, string> = { active: 'Actif', inactive: 'Inactif', failed: 'En échec' };
+
+function QuickSearch({ navigate }: { navigate: (r: Route) => void }) {
+  const { services, processes } = useMonitor();
   const [query, setQuery] = useState('');
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
-  const [noteOpen, setNoteOpen] = useState(false);
-  const [hasNote, setHasNote] = useState(false);
-  const searchRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const controller = new AbortController();
-    getServerNote(controller.signal)
-      .then((res) => setHasNote(Boolean(res.content?.trim())))
-      .catch(() => setHasNote(false));
-    return () => controller.abort();
-  }, [activeNodeId]);
+    const onKey = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]');
+      if (e.key !== '/' || typing || e.ctrlKey || e.metaKey || e.altKey) return;
+      e.preventDefault();
+      inputRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
-  const load = cpu?.load ?? [0, 0, 0];
-  const coreCount = cpu?.core || 4;
-  const loadState =
-    status !== 'connected'
-      ? 'offline'
-      : load[0] > coreCount * 1.2
-        ? 'critical'
-        : load[0] > coreCount * 0.75
-          ? 'warn'
-          : 'ok';
-
-  const dot =
-    loadState === 'offline'
-      ? 'bg-ink-500'
-      : loadState === 'critical'
-        ? 'bg-err-500'
-        : loadState === 'warn'
-          ? 'bg-warn-500'
-          : 'bg-brand-500';
-
-  const statusLabel =
-    loadState === 'offline'
-      ? status === 'connecting'
-        ? 'Connexion…'
-        : 'Hors ligne'
-      : loadState === 'critical'
-        ? 'Critique'
-        : loadState === 'warn'
-          ? 'Charge élevée'
-          : 'Opérationnel';
-
-  const searchResults = useMemo(() => {
+  const results = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return [];
-
-    const matches: Array<{ id: string; kind: 'Service' | 'Processus'; title: string; meta: string; route: Route }> = [];
+    const matches: SearchResult[] = [];
 
     for (const s of services?.list ?? []) {
-      if (s.name.toLowerCase().includes(q) || (s.description ?? '').toLowerCase().includes(q)) {
-        matches.push({
-          id: `svc-${s.name}`,
-          kind: 'Service',
-          title: s.name,
-          meta: s.state,
-          route: 'services',
-        });
-      }
       if (matches.length >= 4) break;
+      if (s.name.toLowerCase().includes(q) || (s.description ?? '').toLowerCase().includes(q)) {
+        matches.push({ id: `svc-${s.name}`, kind: 'Service', title: s.name, meta: SERVICE_STATE[s.state] ?? s.state, route: 'services' });
+      }
     }
-
     for (const p of processes?.processes ?? []) {
+      if (matches.length >= 8) break;
       if (String(p.pid).includes(q) || p.command.toLowerCase().includes(q) || p.user.toLowerCase().includes(q)) {
         matches.push({
           id: `proc-${p.pid}`,
@@ -113,189 +73,239 @@ export function TopBar({ title, subtitle, navigate, onOpenNocMode }: TopBarProps
           route: 'processes',
         });
       }
-      if (matches.length >= 8) break;
     }
-
     return matches;
   }, [query, services, processes]);
 
+  const choose = (item: SearchResult | undefined) => {
+    if (!item) return;
+    navigate(item.route);
+    setQuery('');
+    setOpen(false);
+    inputRef.current?.blur();
+  };
+
+  const showList = open && query.trim().length > 0;
+
   return (
-    <header className="sticky top-0 z-20 border-b border-ink-700/60 bg-ink-950/75 backdrop-blur-md">
-      <div className="flex items-center gap-4 px-5 py-4">
-        <div className="flex items-center gap-3 md:hidden">
-          <div className="grid h-9 w-9 place-items-center overflow-hidden rounded-lg bg-white p-1 shadow-sm ring-1 ring-white/20">
-            <img src="/logo-icon.png" alt="Tools-Linux" className="h-full w-full object-contain" />
-          </div>
-        </div>
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-lg font-semibold text-white">{title}</h1>
-          {subtitle && <p className="truncate text-xs text-ink-400">{subtitle}</p>}
-        </div>
+    <div className="relative hidden lg:block">
+      <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-3" />
+      <input
+        ref={inputRef}
+        value={query}
+        role="combobox"
+        aria-expanded={showList}
+        aria-controls="recherche-resultats"
+        aria-label="Rechercher un service ou un processus"
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setSelected(0);
+          setOpen(true);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            const step = e.key === 'ArrowDown' ? 1 : -1;
+            setSelected((i) => Math.max(0, Math.min(results.length - 1, i + step)));
+          } else if (e.key === 'Enter') choose(results[selected]);
+          else if (e.key === 'Escape') inputRef.current?.blur();
+        }}
+        className="input w-60 pl-9 pr-9 xl:w-80"
+        placeholder="Service, PID, commande…"
+      />
+      <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-line-strong px-1.5 font-sans text-xs text-fg-3">
+        /
+      </kbd>
 
-        <div className="hidden items-center gap-2 lg:flex" ref={searchRef}>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" size={15} />
-            <input
-              value={query}
-              onFocus={() => setSearchOpen(true)}
-              onBlur={() => window.setTimeout(() => setSearchOpen(false), 180)}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setSearchOpen(true);
-              }}
-              className="input w-64 py-1.5 pl-9 pr-3"
-              placeholder="Rechercher un service, PID…"
-            />
-
-            {searchOpen && query.trim().length > 0 && (
-              <div className="absolute right-0 mt-2 w-80 overflow-hidden rounded-xl border border-ink-700 bg-ink-900 shadow-2xl">
-                {searchResults.length === 0 ? (
-                  <p className="px-4 py-3 text-xs text-ink-400">Aucun résultat pour « {query} »</p>
-                ) : (
-                  <div className="divide-y divide-ink-800">
-                    {searchResults.map((item) => (
-                      <button
-                        key={item.id}
-                        onMouseDown={() => {
-                          navigate(item.route);
-                          setQuery('');
-                          setSearchOpen(false);
-                        }}
-                        className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs transition hover:bg-ink-800"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate font-medium text-ink-100">{item.title}</p>
-                          <p className="text-[11px] text-ink-400">{item.meta}</p>
-                        </div>
-                        <span className="shrink-0 rounded-md bg-ink-800 px-2 py-0.5 text-[10px] text-brand-300">
-                          {item.kind}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+      {showList && (
+        <div id="recherche-resultats" role="listbox" className="popover absolute right-0 mt-2 w-[26rem] overflow-hidden p-1.5">
+          {results.length === 0 ? (
+            <p className="px-3 py-3 text-sm text-fg-2">Aucun résultat pour « {query} »</p>
+          ) : (
+            results.map((item, i) => (
+              <button
+                key={item.id}
+                type="button"
+                role="option"
+                aria-selected={i === selected}
+                // onMouseDown passe avant la perte du focus, qui ferme la liste
+                onMouseDown={() => choose(item)}
+                onMouseEnter={() => setSelected(i)}
+                className={`flex w-full items-center justify-between gap-4 rounded-lg px-3 py-2 text-left ${
+                  i === selected ? 'bg-fg/[0.08]' : ''
+                }`}
+              >
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{item.title}</span>
+                  <span className="block text-sm text-fg-2">{item.meta}</span>
+                </span>
+                <span className="shrink-0 text-xs text-fg-2">{item.kind}</span>
+              </button>
+            ))
+          )}
         </div>
+      )}
+    </div>
+  );
+}
 
-        <div className="hidden items-center gap-4 px-2 text-xs text-ink-300 md:flex">
-          <div className="flex items-center gap-1.5">
-            <span className={`dot ${dot} animate-pulseSoft`} />
-            <span className="font-medium text-ink-100">{statusLabel}</span>
-          </div>
-          <div className="h-4 w-px bg-ink-700" />
-          <div className="font-mono">
-            Load <span className="text-ink-100">{load[0].toFixed(2)}</span> · {load[1].toFixed(2)} · {load[2].toFixed(2)}
-          </div>
-          <div className="h-4 w-px bg-ink-700" />
-          <div className="font-mono">
-            ↓ {fmtMbps(totalRxMbps)} · ↑ {fmtMbps(totalTxMbps)}
-          </div>
+function PopoverButton({
+  icon,
+  label,
+  open,
+  onToggle,
+  onClose,
+  dot,
+  closeOutside = true,
+  children,
+}: {
+  icon: LucideIcon;
+  label: string;
+  open: boolean;
+  onToggle: () => void;
+  onClose: () => void;
+  dot?: string | null;
+  closeOutside?: boolean;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onDown = (e: PointerEvent) => {
+      if (closeOutside && e.target instanceof Node && !ref.current?.contains(e.target)) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onDown);
+    };
+  }, [open, onClose, closeOutside]);
+
+  return (
+    <div ref={ref} className="sm:relative">
+      <span className="relative block">
+        <IconButton
+          icon={icon}
+          label={label}
+          aria-expanded={open}
+          onClick={onToggle}
+          className={open ? 'bg-fg/[0.09] text-fg' : ''}
+        />
+        {dot && (
+          <span
+            className={`pointer-events-none absolute right-[7px] top-[7px] h-2 w-2 rounded-full ring-2 ring-sheet ${dot}`}
+          />
+        )}
+      </span>
+      {open && (
+        <div className="popover absolute inset-x-3 top-full mt-1 overflow-hidden sm:inset-x-auto sm:right-0 sm:mt-2 sm:w-96">
+          {children}
         </div>
+      )}
+    </div>
+  );
+}
 
-        <button
+export function TopBar({ title, subtitle, navigate, onOpenNocMode }: TopBarProps) {
+  const { activeNodeId, isRefreshing, refreshNow, alerts, auth, logoutUser } = useMonitor();
+  const [panel, setPanel] = useState<'alerts' | 'note' | null>(null);
+  const [hasNote, setHasNote] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getServerNote(controller.signal)
+      .then((res) => setHasNote(Boolean(res.content?.trim())))
+      .catch(() => setHasNote(false));
+    return () => controller.abort();
+  }, [activeNodeId]);
+
+  const toggle = (name: 'alerts' | 'note') => setPanel((p) => (p === name ? null : name));
+  const alertDot = alerts.some((a) => a.level === 'critical') ? 'bg-crit' : alerts.length > 0 ? 'bg-warn' : null;
+
+  return (
+    <header className="relative z-20 flex h-16 shrink-0 items-center gap-4 border-b border-line pl-[1.125rem] pr-2.5 md:pl-7 md:pr-5">
+      <div className="min-w-0 flex-1">
+        <h1 className="truncate text-xl font-semibold leading-6">{title}</h1>
+        {subtitle && <p className="truncate text-sm text-fg-2">{subtitle}</p>}
+      </div>
+
+      <QuickSearch navigate={navigate} />
+
+      <div className="flex items-center gap-0.5">
+        <IconButton
+          icon={RefreshCw}
+          label="Actualiser maintenant"
           onClick={() => void refreshNow()}
           disabled={isRefreshing}
-          className="btn btn-ghost"
-          title="Rafraîchir maintenant"
+          className={`hidden sm:inline-flex ${isRefreshing ? '[&>svg]:animate-spin' : ''}`}
+        />
+        <PopoverButton
+          icon={NotebookText}
+          label={hasNote ? 'Bloc-notes du serveur (une note enregistrée)' : 'Bloc-notes du serveur'}
+          open={panel === 'note'}
+          onToggle={() => toggle('note')}
+          onClose={() => setPanel(null)}
+          dot={hasNote ? 'bg-fg' : null}
+          closeOutside={false} // une note en cours de saisie serait perdue
         >
-          <RefreshCw size={15} className={isRefreshing ? 'animate-spin text-brand-300' : ''} />
-        </button>
-
-        {/* Bloc-notes du serveur */}
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => {
-              setNoteOpen((prev) => !prev);
-              setNotifOpen(false);
-            }}
-            className={`btn btn-ghost relative ${noteOpen ? 'text-brand-300' : ''}`}
-            title="Bloc-notes du serveur"
-          >
-            <StickyNote size={15} />
-            {hasNote && (
-              <span className="absolute right-1.5 top-1.5 flex h-2 w-2 rounded-full bg-brand-400" />
-            )}
-          </button>
-
-          {noteOpen && (
-            <div className="absolute right-0 mt-2 w-96 max-w-[92vw] overflow-hidden rounded-xl border border-ink-700 bg-ink-900 shadow-2xl">
-              <ServerNoteCard onClose={() => setNoteOpen(false)} onHasNoteChange={setHasNote} />
-            </div>
-          )}
-        </div>
-
-        {/* Écran dédié de supervision (TV / NOC) */}
-        <button
-          type="button"
+          <ServerNoteCard onClose={() => setPanel(null)} onHasNoteChange={setHasNote} />
+        </PopoverButton>
+        <IconButton
+          icon={Monitor}
+          label="Écran de supervision (TV ou second écran)"
           onClick={onOpenNocMode}
-          className="btn btn-ghost"
-          title="Écran de supervision dédié (TV / 2e écran)"
+          className="hidden sm:inline-flex"
+        />
+        <PopoverButton
+          icon={Bell}
+          label={alerts.length > 0 ? `Alertes : ${alerts.length} en cours` : 'Alertes : aucune'}
+          open={panel === 'alerts'}
+          onToggle={() => toggle('alerts')}
+          onClose={() => setPanel(null)}
+          dot={alertDot}
         >
-          <Monitor size={15} />
-        </button>
-
-        <div className="relative">
-          <button
-            onClick={() => setNotifOpen((prev) => !prev)}
-            className="btn btn-ghost relative"
-            title="Alertes système"
-          >
-            <Bell size={15} />
-            {alerts.length > 0 && (
-              <span className="absolute right-1.5 top-1.5 flex h-2 w-2 rounded-full bg-err-500" />
-            )}
-          </button>
-
-          {notifOpen && (
-            <div className="absolute right-0 mt-2 w-80 overflow-hidden rounded-xl border border-ink-700 bg-ink-900 shadow-2xl">
-              <div className="flex items-center justify-between border-b border-ink-800 px-4 py-2.5">
-                <span className="text-xs font-semibold text-white">Alertes actives ({alerts.length})</span>
-                <button
-                  onClick={() => {
-                    setNotifOpen(false);
-                    navigate('settings');
-                  }}
-                  className="text-[11px] text-brand-300 hover:underline"
-                >
-                  Seuils
-                </button>
-              </div>
-              {alerts.length === 0 ? (
-                <div className="flex items-center gap-2 px-4 py-4 text-xs text-ink-300">
-                  <CheckCircle2 size={15} className="text-brand-400" />
-                  Tous les indicateurs sont dans les seuils normaux.
-                </div>
-              ) : (
-                <div className="divide-y divide-ink-800">
-                  {alerts.map((a) => (
-                    <div key={a.id} className="flex items-start gap-2.5 px-4 py-3 text-xs">
-                      <AlertTriangle
-                        size={15}
-                        className={`mt-0.5 shrink-0 ${a.level === 'critical' ? 'text-err-400' : 'text-warn-400'}`}
-                      />
-                      <div>
-                        <p className="font-medium text-ink-100">{a.title}</p>
-                        <p className="text-ink-400">{a.detail}</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+          <div className="flex items-center justify-between border-b border-line-strong py-3 pl-4 pr-4">
+            <p className="font-semibold">
+              Alertes en cours <span className="ml-1 text-fg-2">{alerts.length}</span>
+            </p>
+            <a href="#/settings/discord" className="link text-sm" onClick={() => setPanel(null)}>
+              Régler les seuils
+            </a>
+          </div>
+          {alerts.length === 0 ? (
+            <p className="flex items-center gap-2.5 px-4 py-5 text-fg-2">
+              <CheckCircle2 size={17} className="shrink-0 text-ok" />
+              Tous les indicateurs sont sous leurs seuils.
+            </p>
+          ) : (
+            <ul className="max-h-96 overflow-y-auto">
+              {alerts.map((a) => (
+                <li key={a.id} className="flex gap-3 border-t border-line-strong px-4 py-3 first:border-t-0">
+                  <AlertTriangle
+                    size={17}
+                    className={`mt-0.5 shrink-0 ${a.level === 'critical' ? 'text-crit' : 'text-warn'}`}
+                  />
+                  <div>
+                    <p className="font-medium">{a.title}</p>
+                    <p className="text-sm text-fg-2">{a.detail}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
           )}
-        </div>
-
+        </PopoverButton>
         {auth.enabled && (
-          <button
+          <IconButton
+            icon={LogOut}
+            label={`Se déconnecter (${auth.username ?? 'admin'})`}
             onClick={() => void logoutUser()}
-            className="btn btn-ghost text-xs text-ink-300 hover:text-err-300"
-            title={`Déconnexion (${auth.username ?? 'admin'})`}
-          >
-            <LogOut size={15} />
-          </button>
+            className="hidden sm:inline-flex"
+          />
         )}
       </div>
     </header>
