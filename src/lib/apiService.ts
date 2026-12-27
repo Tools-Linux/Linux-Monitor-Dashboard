@@ -20,23 +20,41 @@ export type DiskItem = {
   healthNote?: string | null;
 };
 
+export type PhysicalDisk = {
+  device: string;
+  model: string;
+  sizeGB: number;
+  tempC?: number | null;
+  readMBps: number;
+  writeMBps: number;
+  /** « unknown » quand S.M.A.R.T. ne répond pas ; healthPercent est alors absent. */
+  health: 'ok' | 'warn' | 'critical' | 'unknown' | string;
+  healthPercent?: number | null;
+};
+
 export type DiskSnapshot = {
   totalGb: number;
   usedGb: number;
   freeGb: number;
   usage: number;
+  /** Volumes montés. */
   disks: DiskItem[];
+  /** Tous les disques branchés, montés ou non. Vide avec une ancienne API. */
+  physicalDisks: PhysicalDisk[];
 };
 
 export type GpuInfo = {
   name: string;
   vendor?: string;
   deviceId?: string;
+  pciAddress?: string | null;
   driver?: string | null;
   usage?: number | null;
   memoryUsedMb?: number | null;
   memoryTotalMb?: number | null;
   tempC?: number | null;
+  powerWatts?: number | null;
+  isVirtual?: boolean;
 };
 
 export type GpuSnapshot = {
@@ -532,25 +550,31 @@ export type AuthStatusResponse = {
   username: string | null;
 };
 
+export type SetupModuleOption = {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  repo: string;
+  installed: boolean;
+};
+
+/** Les détails du serveur manquent une fois le panel configuré, et avant la saisie du code d'installation. */
 export type SetupStatusResponse = {
   completed: boolean;
-  skipped: boolean;
-  completedAt: string | null;
-  hostname: string;
-  os: string;
-  kernel: string;
-  apiVersion: string;
-  authEnabled: boolean;
-  hasPassword: boolean;
-  hasWebhook: boolean;
-  sshMonitorInstalled: boolean;
+  hostname?: string;
+  os?: string;
+  kernel?: string;
+  apiVersion?: string;
+  sshMonitorInstalled?: boolean;
+  modules?: SetupModuleOption[];
 };
 
 export type SetupCompletePayload = {
-  auth?: {
-    enabled: boolean;
+  auth: {
+    enabled: true;
     username: string;
-    password?: string;
+    password: string;
   };
   discord?: {
     enabled: boolean;
@@ -566,6 +590,7 @@ export type SetupCompletePayload = {
     dailyDigestMinute: number;
   };
   installSshMonitor?: boolean;
+  installModules?: string[];
 };
 
 const API_URL_STORAGE_KEY = 'linux-monitor-api-origin';
@@ -579,9 +604,13 @@ export function getStoredToken(): string | null {
   }
 }
 
+/**
+ * Normalement la session tient dans un cookie HttpOnly, illisible depuis JavaScript.
+ * Le jeton n'est gardé que pour une API sur une autre adresse, qui ne reçoit pas ce cookie.
+ */
 export function setStoredToken(token: string | null): void {
   try {
-    if (token) sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+    if (token && getConfiguredOrigin()) sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
     else sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
   } catch {
     // ignore
@@ -602,8 +631,12 @@ export function getConfiguredOrigin(): string {
   return '';
 }
 
+// Les versions précédentes gardaient toujours le jeton : on efface celui qui ne sert plus.
+if (!getConfiguredOrigin()) setStoredToken(null);
+
 export function setConfiguredOrigin(origin: string): void {
   const cleaned = origin.trim().replace(/\/+$/, '');
+  setStoredToken(null); // il appartient à l'ancien serveur : le nouveau ne doit pas le recevoir
   try {
     if (cleaned) {
       localStorage.setItem(API_URL_STORAGE_KEY, cleaned);
@@ -637,10 +670,34 @@ export function getWsUrl(path: string): string {
   return `${wsProtocol}//${window.location.host}/ws${normalizedPath}`;
 }
 
-function authHeaders(extra?: Record<string, string>): Record<string, string> {
+const ACTIVE_NODE_STORAGE_KEY = 'linux-monitor-active-node';
+
+export function getActiveNodeId(): string | null {
+  try {
+    const val = sessionStorage.getItem(ACTIVE_NODE_STORAGE_KEY)?.trim();
+    return val || null;
+  } catch {
+    return null;
+  }
+}
+
+export function setActiveNodeId(nodeId: string | null): void {
+  try {
+    if (nodeId && nodeId !== 'local') sessionStorage.setItem(ACTIVE_NODE_STORAGE_KEY, nodeId);
+    else sessionStorage.removeItem(ACTIVE_NODE_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+function authHeaders(extra?: Record<string, string>, skipNodeTarget = false): Record<string, string> {
   const headers: Record<string, string> = { ...(extra ?? {}) };
   const token = getStoredToken();
   if (token) headers.Authorization = `Bearer ${token}`;
+  if (!skipNodeTarget) {
+    const targetNode = getActiveNodeId();
+    if (targetNode) headers['X-Target-Node'] = targetNode;
+  }
   return headers;
 }
 
@@ -699,12 +756,13 @@ export async function login(
 }
 
 export async function logout(): Promise<void> {
+  const headers = authHeaders(); // avant d'effacer le jeton, sinon le serveur ne sait pas quelle session fermer
   setStoredToken(null);
   try {
     await fetch(`${getApiBaseUrl()}/auth/logout`, {
       method: 'POST',
       credentials: 'include',
-      headers: authHeaders(),
+      headers,
     });
   } catch {
     // ignore
@@ -712,7 +770,7 @@ export async function logout(): Promise<void> {
 }
 
 export async function updateAuthConfig(payload: {
-  enabled: boolean;
+  enabled: true;
   username: string;
   password?: string;
 }): Promise<{ ok: boolean; message: string; enabled?: boolean; hasPassword?: boolean; username?: string }> {
@@ -1256,6 +1314,9 @@ export async function completeSetup(
     headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
   });
+  if (response.status === 404) {
+    return { ok: false, message: 'Ce panel est déjà configuré : rechargez la page pour vous connecter.' };
+  }
   const data = (await response.json()) as {
     ok?: boolean;
     message?: string;
@@ -1274,19 +1335,6 @@ export async function completeSetup(
     authEnabled: data.authEnabled,
     username: data.username,
     moduleMessage: data.moduleMessage,
-  };
-}
-
-export async function skipSetup(): Promise<{ ok: boolean; message: string }> {
-  const response = await fetch(`${getApiBaseUrl()}/setup/skip`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: authHeaders(),
-  });
-  const data = (await response.json()) as { ok?: boolean; message?: string };
-  return {
-    ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'OK' : `Erreur HTTP ${response.status}`),
   };
 }
 
@@ -1384,5 +1432,449 @@ export async function triggerPowerAction(
   return {
     ok: response.ok && Boolean(data.ok),
     message: data.message ?? (response.ok ? 'Action déclenchée.' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+
+// --- Multi-Node (Option B: Master → Nodes Pull Proxy) ---
+
+export type NodeSummary = {
+  id: string;
+  name: string;
+  group: string;
+  url: string;
+  allowInsecureTls: boolean;
+  hasApiKey: boolean;
+  apiKeyPreview: string;
+  createdAt: string;
+  status: 'online' | 'offline' | 'unauthorized' | 'forbidden' | 'unknown' | string;
+  error?: string | null;
+  latencyMs?: number | null;
+  hostname?: string | null;
+  os?: string | null;
+  apiVersion?: string | null;
+  apiLatestVersion?: string | null;
+  apiUpdateAvailable?: boolean;
+  dashboardVersion?: string | null;
+  dashboardUpdateAvailable?: boolean;
+  aptPendingCount?: number | null;
+  aptSecurityCount?: number | null;
+  cpuUsage?: number | null;
+  memoryUsage?: number | null;
+  diskUsage?: number | null;
+  coreCount?: number | null;
+  checkedAt?: string;
+};
+
+export type AgentActiveConnection = {
+  masterIp: string;
+  masterHost: string;
+  permission: 'readonly' | 'full' | string;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  secondsAgo: number;
+  requestCount: number;
+  lastEndpoint: string;
+};
+
+export type NodeAgentConfig = {
+  enabled: boolean;
+  permission: 'readonly' | 'full' | string;
+  allowedMasterIps?: string[];
+  hasKey: boolean;
+  apiKeyPreview: string;
+  updatedAt?: string;
+  activeConnections?: AgentActiveConnection[];
+};
+
+export function getAccountCommandsSnapshot(username: string, count = 200, signal?: AbortSignal) {
+  return fetchJson<{ source?: string; logs?: ApiLogEntry[] }>(
+    `/accounts/${encodeURIComponent(username)}/commands?count=${count}`,
+    signal
+  );
+}
+
+export async function getNodes(probe = true): Promise<NodeSummary[]> {
+  const response = await fetch(`${getApiBaseUrl()}/nodes?probe=${probe ? 'true' : 'false'}`, {
+    credentials: 'include',
+    headers: authHeaders(undefined, true),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const data = (await response.json()) as { nodes?: NodeSummary[] };
+  return data.nodes ?? [];
+}
+
+export async function createNode(payload: {
+  name: string;
+  group: string;
+  url: string;
+  apiKey: string;
+  allowInsecureTls: boolean;
+}): Promise<{ ok: boolean; message: string; node?: NodeSummary }> {
+  const response = await fetch(`${getApiBaseUrl()}/nodes`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }, true),
+    body: JSON.stringify(payload),
+  });
+  const data = (await response.json()) as { ok?: boolean; message?: string; node?: NodeSummary };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Node ajouté.' : `Erreur HTTP ${response.status}`),
+    node: data.node,
+  };
+}
+
+export async function updateNode(
+  id: string,
+  payload: {
+    name: string;
+    group: string;
+    url: string;
+    apiKey?: string;
+    allowInsecureTls: boolean;
+  }
+): Promise<{ ok: boolean; message: string; node?: NodeSummary }> {
+  const response = await fetch(`${getApiBaseUrl()}/nodes/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }, true),
+    body: JSON.stringify(payload),
+  });
+  const data = (await response.json()) as { ok?: boolean; message?: string; node?: NodeSummary };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Node mis à jour.' : `Erreur HTTP ${response.status}`),
+    node: data.node,
+  };
+}
+
+export async function deleteNode(id: string): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/nodes/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: authHeaders(undefined, true),
+  });
+  const data = (await response.json()) as { ok?: boolean; message?: string };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Node supprimé.' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+export async function testNode(id: string): Promise<{ ok: boolean; message: string; node?: NodeSummary }> {
+  const response = await fetch(`${getApiBaseUrl()}/nodes/${encodeURIComponent(id)}/test`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(undefined, true),
+  });
+  const data = (await response.json()) as { ok?: boolean; message?: string; node?: NodeSummary };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Test terminé.' : `Erreur HTTP ${response.status}`),
+    node: data.node,
+  };
+}
+
+export async function getNodeAgentConfig(): Promise<NodeAgentConfig> {
+  const response = await fetch(`${getApiBaseUrl()}/nodes/agent`, {
+    credentials: 'include',
+    headers: authHeaders(undefined, true),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return (await response.json()) as NodeAgentConfig;
+}
+
+export async function updateNodeAgentConfig(payload: {
+  enabled: boolean;
+  permission: 'readonly' | 'full';
+  allowedMasterIps?: string[];
+}): Promise<{ ok: boolean; message: string; generatedKey?: string | null; agent?: NodeAgentConfig }> {
+  const response = await fetch(`${getApiBaseUrl()}/nodes/agent`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }, true),
+    body: JSON.stringify(payload),
+  });
+  const data = (await response.json()) as {
+    ok?: boolean;
+    message?: string;
+    generatedKey?: string | null;
+    agent?: NodeAgentConfig;
+  };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Configuration enregistrée.' : `Erreur HTTP ${response.status}`),
+    generatedKey: data.generatedKey,
+    agent: data.agent,
+  };
+}
+
+export async function rotateNodeAgentKey(): Promise<{
+  ok: boolean;
+  message: string;
+  apiKey?: string;
+  agent?: NodeAgentConfig;
+}> {
+  const response = await fetch(`${getApiBaseUrl()}/nodes/agent/rotate-key`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(undefined, true),
+  });
+  const data = (await response.json()) as {
+    ok?: boolean;
+    message?: string;
+    apiKey?: string;
+    agent?: NodeAgentConfig;
+  };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Clé régénérée.' : `Erreur HTTP ${response.status}`),
+    apiKey: data.apiKey,
+    agent: data.agent,
+  };
+}
+
+
+// --- Per-Server Notepad ---
+
+export type ServerNoteSnapshot = {
+  content: string;
+  updatedAt: string;
+};
+
+export function getServerNote(signal?: AbortSignal) {
+  return fetchJson<ServerNoteSnapshot>('/system/note', signal);
+}
+
+export async function saveServerNote(
+  content: string
+): Promise<{ ok: boolean; message: string; note?: ServerNoteSnapshot }> {
+  const response = await fetch(`${getApiBaseUrl()}/system/note`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ content }),
+  });
+
+  const raw = await response.text();
+  let data: { ok?: boolean; message?: string; note?: ServerNoteSnapshot } = {};
+  if (raw.trim()) {
+    try {
+      data = JSON.parse(raw) as { ok?: boolean; message?: string; note?: ServerNoteSnapshot };
+    } catch {
+      // non-JSON response body
+    }
+  }
+
+  if (response.status === 404) {
+    return {
+      ok: false,
+      message: "Route /api/system/note absente : mettez à jour l'API sur ce serveur.",
+    };
+  }
+
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Note enregistrée.' : `Erreur HTTP ${response.status}`),
+    note: data.note,
+  };
+}
+
+
+// --- Docker Monitor Module ---
+
+export type DockerContainerInfo = {
+  id: string;
+  name: string;
+  image: string;
+  state: string;
+  status: string;
+  ports: string;
+  createdAt: string;
+  cpuPerc: string;
+  memUsage: string;
+  memPerc: string;
+};
+
+export type DockerMonitorDetails = {
+  summary: ModuleSummary;
+  dockerAvailable: boolean;
+  dockerVersion?: string | null;
+  dockerError?: string | null;
+  total: number;
+  running: number;
+  stopped: number;
+  containers: DockerContainerInfo[];
+};
+
+export function getDockerMonitorDetails(force = false, signal?: AbortSignal) {
+  return fetchJson<DockerMonitorDetails>(
+    `/modules/docker-monitor${force ? '?force=true' : ''}`,
+    signal
+  );
+}
+
+export async function controlDockerContainer(
+  id: string,
+  action: 'start' | 'stop' | 'restart'
+): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/modules/docker-monitor/containers/${encodeURIComponent(id)}/${action}`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: authHeaders(),
+    }
+  );
+  const raw = await response.text();
+  let data: { ok?: boolean; message?: string } = {};
+  if (raw.trim()) {
+    try {
+      data = JSON.parse(raw) as { ok?: boolean; message?: string };
+    } catch {
+      // ignore
+    }
+  }
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Action exécutée.' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+export async function getDockerContainerLogs(
+  id: string,
+  tail = 150
+): Promise<{ ok: boolean; logs: string; message?: string }> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/modules/docker-monitor/containers/${encodeURIComponent(id)}/logs?tail=${tail}`,
+    {
+      credentials: 'include',
+      headers: authHeaders(),
+    }
+  );
+  const raw = await response.text();
+  let data: { ok?: boolean; logs?: string; message?: string } = {};
+  if (raw.trim()) {
+    try {
+      data = JSON.parse(raw) as { ok?: boolean; logs?: string; message?: string };
+    } catch {
+      // ignore
+    }
+  }
+  return {
+    ok: response.ok && Boolean(data.ok),
+    logs: data.logs ?? '',
+    message: data.message,
+  };
+}
+
+async function postDockerModuleAction(action: 'install' | 'update' | 'uninstall') {
+  const response = await fetch(`${getApiBaseUrl()}/modules/docker-monitor/${action}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const raw = await response.text();
+  let data: { ok?: boolean; message?: string } = {};
+  if (raw.trim()) {
+    try {
+      data = JSON.parse(raw) as { ok?: boolean; message?: string };
+    } catch {
+      // ignore
+    }
+  }
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Opération lancée.' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+export function installDockerMonitor() {
+  return postDockerModuleAction('install');
+}
+export function updateDockerMonitor() {
+  return postDockerModuleAction('update');
+}
+export function uninstallDockerMonitor() {
+  return postDockerModuleAction('uninstall');
+}
+
+
+// --- Speedtest Module ---
+
+export type SpeedtestSample = {
+  timestamp: string;
+  downloadMbps: number;
+  uploadMbps: number;
+  pingMs: number;
+  jitterMs: number;
+  server: string;
+  trigger: 'manual' | 'scheduled' | string;
+};
+
+export type SpeedtestConfig = {
+  scheduleEnabled: boolean;
+  intervalHours: number;
+  lastRunAt?: string | null;
+};
+
+export type SpeedtestDetails = {
+  summary: ModuleSummary;
+  config: SpeedtestConfig;
+  testRunning: boolean;
+  lastError?: string | null;
+  latest?: SpeedtestSample | null;
+  avgDownloadMbps: number;
+  avgUploadMbps: number;
+  avgPingMs: number;
+  history: SpeedtestSample[];
+};
+
+export function getSpeedtestDetails(force = false, signal?: AbortSignal) {
+  return fetchJson<SpeedtestDetails>(`/modules/speedtest${force ? '?force=true' : ''}`, signal);
+}
+
+async function postSpeedtestAction(action: 'install' | 'update' | 'uninstall' | 'run') {
+  const response = await fetch(`${getApiBaseUrl()}/modules/speedtest/${action}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const raw = await response.text();
+  let data: { ok?: boolean; message?: string } = {};
+  if (raw.trim()) {
+    try { data = JSON.parse(raw) as { ok?: boolean; message?: string }; } catch {}
+  }
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'OK' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+export function installSpeedtest() { return postSpeedtestAction('install'); }
+export function updateSpeedtest() { return postSpeedtestAction('update'); }
+export function uninstallSpeedtest() { return postSpeedtestAction('uninstall'); }
+export function runSpeedtestNow() { return postSpeedtestAction('run'); }
+
+export async function updateSpeedtestConfig(payload: {
+  scheduleEnabled: boolean;
+  intervalHours: number;
+}): Promise<{ ok: boolean; message: string; config?: SpeedtestConfig }> {
+  const response = await fetch(`${getApiBaseUrl()}/modules/speedtest/config`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const raw = await response.text();
+  let data: { ok?: boolean; message?: string; config?: SpeedtestConfig } = {};
+  if (raw.trim()) {
+    try { data = JSON.parse(raw) as { ok?: boolean; message?: string; config?: SpeedtestConfig }; } catch {}
+  }
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Enregistré.' : `Erreur HTTP ${response.status}`),
+    config: data.config,
   };
 }

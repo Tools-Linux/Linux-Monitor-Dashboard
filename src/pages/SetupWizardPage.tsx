@@ -7,8 +7,10 @@ import {
   CalendarClock,
   Check,
   CheckCircle2,
+  Clock3,
   Eye,
   EyeOff,
+  HardDrive,
   Loader2,
   Lock,
   Palette,
@@ -16,16 +18,13 @@ import {
   Server,
   Shield,
   ShieldAlert,
-  ShieldCheck,
   Sparkles,
-  Terminal,
-  Unlock,
 } from 'lucide-react';
 import {
   completeSetup,
   PANEL_VERSION,
-  skipSetup,
   testSetupDiscordWebhook,
+  type SetupModuleOption,
   type SetupStatusResponse,
 } from '../lib/apiService';
 import { useMonitor } from '../lib/MonitorContext';
@@ -72,8 +71,7 @@ interface SetupWizardPageProps {
 }
 
 export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps) {
-  const { settings, updateSettings, updateThresholds, refreshAuth, refreshSetup, refreshModules } =
-    useMonitor();
+  const { settings, updateSettings, updateThresholds, refreshAuth, refreshModules } = useMonitor();
 
   const [stepIndex, setStepIndex] = useState(0);
 
@@ -82,7 +80,6 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
   const [uiNotifications, setUiNotifications] = useState(settings.notificationsEnabled);
 
   // Step 3: Security
-  const [authEnabled, setAuthEnabled] = useState(true);
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
@@ -111,17 +108,53 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
   const [digestHour, setDigestHour] = useState(8);
   const [digestMinute, setDigestMinute] = useState(0);
 
-  // Step 6: Modules
-  const sshAlreadyInstalled = Boolean(setupInfo?.sshMonitorInstalled);
-  const [installSshMonitor, setInstallSshMonitor] = useState(false);
+  // Step 6: Modules (SSH-Monitor, Backup & Restore, System Updates)
+  const availableModules = useMemo<SetupModuleOption[]>(() => {
+    if (setupInfo?.modules && setupInfo.modules.length > 0) {
+      return setupInfo.modules;
+    }
+    return [
+      {
+        id: 'ssh-monitor',
+        name: 'SSH Monitor',
+        description:
+          'Surveille les connexions SSH en temps réel, compare les adresses IP à ta whitelist et envoie une alerte Discord instantanée dès qu’une IP inconnue se connecte.',
+        category: 'Sécurité',
+        repo: 'Tools-Linux/SSH-Monitor',
+        installed: Boolean(setupInfo?.sshMonitorInstalled),
+      },
+      {
+        id: 'backup-restore',
+        name: 'Linux-Monitor Backup',
+        description:
+          'Sauvegardes planifiées (quotidiennes ou hebdomadaires), export et restauration d’archives directement depuis le Dashboard avec rétention configurable.',
+        category: 'Sauvegarde',
+        repo: 'Tools-Linux/Linux-Monitor-Backup',
+        installed: false,
+      },
+      {
+        id: 'system-updates',
+        name: 'Linux-Monitor System Updates',
+        description:
+          'Planifie automatiquement les mises à jour APT Debian/Ubuntu et redémarre uniquement si le système l’exige.',
+        category: 'Maintenance',
+        repo: 'Tools-Linux/Linux-Monitor-System-Updates',
+        installed: false,
+      },
+    ];
+  }, [setupInfo]);
+
+  const [selectedModules, setSelectedModules] = useState<string[]>([]);
+
+  function toggleModule(id: string) {
+    setSelectedModules((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  }
 
   // Submit state
   const [submitting, setSubmitting] = useState(false);
-  const [skipping, setSkipping] = useState(false);
   const [stepError, setStepError] = useState<string | null>(null);
 
   const pwdStrength = useMemo(() => evaluatePasswordStrength(password), [password]);
-  const hasExistingPassword = false;
 
   function selectTheme(next: 'dark' | 'midnight') {
     setTheme(next);
@@ -135,15 +168,16 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
 
   function validateCurrentStep(): string | null {
     const current = STEPS[stepIndex].id;
-    if (current === 'security' && authEnabled) {
-      if (username.trim().length < 2) {
-        return "Le nom d'utilisateur doit contenir au moins 2 caractères.";
+    if (current === 'security') {
+      const name = username.trim();
+      if (name.length < 2 || name.length > 64) {
+        return "Le nom d'utilisateur doit contenir entre 2 et 64 caractères.";
       }
-      if (!hasExistingPassword && password.length < 8) {
+      if (name.includes('|')) {
+        return "Le nom d'utilisateur ne peut pas contenir le caractère « | ».";
+      }
+      if (password.length < 8) {
         return 'Définissez un mot de passe de 8 caractères minimum pour sécuriser le panel.';
-      }
-      if (password && password.length < 8) {
-        return 'Le nouveau mot de passe doit contenir au moins 8 caractères.';
       }
       if (password !== passwordConfirm) {
         return 'Les mots de passe ne correspondent pas.';
@@ -194,20 +228,6 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
     }
   }
 
-  async function handleSkip() {
-    setSkipping(true);
-    setStepError(null);
-    try {
-      await skipSetup();
-      await refreshSetup();
-      onFinished();
-    } catch (err) {
-      setStepError(err instanceof Error ? err.message : 'Impossible de passer le setup.');
-    } finally {
-      setSkipping(false);
-    }
-  }
-
   async function handleComplete() {
     setSubmitting(true);
     setStepError(null);
@@ -223,9 +243,9 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
 
       const res = await completeSetup({
         auth: {
-          enabled: authEnabled,
-          username: username.trim() || 'admin',
-          password: password || undefined,
+          enabled: true,
+          username: username.trim(),
+          password,
         },
         discord: {
           enabled: discordEnabled,
@@ -243,7 +263,8 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
           dailyDigestHour: digestHour,
           dailyDigestMinute: digestMinute,
         },
-        installSshMonitor: !sshAlreadyInstalled && installSshMonitor,
+        installSshMonitor: selectedModules.includes('ssh-monitor'),
+        installModules: selectedModules,
       });
 
       if (!res.ok) {
@@ -251,7 +272,7 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
         return;
       }
 
-      await Promise.all([refreshAuth(), refreshSetup()]);
+      await refreshAuth();
       void refreshModules(true);
       onFinished();
     } catch (err) {
@@ -276,8 +297,8 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
       <div className="relative z-10 w-full max-w-2xl space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="grid h-8 w-8 place-items-center rounded-xl bg-brand-500/15 ring-1 ring-inset ring-brand-500/35">
-              <Terminal size={16} className="text-brand-300" />
+            <div className="grid h-8 w-8 overflow-hidden rounded-xl bg-white p-0.5 shadow-sm ring-1 ring-white/20">
+              <img src="/logo-icon.png" alt="Tools-Linux" className="h-full w-full object-contain" />
             </div>
             <span className="text-sm font-semibold tracking-tight text-white">Linux-Monitor</span>
             <span className="rounded-full bg-ink-800/80 px-2 py-0.5 font-mono text-[10px] text-ink-400">
@@ -324,8 +345,8 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
             <div className="flex flex-col items-center text-center">
               <div className="animate-float-slow relative mb-6">
                 <div className="absolute inset-0 rounded-3xl bg-brand-500/25 blur-2xl" />
-                <div className="relative grid h-20 w-20 place-items-center rounded-3xl bg-gradient-to-br from-brand-500/25 via-ink-900 to-accent-500/25 ring-1 ring-inset ring-brand-400/40 shadow-glow">
-                  <Terminal size={36} className="text-brand-300" />
+                <div className="relative grid h-24 w-24 place-items-center overflow-hidden rounded-3xl bg-white p-2 shadow-glow ring-1 ring-white/30">
+                  <img src="/logo-icon.png" alt="Tools-Linux" className="h-full w-full object-contain" />
                 </div>
               </div>
 
@@ -365,24 +386,14 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
                 </div>
               </div>
 
-              <div className="mt-8 flex w-full flex-col items-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  className="btn btn-primary w-full justify-center rounded-2xl py-3.5 text-sm font-semibold sm:w-auto sm:px-10"
-                >
-                  Commencer la configuration
-                  <ArrowRight size={16} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleSkip()}
-                  disabled={skipping}
-                  className="text-xs text-ink-400 transition hover:text-ink-200"
-                >
-                  {skipping ? 'Redirection…' : 'Configurer plus tard'}
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={handleNext}
+                className="btn btn-primary mt-8 w-full justify-center rounded-2xl py-3.5 text-sm font-semibold sm:w-auto sm:px-10"
+              >
+                Commencer la configuration
+                <ArrowRight size={16} />
+              </button>
             </div>
           )}
 
@@ -495,124 +506,78 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
               <StepHeader
                 icon={<Lock size={22} className="text-brand-300" />}
                 title="Sécurise l'accès au panel"
-                subtitle="Comme le code de verrouillage de ton téléphone : protège ton serveur et déverrouille apt upgrade."
+                subtitle="Comme le code de verrouillage de ton téléphone : sans ce mot de passe, personne n'entre dans le panel."
               />
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => setAuthEnabled(true)}
-                  className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition ${
-                    authEnabled
-                      ? 'border-brand-400 bg-brand-500/10 ring-2 ring-brand-500/30'
-                      : 'border-ink-700/70 bg-ink-950/40 hover:border-ink-600'
-                  }`}
-                >
-                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-500/15 text-brand-300">
-                    <ShieldCheck size={18} />
-                  </div>
+              <div className="space-y-3 rounded-2xl border border-ink-700/60 bg-ink-950/50 p-4">
+                <div>
+                  <label className="block text-xs font-medium text-ink-200">Identifiant administrateur</label>
+                  <input
+                    type="text"
+                    autoComplete="username"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="admin"
+                    className="input mt-1.5 rounded-xl"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-sm font-semibold text-white">Page de connexion</span>
-                      <span className="rounded-full bg-brand-500/20 px-2 py-0.5 text-[9px] font-semibold text-brand-300">
-                        Recommandé
-                      </span>
+                    <label className="block text-xs font-medium text-ink-200">
+                      Mot de passe (min. 8 car.)
+                    </label>
+                    <div className="relative mt-1.5">
+                      <input
+                        type={showPwd ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="••••••••••••"
+                        className="input rounded-xl pr-9"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPwd((v) => !v)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-400 hover:text-white"
+                      >
+                        {showPwd ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
                     </div>
-                    <p className="mt-1 text-xs text-ink-400">
-                      Session signée PBKDF2 + anti-brute-force + journal d&apos;audit + déverrouille apt upgrade.
-                    </p>
                   </div>
-                </button>
 
-                <button
-                  type="button"
-                  onClick={() => setAuthEnabled(false)}
-                  className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition ${
-                    !authEnabled
-                      ? 'border-warn-400 bg-warn-500/10 ring-2 ring-warn-500/25'
-                      : 'border-ink-700/70 bg-ink-950/40 hover:border-ink-600'
-                  }`}
-                >
-                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-ink-800 text-ink-300">
-                    <Unlock size={18} />
-                  </div>
                   <div>
-                    <span className="text-sm font-semibold text-white">Accès direct</span>
-                    <p className="mt-1 text-xs text-ink-400">
-                      Uniquement conseillé sur réseau privé isolé / VPN. Le bouton apt upgrade reste bloqué.
-                    </p>
-                  </div>
-                </button>
-              </div>
-
-              {authEnabled && (
-                <div className="space-y-3 rounded-2xl border border-ink-700/60 bg-ink-950/50 p-4">
-                  <div>
-                    <label className="block text-xs font-medium text-ink-200">Identifiant administrateur</label>
+                    <label className="block text-xs font-medium text-ink-200">Confirmer le mot de passe</label>
                     <input
-                      type="text"
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                      placeholder="admin"
+                      type={showPwd ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={passwordConfirm}
+                      onChange={(e) => setPasswordConfirm(e.target.value)}
+                      placeholder="••••••••••••"
                       className="input mt-1.5 rounded-xl"
                     />
                   </div>
+                </div>
 
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="block text-xs font-medium text-ink-200">
-                        {hasExistingPassword ? 'Nouveau mot de passe (optionnel)' : 'Mot de passe (min. 8 car.)'}
-                      </label>
-                      <div className="relative mt-1.5">
-                        <input
-                          type={showPwd ? 'text' : 'password'}
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          placeholder={hasExistingPassword ? 'Laisser vide pour conserver' : '••••••••••••'}
-                          className="input rounded-xl pr-9"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPwd((v) => !v)}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-400 hover:text-white"
-                        >
-                          {showPwd ? <EyeOff size={15} /> : <Eye size={15} />}
-                        </button>
-                      </div>
+                {password && (
+                  <div className="space-y-1.5 pt-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-ink-400">Robustesse du mot de passe</span>
+                      <span className="font-semibold text-ink-200">{pwdStrength.label}</span>
                     </div>
-
-                    <div>
-                      <label className="block text-xs font-medium text-ink-200">Confirmer le mot de passe</label>
-                      <input
-                        type={showPwd ? 'text' : 'password'}
-                        value={passwordConfirm}
-                        onChange={(e) => setPasswordConfirm(e.target.value)}
-                        placeholder="••••••••••••"
-                        className="input mt-1.5 rounded-xl"
-                      />
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {[1, 2, 3, 4].map((lvl) => (
+                        <div
+                          key={lvl}
+                          className={`h-1.5 rounded-full transition-all ${
+                            pwdStrength.score >= lvl ? pwdStrength.color : 'bg-ink-800'
+                          }`}
+                        />
+                      ))}
                     </div>
                   </div>
-
-                  {password && (
-                    <div className="space-y-1.5 pt-1">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-ink-400">Robustesse du mot de passe</span>
-                        <span className="font-semibold text-ink-200">{pwdStrength.label}</span>
-                      </div>
-                      <div className="grid grid-cols-4 gap-1.5">
-                        {[1, 2, 3, 4].map((lvl) => (
-                          <div
-                            key={lvl}
-                            className={`h-1.5 rounded-full transition-all ${
-                              pwdStrength.score >= lvl ? pwdStrength.color : 'bg-ink-800'
-                            }`}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
+                )}
+              </div>
             </div>
           )}
 
@@ -894,66 +859,101 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
             </div>
           )}
 
-          {/* STEP 6: MODULES (SSH-MONITOR) */}
+          {/* STEP 6: MODULES (TOUS LES MODULES TOOLS-LINUX) */}
           {step.id === 'modules' && (
-            <div className="space-y-5">
+            <div className="space-y-4">
               <StepHeader
                 icon={<Blocks size={22} className="text-accent-400" />}
                 title="Modules Tools-Linux"
-                subtitle="Ajoute des extensions de sécurité directement intégrées dans la barre latérale du panel."
+                subtitle="Sélectionne les extensions à installer automatiquement au lancement (chaque module aura sa propre catégorie dans le menu)."
               />
 
-              <button
-                type="button"
-                disabled={sshAlreadyInstalled}
-                onClick={() => setInstallSshMonitor((v) => !v)}
-                className={`flex w-full items-start justify-between gap-4 rounded-2xl border p-5 text-left transition ${
-                  sshAlreadyInstalled
-                    ? 'border-brand-500/35 bg-brand-500/5 cursor-default'
-                    : installSshMonitor
-                      ? 'border-brand-400 bg-brand-500/10 ring-2 ring-brand-500/30'
-                      : 'border-ink-700/70 bg-ink-950/50 hover:border-ink-600'
-                }`}
-              >
-                <div className="flex items-start gap-3.5">
-                  <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-500/15 text-brand-300 ring-1 ring-inset ring-brand-500/30">
-                    <Shield size={22} />
-                  </div>
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-base font-semibold text-white">SSH Monitor</span>
-                      <span className="rounded-full bg-ink-800 px-2 py-0.5 font-mono text-[10px] text-ink-300">
-                        Tools-Linux/SSH-Monitor
-                      </span>
-                      {sshAlreadyInstalled && (
-                        <span className="chip bg-brand-500/15 py-0.5 text-[10px] text-brand-300 ring-1 ring-inset ring-brand-500/30">
-                          <CheckCircle2 size={11} /> Déjà installé
+              <div className="space-y-3">
+                {availableModules.map((mod) => {
+                  const isSelected = selectedModules.includes(mod.id);
+                  const modMeta =
+                    mod.id === 'backup-restore'
+                      ? {
+                          icon: <HardDrive size={20} />,
+                          badgeCls: 'bg-accent-500/15 text-accent-300 ring-accent-500/30',
+                        }
+                      : mod.id === 'system-updates'
+                        ? {
+                            icon: <Clock3 size={20} />,
+                            badgeCls: 'bg-warn-500/15 text-warn-300 ring-warn-500/30',
+                          }
+                        : {
+                            icon: <Shield size={20} />,
+                            badgeCls: 'bg-brand-500/15 text-brand-300 ring-brand-500/30',
+                          };
+
+                  return (
+                    <button
+                      key={mod.id}
+                      type="button"
+                      disabled={mod.installed}
+                      onClick={() => toggleModule(mod.id)}
+                      className={`flex w-full items-start justify-between gap-4 rounded-2xl border p-4 text-left transition ${
+                        mod.installed
+                          ? 'border-brand-500/35 bg-brand-500/5 cursor-default'
+                          : isSelected
+                            ? 'border-brand-400 bg-brand-500/10 ring-2 ring-brand-500/30'
+                            : 'border-ink-700/70 bg-ink-950/50 hover:border-ink-600'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3.5">
+                        <div
+                          className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl ring-1 ring-inset ${modMeta.badgeCls}`}
+                        >
+                          {modMeta.icon}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-semibold text-white">{mod.name}</span>
+                            <span className="rounded-full bg-ink-800 px-2 py-0.5 text-[10px] text-ink-300">
+                              {mod.category}
+                            </span>
+                            <span className="hidden rounded-full bg-ink-900 px-2 py-0.5 font-mono text-[10px] text-ink-400 sm:inline">
+                              {mod.repo}
+                            </span>
+                            {mod.installed && (
+                              <span className="chip bg-brand-500/15 py-0.5 text-[10px] text-brand-300 ring-1 ring-inset ring-brand-500/30">
+                                <CheckCircle2 size={11} /> Déjà installé
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-1 text-xs leading-relaxed text-ink-300">{mod.description}</p>
+                        </div>
+                      </div>
+
+                      {!mod.installed && (
+                        <span
+                          className={`mt-1 grid h-6 w-6 shrink-0 place-items-center rounded-full border transition ${
+                            isSelected
+                              ? 'border-brand-400 bg-brand-500 text-ink-950'
+                              : 'border-ink-600 bg-transparent'
+                          }`}
+                        >
+                          {isSelected && <Check size={14} strokeWidth={3} />}
                         </span>
                       )}
-                    </div>
-                    <p className="mt-1.5 text-xs leading-relaxed text-ink-300">
-                      Surveille les connexions SSH en temps réel, compare les adresses IP à ta whitelist et envoie une
-                      alerte Discord instantanée dès qu&apos;une IP inconnue se connecte.
-                    </p>
-                  </div>
-                </div>
-
-                {!sshAlreadyInstalled && (
-                  <span
-                    className={`mt-1 grid h-6 w-6 shrink-0 place-items-center rounded-full border transition ${
-                      installSshMonitor
-                        ? 'border-brand-400 bg-brand-500 text-ink-950'
-                        : 'border-ink-600 bg-transparent'
-                    }`}
-                  >
-                    {installSshMonitor && <Check size={14} strokeWidth={3} />}
-                  </span>
-                )}
-              </button>
+                    </button>
+                  );
+                })}
+              </div>
 
               <p className="text-center text-xs text-ink-400">
-                Tu pourras toujours installer, configurer ou désinstaller tes modules à tout moment depuis l&apos;onglet{' '}
-                <strong className="text-ink-200">Modules</strong>.
+                {selectedModules.length > 0 ? (
+                  <>
+                    <strong className="text-brand-300">{selectedModules.length} module(s)</strong> sélectionné(s) pour
+                    installation au lancement · modifiable ensuite dans <strong className="text-ink-200">Modules</strong>.
+                  </>
+                ) : (
+                  <>
+                    Tu pourras toujours installer, configurer ou désinstaller tes modules à tout moment depuis l&apos;onglet{' '}
+                    <strong className="text-ink-200">Modules</strong>.
+                  </>
+                )}
               </p>
             </div>
           )}
@@ -978,9 +978,9 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
                   ok
                 />
                 <SummaryItem
-                  label="Page de connexion"
-                  value={authEnabled ? `Activée (${username.trim() || 'admin'})` : 'Désactivée'}
-                  ok={authEnabled}
+                  label="Compte administrateur"
+                  value={username.trim()}
+                  ok
                 />
                 <SummaryItem
                   label="Alertes Discord"
@@ -1008,15 +1008,17 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
                   ok={digestEnabled}
                 />
                 <SummaryItem
-                  label="Module SSH-Monitor"
-                  value={
-                    sshAlreadyInstalled
-                      ? 'Déjà installé'
-                      : installSshMonitor
-                        ? 'Installation au lancement'
-                        : 'Non sélectionné'
-                  }
-                  ok={sshAlreadyInstalled || installSshMonitor}
+                  label="Modules Tools-Linux"
+                  value={(() => {
+                    const installedNames = availableModules.filter((m) => m.installed).map((m) => m.name);
+                    const toInstallNames = availableModules
+                      .filter((m) => !m.installed && selectedModules.includes(m.id))
+                      .map((m) => m.name);
+                    if (toInstallNames.length > 0) return `Installation : ${toInstallNames.join(', ')}`;
+                    if (installedNames.length > 0) return `Déjà installés : ${installedNames.join(', ')}`;
+                    return 'Aucun sélectionné';
+                  })()}
+                  ok={selectedModules.length > 0 || availableModules.some((m) => m.installed)}
                 />
               </div>
             </div>

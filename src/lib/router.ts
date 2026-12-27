@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 export type Route =
   | 'dashboard'
+  | 'nodes'
   | 'cpu'
   | 'memory'
   | 'gpu'
@@ -16,10 +17,13 @@ export type Route =
   | 'ssh-monitor'
   | 'backup-restore'
   | 'system-updates'
+  | 'docker-monitor'
+  | 'speedtest'
   | 'settings';
 
 const ROUTES: Route[] = [
   'dashboard',
+  'nodes',
   'cpu',
   'memory',
   'gpu',
@@ -34,6 +38,8 @@ const ROUTES: Route[] = [
   'ssh-monitor',
   'backup-restore',
   'system-updates',
+  'docker-monitor',
+  'speedtest',
   'settings',
 ];
 

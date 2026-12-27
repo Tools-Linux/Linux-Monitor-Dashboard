@@ -1,10 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  getActiveNodeId,
   getAuthStatus,
   getConfiguredOrigin,
   getDashboardSnapshot,
   getGpuSnapshot,
   getModules,
+  getNodes,
   getServicesSnapshot,
   getSetupStatus,
   getSshMonitorDetails,
@@ -12,6 +14,7 @@ import {
   getWsUrl,
   logout as apiLogout,
   PANEL_VERSION,
+  setActiveNodeId,
   setConfiguredOrigin,
   type CpuSnapshot,
   type DashboardPayload,
@@ -21,6 +24,7 @@ import {
   type MemorySnapshot,
   type ModuleSummary,
   type NetworkInterface,
+  type NodeSummary,
   type ProcessesSnapshot,
   type ServiceItem,
   type ServicesSnapshot,
@@ -52,7 +56,10 @@ export interface SystemAlert {
 }
 
 export interface AuthState {
+  /** Vrai jusqu'à la première réponse de l'API. */
   loading: boolean;
+  /** Le premier chargement a échoué : on ne sait pas encore si l'accès est autorisé. */
+  unreachable: boolean;
   enabled: boolean;
   authenticated: boolean;
   hasPassword: boolean;
@@ -60,7 +67,6 @@ export interface AuthState {
 }
 
 export interface SetupState {
-  loading: boolean;
   completed: boolean;
   info: SetupStatusResponse | null;
 }
@@ -91,13 +97,17 @@ interface MonitorContextValue {
   sshMonitor: SshMonitorDetails | null;
   auth: AuthState;
   setup: SetupState;
+  nodes: NodeSummary[];
+  activeNodeId: string | null;
+  activeNode: NodeSummary | null;
+  selectNode: (nodeId: string | null) => void;
+  refreshNodes: () => Promise<void>;
   updateSettings: (patch: Partial<MonitorSettings>) => void;
   updateThresholds: (patch: Partial<MonitorSettings['thresholds']>) => void;
   refreshNow: () => Promise<void>;
   refreshVersionInfo: (force?: boolean) => Promise<void>;
   refreshModules: (force?: boolean) => Promise<void>;
   refreshAuth: () => Promise<void>;
-  refreshSetup: () => Promise<void>;
   logoutUser: () => Promise<void>;
 }
 
@@ -180,6 +190,7 @@ function normalizeDisk(raw: any): DiskSnapshot {
     usedGb: Number(raw.usedGb ?? raw.UsedGb ?? 0),
     freeGb: Number(raw.freeGb ?? raw.FreeGb ?? 0),
     usage: Number(raw.usage ?? raw.Usage ?? 0),
+    physicalDisks: raw.physicalDisks ?? [],
     disks: (raw.disks ?? raw.Disks ?? []).map((d: any) => ({
       device: String(d.device ?? d.Device ?? '-'),
       model: String(d.model ?? d.Model ?? 'Volume Linux'),
@@ -334,17 +345,20 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
 
   const [auth, setAuth] = useState<AuthState>({
     loading: true,
+    unreachable: false,
     enabled: false,
-    authenticated: true,
+    authenticated: false,
     hasPassword: false,
     username: null,
   });
 
   const [setup, setSetup] = useState<SetupState>({
-    loading: true,
     completed: true,
     info: null,
   });
+
+  const [nodes, setNodes] = useState<NodeSummary[]>([]);
+  const [activeNodeId, setActiveNodeIdState] = useState<string | null>(() => getActiveNodeId());
 
   const reconnectVersionRef = useRef(0);
   const [reconnectTrigger, setReconnectTrigger] = useState(0);
@@ -361,30 +375,28 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
   }, [settings]);
 
   const refreshAuth = useCallback(async () => {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 10_000);
     try {
-      const res = await getAuthStatus();
+      const [res, setupRes] = await Promise.all([
+        getAuthStatus(controller.signal),
+        getSetupStatus(controller.signal),
+      ]);
       setAuth({
         loading: false,
+        unreachable: false,
         enabled: res.enabled,
         authenticated: res.authenticated,
         hasPassword: res.hasPassword,
         username: res.username,
       });
+      setSetup({ completed: setupRes.completed, info: setupRes });
     } catch {
-      setAuth((prev) => ({ ...prev, loading: false, authenticated: true }));
-    }
-  }, []);
-
-  const refreshSetup = useCallback(async () => {
-    try {
-      const res = await getSetupStatus();
-      setSetup({
-        loading: false,
-        completed: res.completed,
-        info: res,
-      });
-    } catch {
-      setSetup((prev) => ({ ...prev, loading: false, completed: true }));
+      // Aucun accès tant que l'API n'a jamais répondu. Ensuite on garde l'état connu :
+      // le service est peut-être simplement en train de redémarrer.
+      setAuth((prev) => (prev.loading ? { ...prev, unreachable: true } : prev));
+    } finally {
+      window.clearTimeout(timeout);
     }
   }, []);
 
@@ -416,9 +428,11 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
   // Load auth status + setup status + version info on boot & API origin changes
   useEffect(() => {
     void refreshAuth();
-    void refreshSetup();
-    void refreshVersionInfo(false);
-  }, [refreshAuth, refreshSetup, refreshVersionInfo, reconnectTrigger]);
+  }, [refreshAuth, reconnectTrigger]);
+
+  useEffect(() => {
+    if (!auth.unreachable) void refreshVersionInfo(false);
+  }, [auth.unreachable, refreshVersionInfo, reconnectTrigger]);
 
   const applyDashboardPayload = useCallback((payload: DashboardPayload) => {
     if (payload.cpu) {
@@ -456,7 +470,8 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
     setLastUpdated(new Date());
   }, []);
 
-  const canConnectProtected = !auth.loading && (!auth.enabled || auth.authenticated);
+  // Une ancienne API dont la connexion est désactivée répond elle aussi « authenticated »
+  const canConnectProtected = auth.authenticated;
 
   useEffect(() => {
     if (!canConnectProtected) {
@@ -471,6 +486,8 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
         if (active) setGpu(snapshot);
       } catch (error) {
         console.error('Impossible de détecter les cartes graphiques.', error);
+        // Une session révoquée garde ses WebSockets ouverts : cet appel régulier permet de s'en apercevoir
+        if (error instanceof Error && error.message === 'HTTP 401') void refreshAuth();
       }
     };
 
@@ -480,7 +497,7 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       active = false;
       window.clearInterval(timer);
     };
-  }, [canConnectProtected, reconnectTrigger]);
+  }, [canConnectProtected, reconnectTrigger, refreshAuth]);
 
   const refreshModules = useCallback(
     async (force = false) => {
@@ -525,11 +542,76 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
     void refreshNow();
   }, [refreshNow, reconnectTrigger, canConnectProtected]);
 
-  // Shared Dashboard WebSocket with auto-reconnect
+  const refreshNodes = useCallback(async () => {
+    if (!canConnectProtected) return;
+    try {
+      const list = await getNodes(false);
+      setNodes(list);
+      if (activeNodeId && !list.some((n) => n.id === activeNodeId)) {
+        setActiveNodeId(null);
+        setActiveNodeIdState(null);
+      }
+    } catch {
+      // ignore if older API without /api/nodes
+    }
+  }, [canConnectProtected, activeNodeId]);
+
+  const selectNode = useCallback((nodeId: string | null) => {
+    const normalized = nodeId && nodeId !== 'local' ? nodeId : null;
+    setActiveNodeId(normalized);
+    setActiveNodeIdState(normalized);
+    setCpu(null);
+    setMemory(null);
+    setDisk(null);
+    setGpu(null);
+    setInfo(null);
+    setNetwork([]);
+    setProcesses(null);
+    setServices(null);
+    setCpuHistory([]);
+    setMemHistory([]);
+    setNetRxHistory([]);
+    setNetTxHistory([]);
+    setStatus('connecting');
+    setReconnectTrigger((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!canConnectProtected) return;
+    void refreshNodes();
+  }, [canConnectProtected, refreshNodes]);
+
+  // Shared Dashboard WebSocket (local) OR HTTP polling (remote Node proxy)
   useEffect(() => {
     if (!canConnectProtected) {
       setStatus('disconnected');
       return;
+    }
+
+    if (activeNodeId) {
+      let stopped = false;
+      const poll = async () => {
+        if (stopped) return;
+        try {
+          const [dash, svc] = await Promise.all([
+            getDashboardSnapshot(),
+            getServicesSnapshot().catch(() => null),
+          ]);
+          if (stopped) return;
+          applyDashboardPayload(dash);
+          if (svc) setServices(normalizeServices(svc));
+          setStatus('connected');
+        } catch {
+          if (!stopped) setStatus('disconnected');
+        }
+      };
+      void poll();
+      const intervalMs = Math.max(2000, settings.refreshMs || 2500);
+      const timer = window.setInterval(() => void poll(), intervalMs);
+      return () => {
+        stopped = true;
+        window.clearInterval(timer);
+      };
     }
 
     let closed = false;
@@ -572,6 +654,7 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       socket.onclose = () => {
         if (closed) return;
         setStatus('disconnected');
+        void refreshAuth(); // session expirée ou révoquée : retour à la page de connexion
         retryTimer = window.setTimeout(() => {
           retryDelay = Math.min(retryDelay * 1.5, 5000);
           connect();
@@ -586,11 +669,11 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       if (retryTimer) window.clearTimeout(retryTimer);
       socket?.close();
     };
-  }, [applyDashboardPayload, reconnectTrigger, canConnectProtected]);
+  }, [applyDashboardPayload, reconnectTrigger, canConnectProtected, refreshAuth, activeNodeId, settings.refreshMs]);
 
-  // Shared Services WebSocket with auto-reconnect
+  // Shared Services WebSocket with auto-reconnect (local only; remote node polls via HTTP)
   useEffect(() => {
-    if (!canConnectProtected) return;
+    if (!canConnectProtected || activeNodeId) return;
 
     let closed = false;
     let socket: WebSocket | null = null;
@@ -714,6 +797,11 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
     return list;
   }, [cpu, memory, disk, services, settings.notificationsEnabled, settings.thresholds]);
 
+  const activeNode = useMemo(
+    () => (activeNodeId ? nodes.find((n) => n.id === activeNodeId) ?? null : null),
+    [activeNodeId, nodes]
+  );
+
   const value = useMemo<MonitorContextValue>(
     () => ({
       status,
@@ -741,13 +829,17 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       sshMonitor,
       auth,
       setup,
+      nodes,
+      activeNodeId,
+      activeNode,
+      selectNode,
+      refreshNodes,
       updateSettings,
       updateThresholds,
       refreshNow,
       refreshVersionInfo,
       refreshModules,
       refreshAuth,
-      refreshSetup,
       logoutUser,
     }),
     [
@@ -776,13 +868,17 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       sshMonitor,
       auth,
       setup,
+      nodes,
+      activeNodeId,
+      activeNode,
+      selectNode,
+      refreshNodes,
       updateSettings,
       updateThresholds,
       refreshNow,
       refreshVersionInfo,
       refreshModules,
       refreshAuth,
-      refreshSetup,
       logoutUser,
     ]
   );

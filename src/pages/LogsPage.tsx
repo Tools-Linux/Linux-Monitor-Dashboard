@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pause, Play, Trash2 } from 'lucide-react';
+import { Pause, Play, ShieldAlert, Trash2 } from 'lucide-react';
 import { getLogsSnapshot, getWsUrl } from '../lib/apiService';
+import { useMonitor } from '../lib/MonitorContext';
 
 type LogLevel = 'info' | 'warn' | 'error' | 'debug';
 type Filter = 'all' | LogLevel;
@@ -46,29 +47,57 @@ function mapApiLogs(rawLogs: any[]): UiLogEntry[] {
 }
 
 export function LogsPage() {
+  const { activeNodeId } = useMonitor();
   const [filter, setFilter] = useState<Filter>('all');
   const [paused, setPaused] = useState(false);
   const [query, setQuery] = useState('');
   const [source, setSource] = useState<string>('');
   const [logs, setLogs] = useState<UiLogEntry[]>([]);
+  const [accessDenied, setAccessDenied] = useState(false);
 
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
 
-  // Initial REST load
+  // Initial REST load (re-runs whenever activeNodeId changes)
   useEffect(() => {
     const controller = new AbortController();
+    setLogs([]);
+    setSource('');
+    setAccessDenied(false);
     getLogsSnapshot(120, controller.signal)
       .then((res) => {
         if (res.source) setSource(res.source);
         if (Array.isArray(res.logs)) setLogs(mapApiLogs(res.logs));
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (err instanceof Error && err.message === 'HTTP 403') setAccessDenied(true);
+      });
     return () => controller.abort();
-  }, []);
+  }, [activeNodeId]);
 
-  // Persistent WebSocket with auto-reconnect (does not reconnect when toggling pause)
+  // Persistent WebSocket (local) OR HTTP polling (remote Node proxy)
   useEffect(() => {
+    if (activeNodeId) {
+      let stopped = false;
+      const timer = window.setInterval(() => {
+        if (stopped || pausedRef.current) return;
+        getLogsSnapshot(120)
+          .then((res) => {
+            if (stopped) return;
+            setAccessDenied(false);
+            if (res.source) setSource(res.source);
+            if (Array.isArray(res.logs)) setLogs(mapApiLogs(res.logs));
+          })
+          .catch((err) => {
+            if (!stopped && err instanceof Error && err.message === 'HTTP 403') setAccessDenied(true);
+          });
+      }, 3000);
+      return () => {
+        stopped = true;
+        window.clearInterval(timer);
+      };
+    }
+
     let closed = false;
     let socket: WebSocket | null = null;
     let retryTimer: number | null = null;
@@ -110,7 +139,7 @@ export function LogsPage() {
       if (retryTimer) window.clearTimeout(retryTimer);
       socket?.close();
     };
-  }, []);
+  }, [activeNodeId]);
 
   const filteredLogs = logs.filter((l) => {
     if (filter !== 'all' && l.level !== filter) return false;
@@ -120,6 +149,14 @@ export function LogsPage() {
 
   return (
     <div className="space-y-4">
+      {accessDenied && (
+        <div className="flex items-center gap-2.5 rounded-xl border border-warn-500/40 bg-warn-500/10 px-4 py-3 text-xs text-warn-200">
+          <ShieldAlert size={16} className="shrink-0 text-warn-400" />
+          <span>
+            Ce node distant est configuré en mode <strong>Lecture seule strict</strong> : l&apos;accès aux journaux système est bloqué. Passez le node en <strong>Contrôle complet</strong> si vous souhaitez consulter ses journaux.
+          </span>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         {(['all', 'info', 'warn', 'error', 'debug'] as Filter[]).map((f) => {
           const active = filter === f;

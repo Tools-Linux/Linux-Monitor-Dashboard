@@ -86,6 +86,7 @@ export function SettingsPage() {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [apiInput, setApiInput] = useState(settings.apiOrigin);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
 
   // Discord webhook & server-side alerts state
   const [discordEnabled, setDiscordEnabled] = useState(false);
@@ -131,7 +132,6 @@ export function SettingsPage() {
   const [digestFeedback, setDigestFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Auth / Login page settings state
-  const [loginEnabled, setLoginEnabled] = useState(auth.enabled);
   const [loginUsername, setLoginUsername] = useState(auth.username || 'admin');
   const [loginPassword, setLoginPassword] = useState('');
   const [loginPasswordConfirm, setLoginPasswordConfirm] = useState('');
@@ -279,9 +279,8 @@ export function SettingsPage() {
   }, [updatingServer]);
 
   useEffect(() => {
-    setLoginEnabled(auth.enabled);
     if (auth.username) setLoginUsername(auth.username);
-  }, [auth.enabled, auth.username]);
+  }, [auth.username]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -327,7 +326,13 @@ export function SettingsPage() {
   const uptime = info?.time || '—';
 
   function handleSaveApi() {
-    updateSettings({ apiOrigin: apiInput.trim() });
+    const origin = apiInput.trim();
+    if (origin && !/^https?:\/\/\S+$/i.test(origin)) {
+      setApiError('Adresse invalide : elle doit commencer par http:// ou https://.');
+      return;
+    }
+    setApiError(null);
+    updateSettings({ apiOrigin: origin });
     setSavedNotice(true);
     window.setTimeout(() => setSavedNotice(false), 2000);
   }
@@ -481,18 +486,15 @@ export function SettingsPage() {
       setAuthFeedback({ ok: false, text: 'Les mots de passe ne correspondent pas.' });
       return;
     }
-    if (loginEnabled && !auth.hasPassword && !loginPassword) {
-      setAuthFeedback({
-        ok: false,
-        text: 'Définissez un mot de passe pour activer la page de connexion.',
-      });
+    if (!auth.hasPassword && !loginPassword) {
+      setAuthFeedback({ ok: false, text: 'Définissez un mot de passe.' });
       return;
     }
 
     setSavingAuth(true);
     try {
       const res = await updateAuthConfig({
-        enabled: loginEnabled,
+        enabled: true,
         username: loginUsername.trim() || 'admin',
         password: loginPassword || undefined,
       });
@@ -621,6 +623,7 @@ export function SettingsPage() {
                   {savedNotice ? <Check size={14} /> : 'Appliquer'}
                 </button>
               </div>
+              {apiError && <p className="mt-2 text-xs text-err-400">{apiError}</p>}
             </div>
           </Section>
 
@@ -645,12 +648,11 @@ export function SettingsPage() {
                 <code className="font-mono text-ink-200">apt upgrade</code> et l&apos;alimentation.
               </p>
 
-              <ToggleRow label="Activer la page de connexion" value={loginEnabled} onChange={setLoginEnabled} />
-
               <div className="rounded-lg border border-ink-700/50 bg-ink-850/40 px-3 py-2.5">
                 <label className="block text-xs font-medium text-ink-200">Nom d&apos;utilisateur</label>
                 <input
                   type="text"
+                  autoComplete="username"
                   value={loginUsername}
                   onChange={(e) => setLoginUsername(e.target.value)}
                   placeholder="admin"
@@ -665,6 +667,7 @@ export function SettingsPage() {
                   </label>
                   <input
                     type="password"
+                    autoComplete="new-password"
                     value={loginPassword}
                     onChange={(e) => setLoginPassword(e.target.value)}
                     placeholder="••••••••"
@@ -676,6 +679,7 @@ export function SettingsPage() {
                   <label className="block text-xs font-medium text-ink-200">Confirmer</label>
                   <input
                     type="password"
+                    autoComplete="new-password"
                     value={loginPasswordConfirm}
                     onChange={(e) => setLoginPasswordConfirm(e.target.value)}
                     placeholder="••••••••"
@@ -745,7 +749,7 @@ export function SettingsPage() {
 
               {!auth.enabled ? (
                 <p className="rounded-lg border border-ink-800 bg-ink-900/40 px-3 py-4 text-center text-xs text-ink-400">
-                  Activez la page de connexion pour suivre et révoquer les sessions actives.
+                  Définissez un mot de passe pour suivre et révoquer les sessions actives.
                 </p>
               ) : (
                 <>
@@ -881,7 +885,7 @@ export function SettingsPage() {
                   }}
                   title={
                     !auth.enabled
-                      ? 'Activez la page de connexion pour déverrouiller'
+                      ? 'Définissez un mot de passe pour déverrouiller'
                       : !powerStatus?.canPowerControl
                         ? 'Indisponible dans cet environnement'
                         : 'Redémarrer la machine'
@@ -903,7 +907,7 @@ export function SettingsPage() {
                   }}
                   title={
                     !auth.enabled
-                      ? 'Activez la page de connexion pour déverrouiller'
+                      ? 'Définissez un mot de passe pour déverrouiller'
                       : !powerStatus?.canPowerControl
                         ? 'Indisponible dans cet environnement'
                         : 'Éteindre la machine'

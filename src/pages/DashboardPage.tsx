@@ -555,7 +555,7 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
                   title={
                     updates.upgradeAllowed
                       ? 'Lancer apt-get upgrade en mode non-interactif'
-                      : 'Activez d’abord la page de connexion dans Paramètres pour autoriser apt upgrade'
+                      : 'Définissez d’abord un mot de passe dans Paramètres pour autoriser apt upgrade'
                   }
                   className="btn btn-primary py-1.5 text-xs disabled:opacity-40"
                 >
@@ -596,7 +596,7 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
             <div className="flex items-center gap-2 rounded-lg border border-warn-500/30 bg-warn-500/10 px-3 py-2 text-xs text-warn-200">
               <Lock size={13} className="shrink-0 text-warn-400" />
               <span>
-                Sécurité : activez la page de connexion dans <strong>Paramètres</strong> pour déverrouiller le bouton{' '}
+                Sécurité : définissez un mot de passe dans <strong>Paramètres</strong> pour déverrouiller le bouton{' '}
                 <code className="font-mono">apt upgrade</code>.
               </span>
             </div>

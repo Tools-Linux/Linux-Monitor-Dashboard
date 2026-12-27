@@ -2,19 +2,21 @@ import {
   Activity,
   ArrowUpCircle,
   Blocks,
+  Box,
   Cpu,
   CircuitBoard,
   Clock3,
   FileClock,
+  Gauge,
   HardDrive,
   ListTree,
   MemoryStick,
   Network,
   ScrollText,
+  Server,
   Settings,
   Shield,
   ShieldCheck,
-  Terminal,
   UserSearch,
 } from 'lucide-react';
 import type { Route } from '../lib/router';
@@ -29,6 +31,7 @@ interface SidebarProps {
 
 const NAV: Array<{ id: Route; label: string; icon: React.ReactNode }> = [
   { id: 'dashboard', label: "Vue d'ensemble", icon: <Activity size={18} /> },
+  { id: 'nodes', label: 'Serveurs / Nodes', icon: <Server size={18} /> },
   { id: 'cpu', label: 'Processeur', icon: <Cpu size={18} /> },
   { id: 'memory', label: 'Mémoire RAM', icon: <MemoryStick size={18} /> },
   { id: 'gpu', label: 'Carte graphique', icon: <CircuitBoard size={18} /> },
@@ -59,10 +62,20 @@ const MODULE_NAV_META: Record<string, { route: Route; label: string; icon: React
     label: 'System Updates',
     icon: <Clock3 size={18} />,
   },
+  'docker-monitor': {
+    route: 'docker-monitor',
+    label: 'Docker',
+    icon: <Box size={18} />,
+  },
+  speedtest: {
+    route: 'speedtest',
+    label: 'Speedtest',
+    icon: <Gauge size={18} />,
+  },
 };
 
 export function Sidebar({ route, navigate }: SidebarProps) {
-  const { cpu, memory, disk, gpu, status, versionInfo, modules } = useMonitor();
+  const { cpu, memory, disk, gpu, status, versionInfo, modules, nodes, activeNodeId, selectNode } = useMonitor();
 
   const cpuPct = cpu?.usage ?? 0;
   const memPct = memory?.usage ?? 0;
@@ -89,8 +102,8 @@ export function Sidebar({ route, navigate }: SidebarProps) {
   return (
     <aside className="hidden w-64 shrink-0 flex-col border-r border-ink-700/60 bg-ink-900/50 p-4 md:flex">
       <div className="flex items-center gap-3 px-2 py-3">
-        <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-500/10 ring-1 ring-inset ring-brand-500/30">
-          <Terminal className="text-brand-300" size={20} />
+        <div className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-1 shadow-sm ring-1 ring-white/20">
+          <img src="/logo-icon.png" alt="Tools-Linux" className="h-full w-full object-contain" />
         </div>
 
         <div className="min-w-0">
@@ -101,6 +114,26 @@ export function Sidebar({ route, navigate }: SidebarProps) {
           </p>
         </div>
       </div>
+
+      {nodes.length > 0 && (
+        <div className="mt-2 px-1">
+          <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-ink-500">
+            Serveur actif
+          </label>
+          <select
+            value={activeNodeId ?? 'local'}
+            onChange={(e) => selectNode(e.target.value === 'local' ? null : e.target.value)}
+            className="w-full rounded-xl border border-ink-700/80 bg-ink-950/80 px-2.5 py-1.5 text-xs font-medium text-ink-100 outline-none focus:border-brand-500/60"
+          >
+            <option value="local">Serveur local (Master)</option>
+            {nodes.map((n) => (
+              <option key={n.id} value={n.id}>
+                {n.name} ({n.group})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       <nav className="mt-4 flex flex-col gap-1 overflow-y-auto pr-1">
         {NAV.filter((item) => item.id !== 'gpu' || gpu?.available).map((item) => (

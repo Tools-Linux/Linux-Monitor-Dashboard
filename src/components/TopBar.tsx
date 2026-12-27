@@ -1,19 +1,32 @@
-import { useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Bell, CheckCircle2, LogOut, RefreshCw, Search, Terminal } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  Bell,
+  CheckCircle2,
+  LogOut,
+  Monitor,
+  RefreshCw,
+  Search,
+  StickyNote,
+} from 'lucide-react';
 import { useMonitor } from '../lib/MonitorContext';
+import { getServerNote } from '../lib/apiService';
 import { fmtMbps } from '../lib/format';
 import type { Route } from '../lib/router';
+import { ServerNoteCard } from './ServerNoteCard';
 
 interface TopBarProps {
   title: string;
   subtitle?: string;
   navigate: (r: Route) => void;
+  onOpenNocMode: () => void;
 }
 
-export function TopBar({ title, subtitle, navigate }: TopBarProps) {
+export function TopBar({ title, subtitle, navigate, onOpenNocMode }: TopBarProps) {
   const {
     status,
     cpu,
+    activeNodeId,
     totalRxMbps,
     totalTxMbps,
     isRefreshing,
@@ -28,7 +41,17 @@ export function TopBar({ title, subtitle, navigate }: TopBarProps) {
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [hasNote, setHasNote] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getServerNote(controller.signal)
+      .then((res) => setHasNote(Boolean(res.content?.trim())))
+      .catch(() => setHasNote(false));
+    return () => controller.abort();
+  }, [activeNodeId]);
 
   const load = cpu?.load ?? [0, 0, 0];
   const coreCount = cpu?.core || 4;
@@ -100,8 +123,8 @@ export function TopBar({ title, subtitle, navigate }: TopBarProps) {
     <header className="sticky top-0 z-20 border-b border-ink-700/60 bg-ink-950/75 backdrop-blur-md">
       <div className="flex items-center gap-4 px-5 py-4">
         <div className="flex items-center gap-3 md:hidden">
-          <div className="grid h-9 w-9 place-items-center rounded-lg bg-brand-500/10 ring-1 ring-inset ring-brand-500/30">
-            <Terminal className="text-brand-300" size={18} />
+          <div className="grid h-9 w-9 place-items-center overflow-hidden rounded-lg bg-white p-1 shadow-sm ring-1 ring-white/20">
+            <img src="/logo-icon.png" alt="Tools-Linux" className="h-full w-full object-contain" />
           </div>
         </div>
         <div className="min-w-0 flex-1">
@@ -178,6 +201,40 @@ export function TopBar({ title, subtitle, navigate }: TopBarProps) {
           title="Rafraîchir maintenant"
         >
           <RefreshCw size={15} className={isRefreshing ? 'animate-spin text-brand-300' : ''} />
+        </button>
+
+        {/* Bloc-notes du serveur */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              setNoteOpen((prev) => !prev);
+              setNotifOpen(false);
+            }}
+            className={`btn btn-ghost relative ${noteOpen ? 'text-brand-300' : ''}`}
+            title="Bloc-notes du serveur"
+          >
+            <StickyNote size={15} />
+            {hasNote && (
+              <span className="absolute right-1.5 top-1.5 flex h-2 w-2 rounded-full bg-brand-400" />
+            )}
+          </button>
+
+          {noteOpen && (
+            <div className="absolute right-0 mt-2 w-96 max-w-[92vw] overflow-hidden rounded-xl border border-ink-700 bg-ink-900 shadow-2xl">
+              <ServerNoteCard onClose={() => setNoteOpen(false)} onHasNoteChange={setHasNote} />
+            </div>
+          )}
+        </div>
+
+        {/* Écran dédié de supervision (TV / NOC) */}
+        <button
+          type="button"
+          onClick={onOpenNocMode}
+          className="btn btn-ghost"
+          title="Écran de supervision dédié (TV / 2e écran)"
+        >
+          <Monitor size={15} />
         </button>
 
         <div className="relative">

@@ -8,6 +8,17 @@ const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 
 };
 const appVersion = `v${pkg.version}`;
 
+// Le navigateur n'exécute que les fichiers du panel : un script injecté dans la page est bloqué.
+// connect-src accepte d'autres adresses à cause du réglage « Origine API personnalisée ».
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  "font-src 'self' data:",
+  "connect-src 'self' http: https: ws: wss:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+].join('; ');
+
 export default defineConfig({
   plugins: [
     react(),
@@ -21,12 +32,23 @@ export default defineConfig({
         });
       },
     },
+    {
+      name: 'content-security-policy',
+      apply: 'build', // en développement, Vite a besoin de scripts intégrés à la page
+      transformIndexHtml: () => [
+        {
+          tag: 'meta',
+          attrs: { 'http-equiv': 'Content-Security-Policy', content: contentSecurityPolicy },
+          injectTo: 'head-prepend',
+        },
+      ],
+    },
   ],
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
   },
   server: {
-    host: '0.0.0.0',
+    // Accessible uniquement depuis ce PC. Pour l'ouvrir au réseau local : npm run dev -- --host
     port: 5173,
     proxy: {
       '/api': {

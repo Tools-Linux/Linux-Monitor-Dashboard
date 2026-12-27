@@ -136,7 +136,7 @@ if [[ "$ACTION" == "remove" ]]; then
 fi
 
 # ------------------------------------------------------------------------------
-# Dépendances système (git, curl, Node.js 20, .NET 8 SDK)
+# Dépendances système (git, curl, Node.js 26, .NET 8 SDK)
 # ------------------------------------------------------------------------------
 install_packages() {
   if command -v apt-get >/dev/null 2>&1; then
@@ -145,9 +145,9 @@ install_packages() {
     apt-get update -qq
     apt-get install -y -qq curl git ca-certificates gnupg
 
-    if ! command -v node >/dev/null 2>&1 || [[ "$(node -v | tr -d 'v' | cut -d. -f1)" -lt 18 ]]; then
-      log "Installation de Node.js 20 LTS..."
-      curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+    if ! command -v node >/dev/null 2>&1 || [[ "$(node -v | tr -d 'v' | cut -d. -f1)" -lt 22 ]]; then
+      log "Installation de Node.js 26 LTS..."
+      curl -fsSL https://deb.nodesource.com/setup_26.x | bash -
       apt-get install -y -qq nodejs
     fi
 
@@ -156,11 +156,12 @@ install_packages() {
       if apt-cache show dotnet-sdk-8.0 >/dev/null 2>&1; then
         apt-get install -y -qq dotnet-sdk-8.0
       else
-        curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
-        chmod +x /tmp/dotnet-install.sh
-        /tmp/dotnet-install.sh --channel 8.0 --install-dir /usr/share/dotnet
+        # Nom imprévisible : un autre utilisateur du serveur ne peut pas remplacer ce fichier lancé en root.
+        dotnet_installer="$(mktemp)"
+        curl -fsSL https://dot.net/v1/dotnet-install.sh -o "$dotnet_installer"
+        bash "$dotnet_installer" --channel 8.0 --install-dir /usr/share/dotnet
         ln -sf /usr/share/dotnet/dotnet /usr/local/bin/dotnet
-        rm -f /tmp/dotnet-install.sh
+        rm -f "$dotnet_installer"
       fi
     fi
   elif command -v dnf >/dev/null 2>&1; then
@@ -264,10 +265,13 @@ API_VER="$(repo_version "$INSTALL_DIR/src/api")"
 DASH_VER="$(repo_version "$INSTALL_DIR/src/dashboard")"
 ok "API : ${API_VER} · Panel : ${DASH_VER}"
 
-# Garder ce script pour `linux-monitor update` (reste sur la branche dev)
-if [[ -f "$INSTALL_DIR/src/api/install-devfalous.sh" ]]; then
-  cp "$INSTALL_DIR/src/api/install-devfalous.sh" "$INSTALL_DIR/install.sh"
-  chmod +x "$INSTALL_DIR/install.sh"
+# Garder ce script pour `linux-monitor update` (reste sur la branche devfalous)
+if [[ -f "$INSTALL_DIR/src/dashboard/install-devfalous.sh" ]]; then
+  # Keep the currently running script intact until the replacement is complete.
+  installer_tmp="$(mktemp "${INSTALL_DIR}/install.sh.XXXXXX")"
+  cp "$INSTALL_DIR/src/dashboard/install-devfalous.sh" "$installer_tmp"
+  chmod +x "$installer_tmp"
+  mv -f "$installer_tmp" "$INSTALL_DIR/install.sh"
 fi
 
 log "Compilation du Dashboard (${DASH_VER})..."
@@ -332,6 +336,19 @@ fi
 SERVER_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 SERVER_IP="${SERVER_IP:-localhost}"
 
+# Sans mot de passe, le panel reste bloqué : récupérer le code qui permet d'en créer un.
+SETUP_CODE=""
+if systemctl is-active --quiet "${SERVICE_NAME}.service" 2>/dev/null; then
+  log "Attente du démarrage de l'API..."
+  for _ in {1..30}; do
+    if curl -fsS --max-time 2 "http://127.0.0.1:${PORT}/api/health" >/dev/null 2>&1; then
+      SETUP_CODE="$(cat "${INSTALL_DIR}/data/setup-code" 2>/dev/null || true)"
+      break
+    fi
+    sleep 1
+  done
+fi
+
 echo ""
 echo -e "${YELLOW}======================================================================${NC}"
 if [[ "$ACTION" == "update" ]]; then
@@ -341,6 +358,10 @@ else
 fi
 echo -e "${YELLOW}======================================================================${NC}"
 echo -e "  Panel & API   : ${BLUE}http://${SERVER_IP}:${PORT}${NC}"
+if [[ -n "$SETUP_CODE" ]]; then
+  echo -e "  ${YELLOW}Code d'installation : ${BOLD}${SETUP_CODE}${NC}"
+  echo -e "  Le panel le demande à la première ouverture, pour créer votre mot de passe."
+fi
 echo -e "  Version API   : ${CYAN}${API_VER}${NC}"
 echo -e "  Version Panel : ${CYAN}${DASH_VER}${NC}"
 echo -e "  Données       : ${INSTALL_DIR}/data (conservées lors des MAJ)"
