@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
@@ -9,11 +9,14 @@ import {
   Minimize2,
   RefreshCw,
   Search,
+  StickyNote,
 } from 'lucide-react';
 import { useMonitor } from '../lib/MonitorContext';
+import { getServerNote } from '../lib/apiService';
 import { exportHealthReport } from '../lib/healthReport';
 import { fmtMbps } from '../lib/format';
 import type { Route } from '../lib/router';
+import { ServerNoteCard } from './ServerNoteCard';
 
 interface TopBarProps {
   title: string;
@@ -34,6 +37,7 @@ export function TopBar({ title, subtitle, navigate, nocMode, onToggleNocMode }: 
     network,
     versionInfo,
     activeNode,
+    activeNodeId,
     totalRxMbps,
     totalTxMbps,
     isRefreshing,
@@ -49,8 +53,18 @@ export function TopBar({ title, subtitle, navigate, nocMode, onToggleNocMode }: 
   const [searchOpen, setSearchOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [hasNote, setHasNote] = useState(false);
   const [exporting, setExporting] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getServerNote(controller.signal)
+      .then((res) => setHasNote(Boolean(res.content?.trim())))
+      .catch(() => setHasNote(false));
+    return () => controller.abort();
+  }, [activeNodeId]);
 
   async function handleExport(format: 'pdf' | 'md' | 'json') {
     setExporting(true);
@@ -226,11 +240,40 @@ export function TopBar({ title, subtitle, navigate, nocMode, onToggleNocMode }: 
           <RefreshCw size={15} className={isRefreshing ? 'animate-spin text-brand-300' : ''} />
         </button>
 
+        {/* Bloc-notes du serveur */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              setNoteOpen((prev) => !prev);
+              setExportOpen(false);
+              setNotifOpen(false);
+            }}
+            className={`btn btn-ghost relative ${noteOpen ? 'text-brand-300' : ''}`}
+            title="Bloc-notes du serveur"
+          >
+            <StickyNote size={15} />
+            {hasNote && (
+              <span className="absolute right-1.5 top-1.5 flex h-2 w-2 rounded-full bg-brand-400" />
+            )}
+          </button>
+
+          {noteOpen && (
+            <div className="absolute right-0 mt-2 w-96 max-w-[92vw] overflow-hidden rounded-xl border border-ink-700 bg-ink-900 shadow-2xl">
+              <ServerNoteCard onClose={() => setNoteOpen(false)} onHasNoteChange={setHasNote} />
+            </div>
+          )}
+        </div>
+
         {/* Export Rapport de santé (MD / JSON) */}
         <div className="relative">
           <button
             type="button"
-            onClick={() => setExportOpen((prev) => !prev)}
+            onClick={() => {
+              setExportOpen((prev) => !prev);
+              setNoteOpen(false);
+              setNotifOpen(false);
+            }}
             disabled={exporting}
             className="btn btn-ghost"
             title="Exporter un rapport de santé (PDF / Markdown / JSON)"

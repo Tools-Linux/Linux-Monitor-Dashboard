@@ -35,7 +35,6 @@ import {
 } from '../lib/apiService';
 import { fmtBytes, fmtMbps, pct, usageTone } from '../lib/format';
 import { InteractiveChart, Ring } from '../components/Charts';
-import { ServerNoteCard } from '../components/ServerNoteCard';
 import { StatTile } from '../components/StatTile';
 import type { Route } from '../lib/router';
 
@@ -894,8 +893,6 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
           </div>
         </div>
       </div>
-
-      <ServerNoteCard />
     </div>
   );
 }
