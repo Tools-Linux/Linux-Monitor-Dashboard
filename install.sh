@@ -6,7 +6,7 @@ set -euo pipefail
 # Organisation : https://github.com/Tools-Linux
 # ==============================================================================
 
-API_BRANCH="master"
+API_BRANCH="main"
 DASHBOARD_BRANCH="master"     # ce script doit y exister sous le nom install-dev.sh
 NODE_MAJOR="26"
 DOTNET_CHANNEL="11.0"
@@ -605,7 +605,7 @@ do_install() {
   old_api="$(lire_version API_VERSION)"
   old_dash="$(lire_version DASHBOARD_VERSION)"
 
-  script="$INSTALL_DIR/src/dashboard/install-dev.sh"
+  script="$INSTALL_DIR/src/dashboard/install.sh"
   if [[ ! -f "$script" ]]; then script="${BASH_SOURCE[0]:-}"; fi
   if [[ -f "$script" ]]; then
     tmp="$(mktemp "${INSTALL_DIR}/install.sh.XXXXXX")"
