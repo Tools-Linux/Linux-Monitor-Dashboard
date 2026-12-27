@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 export type Route =
   | 'dashboard'
+  | 'nodes'
   | 'cpu'
   | 'memory'
   | 'gpu'
@@ -20,6 +21,7 @@ export type Route =
 
 const ROUTES: Route[] = [
   'dashboard',
+  'nodes',
   'cpu',
   'memory',
   'gpu',

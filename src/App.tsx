@@ -13,6 +13,7 @@ import {
   MemoryStick,
   Network,
   ScrollText,
+  Server,
   Settings,
   Shield,
   ShieldCheck,
@@ -24,6 +25,7 @@ import { TopBar } from './components/TopBar';
 import { MonitorProvider, useMonitor } from './lib/MonitorContext';
 import { useRouter, type Route } from './lib/router';
 import { DashboardPage } from './pages/DashboardPage';
+import { NodesPage } from './pages/NodesPage';
 import { CpuPage } from './pages/CpuPage';
 import { MemoryPage } from './pages/MemoryPage';
 import { ServicesPage } from './pages/ServicesPage';
@@ -46,6 +48,7 @@ import { SetupWizardPage } from './pages/SetupWizardPage';
 
 const META: Record<Route, { title: string; subtitle: string }> = {
   dashboard: { title: "Vue d'ensemble", subtitle: 'Supervision temps réel du serveur Linux' },
+  nodes: { title: 'Serveurs & Nodes', subtitle: 'Supervision multi-serveurs (Master → Nodes Pull Proxy) et Mode Agent' },
   cpu: { title: 'Processeur (CPU)', subtitle: 'Charge par cœur, fréquences, répartition temps CPU, capteurs et top processus' },
   memory: { title: 'Mémoire RAM & Swap', subtitle: 'Répartition détaillée /proc/meminfo, historique SQLite et top consommateurs' },
   services: { title: 'Services', subtitle: 'Unités systemd et statut des démons' },
@@ -65,6 +68,7 @@ const META: Record<Route, { title: string; subtitle: string }> = {
 
 const BASE_MOBILE_NAV: Array<{ id: Route; icon: React.ReactNode; label: string }> = [
   { id: 'dashboard', icon: <Activity size={18} />, label: 'Accueil' },
+  { id: 'nodes', icon: <Server size={18} />, label: 'Nodes' },
   { id: 'cpu', icon: <Cpu size={18} />, label: 'CPU' },
   { id: 'memory', icon: <MemoryStick size={18} />, label: 'RAM' },
   { id: 'gpu', icon: <CircuitBoard size={18} />, label: 'GPU' },
@@ -81,7 +85,7 @@ const BASE_MOBILE_NAV: Array<{ id: Route; icon: React.ReactNode; label: string }
 
 function Shell() {
   const { route, navigate } = useRouter();
-  const { auth, setup, versionInfo, modules, gpu } = useMonitor();
+  const { auth, setup, versionInfo, modules, gpu, activeNode, activeNodeId, selectNode } = useMonitor();
   const [dismissedBanner, setDismissedBanner] = useState(false);
 
   useEffect(() => {
@@ -150,6 +154,28 @@ function Shell() {
         <TopBar title={meta.title} subtitle={meta.subtitle} navigate={navigate} />
         <main className="flex-1 overflow-y-auto p-4 pb-24 md:p-6 md:pb-6">
           <div className="mx-auto max-w-7xl animate-slideIn space-y-5">
+            {activeNodeId && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent-500/40 bg-accent-500/10 px-4 py-2.5 text-xs text-accent-200">
+                <div className="flex items-center gap-2">
+                  <Server size={15} className="shrink-0 text-accent-300" />
+                  <span>
+                    Pilotage du node distant :{' '}
+                    <strong className="text-white">{activeNode?.name ?? activeNodeId}</strong>
+                    {activeNode?.url ? (
+                      <span className="ml-2 font-mono text-[11px] text-ink-300">({activeNode.url})</span>
+                    ) : null}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => selectNode(null)}
+                  className="rounded-lg bg-accent-500/20 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-accent-500/30"
+                >
+                  Revenir au serveur local (Master)
+                </button>
+              </div>
+            )}
+
             {showUpdateBanner && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warn-500/35 bg-warn-500/10 px-4 py-3 text-xs text-warn-200">
                 <div className="flex items-center gap-2.5">
@@ -198,6 +224,7 @@ function Shell() {
             )}
 
             {route === 'dashboard' && <DashboardPage navigate={navigate} />}
+            {route === 'nodes' && <NodesPage navigate={navigate} />}
             {route === 'cpu' && <CpuPage navigate={navigate} />}
             {route === 'memory' && <MemoryPage navigate={navigate} />}
             {route === 'services' && <ServicesPage />}

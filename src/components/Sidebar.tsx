@@ -11,6 +11,7 @@ import {
   MemoryStick,
   Network,
   ScrollText,
+  Server,
   Settings,
   Shield,
   ShieldCheck,
@@ -28,6 +29,7 @@ interface SidebarProps {
 
 const NAV: Array<{ id: Route; label: string; icon: React.ReactNode }> = [
   { id: 'dashboard', label: "Vue d'ensemble", icon: <Activity size={18} /> },
+  { id: 'nodes', label: 'Serveurs / Nodes', icon: <Server size={18} /> },
   { id: 'cpu', label: 'Processeur', icon: <Cpu size={18} /> },
   { id: 'memory', label: 'Mémoire RAM', icon: <MemoryStick size={18} /> },
   { id: 'gpu', label: 'Carte graphique', icon: <CircuitBoard size={18} /> },
@@ -61,7 +63,7 @@ const MODULE_NAV_META: Record<string, { route: Route; label: string; icon: React
 };
 
 export function Sidebar({ route, navigate }: SidebarProps) {
-  const { cpu, memory, disk, gpu, status, versionInfo, modules } = useMonitor();
+  const { cpu, memory, disk, gpu, status, versionInfo, modules, nodes, activeNodeId, selectNode } = useMonitor();
 
   const cpuPct = cpu?.usage ?? 0;
   const memPct = memory?.usage ?? 0;
@@ -100,6 +102,26 @@ export function Sidebar({ route, navigate }: SidebarProps) {
           </p>
         </div>
       </div>
+
+      {nodes.length > 0 && (
+        <div className="mt-2 px-1">
+          <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-ink-500">
+            Serveur actif
+          </label>
+          <select
+            value={activeNodeId ?? 'local'}
+            onChange={(e) => selectNode(e.target.value === 'local' ? null : e.target.value)}
+            className="w-full rounded-xl border border-ink-700/80 bg-ink-950/80 px-2.5 py-1.5 text-xs font-medium text-ink-100 outline-none focus:border-brand-500/60"
+          >
+            <option value="local">Serveur local (Master)</option>
+            {nodes.map((n) => (
+              <option key={n.id} value={n.id}>
+                {n.name} ({n.group})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       <nav className="mt-4 flex flex-col gap-1 overflow-y-auto pr-1">
         {NAV.filter((item) => item.id !== 'gpu' || gpu?.available).map((item) => (

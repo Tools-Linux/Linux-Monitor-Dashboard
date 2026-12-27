@@ -670,10 +670,34 @@ export function getWsUrl(path: string): string {
   return `${wsProtocol}//${window.location.host}/ws${normalizedPath}`;
 }
 
-function authHeaders(extra?: Record<string, string>): Record<string, string> {
+const ACTIVE_NODE_STORAGE_KEY = 'linux-monitor-active-node';
+
+export function getActiveNodeId(): string | null {
+  try {
+    const val = sessionStorage.getItem(ACTIVE_NODE_STORAGE_KEY)?.trim();
+    return val || null;
+  } catch {
+    return null;
+  }
+}
+
+export function setActiveNodeId(nodeId: string | null): void {
+  try {
+    if (nodeId && nodeId !== 'local') sessionStorage.setItem(ACTIVE_NODE_STORAGE_KEY, nodeId);
+    else sessionStorage.removeItem(ACTIVE_NODE_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+function authHeaders(extra?: Record<string, string>, skipNodeTarget = false): Record<string, string> {
   const headers: Record<string, string> = { ...(extra ?? {}) };
   const token = getStoredToken();
   if (token) headers.Authorization = `Bearer ${token}`;
+  if (!skipNodeTarget) {
+    const targetNode = getActiveNodeId();
+    if (targetNode) headers['X-Target-Node'] = targetNode;
+  }
   return headers;
 }
 
@@ -1408,5 +1432,178 @@ export async function triggerPowerAction(
   return {
     ok: response.ok && Boolean(data.ok),
     message: data.message ?? (response.ok ? 'Action déclenchée.' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+
+// --- Multi-Node (Option B: Master → Nodes Pull Proxy) ---
+
+export type NodeSummary = {
+  id: string;
+  name: string;
+  group: string;
+  url: string;
+  allowInsecureTls: boolean;
+  hasApiKey: boolean;
+  apiKeyPreview: string;
+  createdAt: string;
+  status: 'online' | 'offline' | 'unauthorized' | 'forbidden' | 'unknown' | string;
+  error?: string | null;
+  latencyMs?: number | null;
+  hostname?: string | null;
+  os?: string | null;
+  apiVersion?: string | null;
+  cpuUsage?: number | null;
+  memoryUsage?: number | null;
+  diskUsage?: number | null;
+  coreCount?: number | null;
+  checkedAt?: string;
+};
+
+export type NodeAgentConfig = {
+  enabled: boolean;
+  permission: 'readonly' | 'full' | string;
+  hasKey: boolean;
+  apiKeyPreview: string;
+  updatedAt?: string;
+};
+
+export async function getNodes(probe = true): Promise<NodeSummary[]> {
+  const response = await fetch(`${getApiBaseUrl()}/nodes?probe=${probe ? 'true' : 'false'}`, {
+    credentials: 'include',
+    headers: authHeaders(undefined, true),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const data = (await response.json()) as { nodes?: NodeSummary[] };
+  return data.nodes ?? [];
+}
+
+export async function createNode(payload: {
+  name: string;
+  group: string;
+  url: string;
+  apiKey: string;
+  allowInsecureTls: boolean;
+}): Promise<{ ok: boolean; message: string; node?: NodeSummary }> {
+  const response = await fetch(`${getApiBaseUrl()}/nodes`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }, true),
+    body: JSON.stringify(payload),
+  });
+  const data = (await response.json()) as { ok?: boolean; message?: string; node?: NodeSummary };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Node ajouté.' : `Erreur HTTP ${response.status}`),
+    node: data.node,
+  };
+}
+
+export async function updateNode(
+  id: string,
+  payload: {
+    name: string;
+    group: string;
+    url: string;
+    apiKey?: string;
+    allowInsecureTls: boolean;
+  }
+): Promise<{ ok: boolean; message: string; node?: NodeSummary }> {
+  const response = await fetch(`${getApiBaseUrl()}/nodes/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }, true),
+    body: JSON.stringify(payload),
+  });
+  const data = (await response.json()) as { ok?: boolean; message?: string; node?: NodeSummary };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Node mis à jour.' : `Erreur HTTP ${response.status}`),
+    node: data.node,
+  };
+}
+
+export async function deleteNode(id: string): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/nodes/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: authHeaders(undefined, true),
+  });
+  const data = (await response.json()) as { ok?: boolean; message?: string };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Node supprimé.' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+export async function testNode(id: string): Promise<{ ok: boolean; message: string; node?: NodeSummary }> {
+  const response = await fetch(`${getApiBaseUrl()}/nodes/${encodeURIComponent(id)}/test`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(undefined, true),
+  });
+  const data = (await response.json()) as { ok?: boolean; message?: string; node?: NodeSummary };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Test terminé.' : `Erreur HTTP ${response.status}`),
+    node: data.node,
+  };
+}
+
+export async function getNodeAgentConfig(): Promise<NodeAgentConfig> {
+  const response = await fetch(`${getApiBaseUrl()}/nodes/agent`, {
+    credentials: 'include',
+    headers: authHeaders(undefined, true),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return (await response.json()) as NodeAgentConfig;
+}
+
+export async function updateNodeAgentConfig(payload: {
+  enabled: boolean;
+  permission: 'readonly' | 'full';
+}): Promise<{ ok: boolean; message: string; generatedKey?: string | null; agent?: NodeAgentConfig }> {
+  const response = await fetch(`${getApiBaseUrl()}/nodes/agent`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }, true),
+    body: JSON.stringify(payload),
+  });
+  const data = (await response.json()) as {
+    ok?: boolean;
+    message?: string;
+    generatedKey?: string | null;
+    agent?: NodeAgentConfig;
+  };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Configuration enregistrée.' : `Erreur HTTP ${response.status}`),
+    generatedKey: data.generatedKey,
+    agent: data.agent,
+  };
+}
+
+export async function rotateNodeAgentKey(): Promise<{
+  ok: boolean;
+  message: string;
+  apiKey?: string;
+  agent?: NodeAgentConfig;
+}> {
+  const response = await fetch(`${getApiBaseUrl()}/nodes/agent/rotate-key`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(undefined, true),
+  });
+  const data = (await response.json()) as {
+    ok?: boolean;
+    message?: string;
+    apiKey?: string;
+    agent?: NodeAgentConfig;
+  };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Clé régénérée.' : `Erreur HTTP ${response.status}`),
+    apiKey: data.apiKey,
+    agent: data.agent,
   };
 }
