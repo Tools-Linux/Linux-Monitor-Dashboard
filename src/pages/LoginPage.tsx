@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Eye, EyeOff, Loader2, Lock } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { AccessCard } from '../components/AccessCard';
+import { Button, Field, Notice, PasswordInput } from '../components/ui';
 import { login } from '../lib/apiService';
 import { useMonitor } from '../lib/MonitorContext';
 
@@ -31,12 +32,9 @@ export function LoginPage() {
   }
 
   return (
-    <AccessCard title="Linux-Monitor" subtitle="Connectez-vous pour accéder à la supervision du serveur">
-      <form onSubmit={(e) => void handleSubmit(e)} className="mt-6 space-y-4">
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-ink-300">
-            Nom d&apos;utilisateur
-          </label>
+    <AccessCard title="Linux-Monitor" subtitle="Connectez-vous pour superviser ce serveur.">
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
+        <Field label="Nom d'utilisateur">
           <input
             type="text"
             autoComplete="username"
@@ -46,47 +44,21 @@ export function LoginPage() {
             placeholder="admin"
             className="input"
           />
-        </div>
-
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-ink-300">
-            Mot de passe
-          </label>
-          <div className="relative">
-            <input
-              type={showPassword ? 'text' : 'password'}
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className="input pr-10"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((s) => !s)}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-400 hover:text-ink-200"
-              tabIndex={-1}
-            >
-              {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-            </button>
-          </div>
-        </div>
-
-        {error && (
-          <div className="rounded-lg border border-err-500/30 bg-err-500/10 px-3 py-2 text-xs text-err-300">
-            {error}
-          </div>
-        )}
-
-        <button
-          type="submit"
-          disabled={submitting}
-          className="btn btn-primary w-full justify-center py-2.5 text-sm disabled:opacity-50"
-        >
-          {submitting ? <Loader2 size={16} className="animate-spin" /> : <Lock size={15} />}
+        </Field>
+        <Field label="Mot de passe">
+          <PasswordInput
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            visible={showPassword}
+            onVisibleChange={setShowPassword}
+          />
+        </Field>
+        {error && <Notice tone="crit">{error}</Notice>}
+        <Button type="submit" variant="primary" icon={Lock} loading={submitting} className="h-10 w-full">
           Se connecter
-        </button>
+        </Button>
       </form>
     </AccessCard>
   );

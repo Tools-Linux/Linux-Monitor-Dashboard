@@ -5,47 +5,61 @@ import { useMonitor } from '../lib/MonitorContext';
 interface AccessCardProps {
   title: string;
   subtitle: string;
+  down?: boolean;
   children: ReactNode;
 }
 
-/** Cadre commun aux pages affichées avant d'entrer dans le panel. */
-export function AccessCard({ title, subtitle, children }: AccessCardProps) {
+export function AccessCard({ title, subtitle, down, children }: AccessCardProps) {
   const { settings, updateSettings, versionInfo } = useMonitor();
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md animate-slideIn">
-        <div className="card p-7">
-          <div className="flex flex-col items-center text-center">
-            <div className="grid h-16 w-16 place-items-center overflow-hidden rounded-2xl bg-white p-1.5 shadow-md ring-1 ring-white/20">
-              <img src="/logo-icon.png" alt="Tools-Linux" className="h-full w-full object-contain" />
-            </div>
-            <h1 className="mt-4 text-xl font-semibold text-white">{title}</h1>
-            <p className="mt-1 text-xs text-ink-300">{subtitle}</p>
-          </div>
+    <div className="relative isolate flex min-h-dvh flex-col items-center justify-center overflow-hidden px-4 py-10">
+      <Skyline down={down} />
 
-          {children}
+      <main className="w-full max-w-[25rem] animate-enter rounded-2xl border border-line-strong bg-sheet shadow-pop">
+        <div className="p-6 sm:p-8">
+          <img src="/logo-icon-dark.png" alt="Tools-Linux" className="-ml-2 h-14 w-14" />
+          <h1 className="mt-5 text-2xl font-semibold">{title}</h1>
+          <p className="mt-1 text-fg-2">{subtitle}</p>
+          <div className="mt-7">{children}</div>
         </div>
 
-        <p className="mt-4 text-center font-mono text-[11px] text-ink-500">
+        <div className="border-t border-line px-6 py-3.5 text-xs text-fg-2 sm:px-8">
           Panel {PANEL_VERSION}
           {versionInfo?.api.current ? ` · API ${versionInfo.api.current}` : ''}
-        </p>
 
-        {/* Origine API personnalisée : montrer à quel serveur part le mot de passe, et pouvoir en sortir */}
-        {settings.apiOrigin && (
-          <p className="mt-2 text-center text-xs text-ink-300">
-            Serveur : <span className="break-all font-mono text-ink-100">{settings.apiOrigin}</span>
-            <button
-              type="button"
-              onClick={() => updateSettings({ apiOrigin: '' })}
-              className="mt-1 block w-full text-brand-300 hover:underline"
-            >
-              Revenir à l&apos;adresse par défaut
-            </button>
-          </p>
-        )}
-      </div>
+          {/* Origine API personnalisée : montrer à quel serveur part le mot de passe, et pouvoir en sortir */}
+          {settings.apiOrigin && (
+            <p className="mt-1.5">
+              Serveur : <span className="break-all font-mono text-fg">{settings.apiOrigin}</span>
+              <button type="button" onClick={() => updateSettings({ apiOrigin: '' })} className="link mt-0.5 block">
+                Revenir à l&apos;adresse par défaut
+              </button>
+            </p>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+const BARS = Array.from({ length: 64 }, (_, i) =>
+  Math.round(44 + 24 * Math.sin(i * 0.31 + 0.6) + 15 * Math.sin(i * 0.83 + 2) + 9 * Math.sin(i * 2.1))
+);
+
+function Skyline({ down }: { down?: boolean }) {
+  return (
+    <div
+      aria-hidden
+      className="absolute inset-x-0 bottom-0 -z-10 flex h-[46vh] items-end gap-1 px-1 sm:gap-1.5 sm:px-1.5"
+    >
+      {BARS.map((height, i) => (
+        <div
+          key={i}
+          className={`ticks-v min-w-0 flex-1 animate-rise bg-line ${i % 2 ? 'hidden sm:block' : ''}`}
+          style={{ height: `${down ? 3 : height}%`, animationDelay: `${i * 9}ms` }}
+        />
+      ))}
     </div>
   );
 }

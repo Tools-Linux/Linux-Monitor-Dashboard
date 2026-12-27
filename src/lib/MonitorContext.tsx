@@ -363,7 +363,6 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
   const reconnectVersionRef = useRef(0);
   const [reconnectTrigger, setReconnectTrigger] = useState(0);
 
-  // Apply theme to document root
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme;
     try {
@@ -425,7 +424,6 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Load auth status + setup status + version info on boot & API origin changes
   useEffect(() => {
     void refreshAuth();
   }, [refreshAuth, reconnectTrigger]);
@@ -536,7 +534,6 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
     }
   }, [applyDashboardPayload, canConnectProtected, refreshAuth, refreshModules]);
 
-  // Initial REST bootstrap when authenticated
   useEffect(() => {
     if (!canConnectProtected) return;
     void refreshNow();
@@ -581,7 +578,6 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
     void refreshNodes();
   }, [canConnectProtected, refreshNodes]);
 
-  // Shared Dashboard WebSocket (local) OR HTTP polling (remote Node proxy)
   useEffect(() => {
     if (!canConnectProtected) {
       setStatus('disconnected');
@@ -671,7 +667,6 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
     };
   }, [applyDashboardPayload, reconnectTrigger, canConnectProtected, refreshAuth, activeNodeId, settings.refreshMs]);
 
-  // Shared Services WebSocket with auto-reconnect (local only; remote node polls via HTTP)
   useEffect(() => {
     if (!canConnectProtected || activeNodeId) return;
 

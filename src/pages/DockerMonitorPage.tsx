@@ -1,15 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import {
-  AlertTriangle,
-  Box,
-  Loader2,
-  Play,
-  RefreshCw,
-  RotateCw,
-  ScrollText,
-  Square,
-  X,
-} from 'lucide-react';
+import { Blocks, Container, Play, RefreshCw, RotateCw, ScrollText, Square } from 'lucide-react';
 import {
   controlDockerContainer,
   getDockerContainerLogs,
@@ -17,12 +7,38 @@ import {
   type DockerContainerInfo,
   type DockerMonitorDetails,
 } from '../lib/apiService';
+import { count } from '../lib/format';
 import { useMonitor } from '../lib/MonitorContext';
 import type { Route } from '../lib/router';
+import { TickMeter } from '../components/Meters';
+import {
+  Band,
+  Button,
+  Empty,
+  Figure,
+  FilterFigure,
+  IconButton,
+  Loading,
+  Modal,
+  Notice,
+  SearchInput,
+  Status,
+  type Tone,
+} from '../components/ui';
 
 interface DockerMonitorPageProps {
   navigate: (r: Route) => void;
 }
+
+const STATE: Record<string, { label: string; tone: Tone }> = {
+  running: { label: 'En cours', tone: 'ok' },
+  restarting: { label: 'Redémarre', tone: 'warn' },
+  paused: { label: 'En pause', tone: 'off' },
+  created: { label: 'Créé', tone: 'off' },
+  exited: { label: 'Arrêté', tone: 'off' },
+  removing: { label: 'Suppression', tone: 'warn' },
+  dead: { label: 'Bloqué', tone: 'crit' },
+};
 
 export function DockerMonitorPage({ navigate }: DockerMonitorPageProps) {
   const { activeNodeId } = useMonitor();
@@ -33,7 +49,6 @@ export function DockerMonitorPage({ navigate }: DockerMonitorPageProps) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
-  // Logs modal
   const [logsTarget, setLogsTarget] = useState<DockerContainerInfo | null>(null);
   const [logsContent, setLogsContent] = useState('');
   const [loadingLogs, setLoadingLogs] = useState(false);
@@ -83,27 +98,16 @@ export function DockerMonitorPage({ navigate }: DockerMonitorPageProps) {
     }
   }
 
-  if (loading && !data) {
-    return (
-      <div className="flex items-center justify-center gap-2 py-16 text-xs text-ink-400">
-        <Loader2 size={16} className="animate-spin text-brand-300" />
-        Chargement du module Linux-Monitor Docker…
-      </div>
-    );
-  }
+  if (loading && !data) return <Loading>Chargement des conteneurs…</Loading>;
 
   if (data && !data.summary.installed) {
     return (
-      <div className="card p-8 text-center">
-        <Box size={32} className="mx-auto text-ink-500" />
-        <h2 className="mt-3 text-base font-semibold text-white">Module Docker non installé</h2>
-        <p className="mt-1 text-xs text-ink-400">
-          Installez le module Linux-Monitor Docker depuis l&apos;onglet Modules pour superviser vos conteneurs.
-        </p>
-        <button type="button" onClick={() => navigate('modules')} className="btn btn-primary mt-4 text-xs">
-          Ouvrir les Modules
-        </button>
-      </div>
+      <Empty icon={Container} title="Le module Docker n'est pas installé">
+        <p>Installez Linux-Monitor Docker depuis le catalogue pour superviser vos conteneurs.</p>
+        <Button variant="primary" icon={Blocks} className="mt-5" onClick={() => navigate('modules')}>
+          Ouvrir les modules
+        </Button>
+      </Empty>
     );
   }
 
@@ -123,229 +127,194 @@ export function DockerMonitorPage({ navigate }: DockerMonitorPageProps) {
   });
 
   return (
-    <div className="space-y-5">
-      {/* KPIs */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="card card-pad">
-          <p className="text-xs uppercase tracking-wider text-ink-400">Conteneurs</p>
-          <p className="mt-1 font-mono text-2xl font-semibold text-white">{data?.total ?? 0}</p>
-        </div>
-        <div className="card card-pad">
-          <p className="text-xs uppercase tracking-wider text-ink-400">En cours</p>
-          <p className="mt-1 font-mono text-2xl font-semibold text-brand-300">{data?.running ?? 0}</p>
-        </div>
-        <div className="card card-pad">
-          <p className="text-xs uppercase tracking-wider text-ink-400">Arrêtés</p>
-          <p className="mt-1 font-mono text-2xl font-semibold text-ink-300">{data?.stopped ?? 0}</p>
-        </div>
-        <div className="card card-pad">
-          <p className="text-xs uppercase tracking-wider text-ink-400">Docker Engine</p>
-          <p className="mt-1 truncate font-mono text-lg font-semibold text-accent-400">
-            {data?.dockerVersion ? `v${data.dockerVersion}` : 'Inactif'}
-          </p>
-        </div>
+    <>
+      <div className="cells grid-cols-2 xl:grid-cols-4" role="group" aria-label="Filtrer les conteneurs">
+        <FilterFigure
+          active={filter === 'all'}
+          onClick={() => setFilter('all')}
+          label="Tous les conteneurs"
+          value={String(data?.total ?? 0)}
+        />
+        <FilterFigure
+          active={filter === 'running'}
+          onClick={() => setFilter('running')}
+          label={<Status tone="ok">En cours</Status>}
+          value={String(data?.running ?? 0)}
+        />
+        <FilterFigure
+          active={filter === 'stopped'}
+          onClick={() => setFilter('stopped')}
+          label={<Status tone="off">Arrêtés</Status>}
+          value={String(data?.stopped ?? 0)}
+        />
+        <Figure label="Docker Engine" value={data?.dockerVersion ? `v${data.dockerVersion}` : 'Inactif'} />
       </div>
 
       {data && !data.dockerAvailable && (
-        <div className="flex items-start gap-3 rounded-xl border border-warn-500/35 bg-warn-500/10 px-4 py-3 text-xs text-warn-200">
-          <AlertTriangle size={16} className="mt-0.5 shrink-0 text-warn-400" />
-          <div>
-            <p className="font-semibold text-white">Docker indisponible sur ce serveur</p>
-            <p className="mt-0.5 text-ink-200">{data.dockerError}</p>
-          </div>
-        </div>
+        <Notice band tone="warn" title="Docker est indisponible sur ce serveur">
+          {data.dockerError}
+        </Notice>
       )}
 
       {feedback && (
-        <div
-          className={`flex items-center justify-between rounded-xl border px-4 py-2.5 text-xs ${
-            feedback.ok
-              ? 'border-brand-500/35 bg-brand-500/10 text-brand-200'
-              : 'border-err-500/35 bg-err-500/10 text-err-300'
-          }`}
-        >
-          <span>{feedback.text}</span>
-          <button type="button" onClick={() => setFeedback(null)} className="text-ink-400 hover:text-white">
-            <X size={14} />
-          </button>
-        </div>
+        <Notice band tone={feedback.ok ? 'ok' : 'crit'} onDismiss={() => setFeedback(null)}>
+          {feedback.text}
+        </Notice>
       )}
 
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5">
-          {(
-            [
-              { id: 'all', label: `Tous (${data?.total ?? 0})` },
-              { id: 'running', label: `En cours (${data?.running ?? 0})` },
-              { id: 'stopped', label: `Arrêtés (${data?.stopped ?? 0})` },
-            ] as const
-          ).map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => setFilter(f.id)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                filter === f.id
-                  ? 'bg-brand-500/15 text-brand-300 ring-1 ring-inset ring-brand-500/40'
-                  : 'bg-ink-900 text-ink-400 hover:text-white'
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filtrer par nom ou image…"
-            className="input w-56 py-1.5 text-xs"
-          />
-          <button type="button" onClick={() => void load(true)} className="btn btn-ghost text-xs">
-            <RefreshCw size={14} />
-          </button>
-        </div>
-      </div>
-
-      {/* Container list */}
-      <div className="card overflow-hidden">
-        {containers.length === 0 ? (
-          <p className="py-10 text-center text-xs text-ink-400">
-            Aucun conteneur Docker correspondant.
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-ink-800 bg-ink-950/50 text-[11px] uppercase text-ink-400">
-                <tr>
-                  <th className="px-4 py-3">Conteneur</th>
-                  <th className="px-4 py-3">État</th>
-                  <th className="px-4 py-3">CPU / RAM</th>
-                  <th className="px-4 py-3">Ports</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-ink-800/70">
-                {containers.map((c) => {
-                  const running = c.state.toLowerCase() === 'running';
-                  return (
-                    <tr key={c.id} className="hover:bg-ink-900/50">
-                      <td className="px-4 py-3">
-                        <p className="font-semibold text-white">{c.name}</p>
-                        <p className="font-mono text-[11px] text-ink-400">
-                          {c.image} · <span className="text-ink-500">{c.id}</span>
-                        </p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                            running
-                              ? 'bg-brand-500/15 text-brand-300'
-                              : 'bg-ink-800 text-ink-400'
-                          }`}
-                        >
-                          <span className={`h-1.5 w-1.5 rounded-full ${running ? 'bg-brand-400' : 'bg-ink-500'}`} />
-                          {c.state}
+      <Band
+        title={count(containers.length, 'conteneur')}
+        flush
+        className="pb-0"
+        actions={
+          <>
+            <SearchInput
+              className="w-72 max-w-full"
+              label="Filtrer les conteneurs"
+              value={query}
+              onChange={setQuery}
+              placeholder="Nom, image, identifiant…"
+            />
+            <IconButton icon={RefreshCw} label="Actualiser" onClick={() => void load(true)} />
+          </>
+        }
+      >
+        <div className="tbl-fit">
+          <table className="tbl tbl-stack">
+            <thead>
+              <tr>
+                <th>Conteneur</th>
+                <th>État</th>
+                <th className="num">CPU</th>
+                <th className="num">Mémoire</th>
+                <th>Ports</th>
+                <th className="num">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {containers.map((c) => {
+                const running = c.state.toLowerCase() === 'running';
+                const state = STATE[c.state.toLowerCase()] ?? { label: c.state, tone: 'off' as Tone };
+                const [memUsed, memLimit] = c.memUsage.split('/').map((part) => part.trim());
+                return (
+                  <tr key={c.id}>
+                    <td className="cell-main wide:min-w-44">
+                      <p className="font-medium">{c.name}</p>
+                      <p className="break-all font-mono text-xs text-fg-2">
+                        {c.image} <span className="inline-block text-fg-3">{c.id}</span>
+                      </p>
+                    </td>
+                    <td className="narrow:text-sm">
+                      <Status tone={state.tone}>{state.label}</Status>
+                      <p className="pl-4 text-xs text-fg-2 narrow:inline narrow:pl-2">{c.status}</p>
+                    </td>
+                    <td className={`num narrow:text-sm ${running ? '' : 'narrow:hidden'}`}>
+                      {running ? (
+                        <span className="flex items-center justify-end gap-3 narrow:gap-1.5">
+                          <span className="hidden text-fg-2 narrow:inline">CPU</span>
+                          <span className="hidden w-16 xl:block">
+                            <TickMeter value={parseFloat(c.cpuPerc) || 0} hue="cpu" className="h-2.5" />
+                          </span>
+                          <span className="font-semibold wide:w-14">{c.cpuPerc}</span>
                         </span>
-                        <p className="mt-0.5 text-[10px] text-ink-500">{c.status}</p>
-                      </td>
-                      <td className="px-4 py-3 font-mono text-[11px]">
-                        {running ? (
-                          <>
-                            <p className="text-brand-300">CPU {c.cpuPerc}</p>
-                            <p className="text-ink-400">{c.memUsage}</p>
-                          </>
-                        ) : (
-                          <span className="text-ink-500">—</span>
-                        )}
-                      </td>
-                      <td className="max-w-[200px] truncate px-4 py-3 font-mono text-[11px] text-ink-400" title={c.ports}>
-                        {c.ports || '—'}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center justify-end gap-1">
-                          {!running ? (
-                            <button
-                              type="button"
-                              disabled={busyId !== null}
-                              onClick={() => void handleAction(c, 'start')}
-                              className="rounded-lg p-1.5 text-brand-300 hover:bg-brand-500/15"
-                              title="Démarrer"
-                            >
-                              {busyId === `${c.id}-start` ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
-                            </button>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                disabled={busyId !== null}
-                                onClick={() => void handleAction(c, 'restart')}
-                                className="rounded-lg p-1.5 text-warn-300 hover:bg-warn-500/15"
-                                title="Redémarrer"
-                              >
-                                {busyId === `${c.id}-restart` ? <Loader2 size={14} className="animate-spin" /> : <RotateCw size={14} />}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busyId !== null}
-                                onClick={() => void handleAction(c, 'stop')}
-                                className="rounded-lg p-1.5 text-err-300 hover:bg-err-500/15"
-                                title="Arrêter"
-                              >
-                                {busyId === `${c.id}-stop` ? <Loader2 size={14} className="animate-spin" /> : <Square size={14} />}
-                              </button>
-                            </>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => void openLogs(c)}
-                            className="rounded-lg p-1.5 text-ink-300 hover:bg-ink-800 hover:text-white"
-                            title="Voir les logs (150 dernières lignes)"
-                          >
-                            <ScrollText size={14} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {/* Logs Modal */}
-      {logsTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="card flex max-h-[82vh] w-full max-w-4xl flex-col overflow-hidden">
-            <div className="flex items-center justify-between border-b border-ink-800 px-5 py-3.5">
-              <div>
-                <h3 className="text-sm font-semibold text-white">Logs — {logsTarget.name}</h3>
-                <p className="font-mono text-[11px] text-ink-400">{logsTarget.image} · {logsTarget.id}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void openLogs(logsTarget)}
-                  className="btn btn-ghost py-1 text-xs"
-                >
-                  <RefreshCw size={13} className={loadingLogs ? 'animate-spin' : ''} /> Actualiser
-                </button>
-                <button type="button" onClick={() => setLogsTarget(null)} className="text-ink-400 hover:text-white">
-                  <X size={18} />
-                </button>
-              </div>
-            </div>
-            <pre className="flex-1 overflow-auto bg-ink-950 p-4 font-mono text-[11px] leading-relaxed text-ink-200">
-              {loadingLogs ? 'Chargement des logs Docker…' : logsContent}
-            </pre>
-          </div>
+                      ) : (
+                        <span className="text-fg-3">—</span>
+                      )}
+                    </td>
+                    <td className={`num narrow:text-sm ${running ? '' : 'narrow:hidden'}`}>
+                      {running ? (
+                        <span className="flex items-center justify-end gap-3 narrow:gap-1.5">
+                          <span className="hidden text-fg-2 narrow:inline">RAM</span>
+                          <span className="hidden w-16 2xl:block">
+                            <TickMeter value={parseFloat(c.memPerc) || 0} hue="mem" className="h-2.5" />
+                          </span>
+                          <span>
+                            <span className="font-semibold">{memUsed}</span>
+                            {memLimit && <span className="text-xs text-fg-2 narrow:ml-1.5 wide:block">sur {memLimit}</span>}
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="text-fg-3">—</span>
+                      )}
+                    </td>
+                    <td
+                      className={`truncate font-mono text-xs text-fg-2 wide:max-w-36 2xl:wide:max-w-64 ${c.ports ? '' : 'narrow:hidden'}`}
+                      title={c.ports}
+                    >
+                      {c.ports || '—'}
+                    </td>
+                    <td className="cell-end whitespace-nowrap py-1 text-right">
+                      {!running ? (
+                        <IconButton
+                          small
+                          icon={Play}
+                          label={`Démarrer ${c.name}`}
+                          loading={busyId === `${c.id}-start`}
+                          disabled={busyId !== null}
+                          onClick={() => void handleAction(c, 'start')}
+                        />
+                      ) : (
+                        <>
+                          <IconButton
+                            small
+                            icon={RotateCw}
+                            label={`Redémarrer ${c.name}`}
+                            loading={busyId === `${c.id}-restart`}
+                            disabled={busyId !== null}
+                            onClick={() => void handleAction(c, 'restart')}
+                          />
+                          <IconButton
+                            small
+                            icon={Square}
+                            label={`Arrêter ${c.name}`}
+                            loading={busyId === `${c.id}-stop`}
+                            disabled={busyId !== null}
+                            onClick={() => void handleAction(c, 'stop')}
+                          />
+                        </>
+                      )}
+                      <IconButton
+                        small
+                        icon={ScrollText}
+                        label={`Journal de ${c.name} (150 dernières lignes)`}
+                        onClick={() => void openLogs(c)}
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
+              {containers.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="py-12 text-center text-fg-2">
+                    Aucun conteneur ne correspond.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
         </div>
+      </Band>
+
+      {logsTarget && (
+        <Modal
+          wide
+          title={`Journal de ${logsTarget.name}`}
+          description={
+            <span className="break-all font-mono text-xs">
+              {logsTarget.image} {logsTarget.id}
+            </span>
+          }
+          onClose={() => setLogsTarget(null)}
+        >
+          <div className="mb-3 flex items-center justify-between gap-4">
+            <p className="text-sm text-fg-2">150 dernières lignes</p>
+            <Button small icon={RefreshCw} loading={loadingLogs} onClick={() => void openLogs(logsTarget)}>
+              Actualiser
+            </Button>
+          </div>
+          <pre className="log h-[60vh] text-fg">{loadingLogs ? 'Chargement du journal…' : logsContent}</pre>
+        </Modal>
       )}
-    </div>
+    </>
   );
 }

@@ -37,7 +37,6 @@ export type DiskSnapshot = {
   usedGb: number;
   freeGb: number;
   usage: number;
-  /** Volumes montés. */
   disks: DiskItem[];
   /** Tous les disques branchés, montés ou non. Vide avec une ancienne API. */
   physicalDisks: PhysicalDisk[];
@@ -960,8 +959,6 @@ export async function testDiscordWebhook(
   };
 }
 
-// --- Modules (Tools-Linux) ---
-
 export function getModules(force = false, signal?: AbortSignal) {
   return fetchJson<{ modules: ModuleSummary[] }>(`/modules${force ? '?force=true' : ''}`, signal);
 }
@@ -1162,13 +1159,9 @@ export async function removeSshWhitelistIp(
   };
 }
 
-// --- SQLite History ---
-
 export function getMetricsHistory(range: '1h' | '24h' | '7d' | '30d' = '24h', signal?: AbortSignal) {
   return fetchJson<MetricHistoryResponse>(`/history?range=${encodeURIComponent(range)}`, signal);
 }
-
-// --- Audit Log ---
 
 export function getAuditLogs(
   params?: { category?: string; severity?: string; search?: string; limit?: number },
@@ -1182,8 +1175,6 @@ export function getAuditLogs(
   const query = qs.toString();
   return fetchJson<AuditResponse>(`/audit${query ? `?${query}` : ''}`, signal);
 }
-
-// --- System Updates (apt) ---
 
 export function getSystemUpdates(refresh = false, signal?: AbortSignal) {
   return fetchJson<SystemUpdatesSnapshot>(`/system/updates${refresh ? '?refresh=true' : ''}`, signal);
@@ -1215,8 +1206,6 @@ export async function triggerSystemUpgrade(): Promise<{
   };
 }
 
-// --- Network Diagnostics (Ports, Gateway, Ping) ---
-
 export function getListeningPorts(signal?: AbortSignal) {
   return fetchJson<ListeningPortsResponse>('/network/ports', signal);
 }
@@ -1237,8 +1226,6 @@ export async function runPing(target: string, signal?: AbortSignal): Promise<Pin
   const data = (await response.json()) as PingResult;
   return data;
 }
-
-// --- Daily Digest & Sensitive Command Test ---
 
 export async function sendDailyDigestNow(
   discordWebhookUrl?: string
@@ -1291,8 +1278,6 @@ export async function testSensitiveCommand(payload: {
     message: data.message ?? (response.ok ? 'OK' : `Erreur HTTP ${response.status}`),
   };
 }
-
-// --- First-Run Setup Wizard ---
 
 export function getSetupStatus(signal?: AbortSignal) {
   return fetchJson<SetupStatusResponse>('/setup/status', signal);
@@ -1354,8 +1339,6 @@ export async function testSetupDiscordWebhook(
   };
 }
 
-// --- Active Panel Sessions ---
-
 export function getActiveSessions(signal?: AbortSignal) {
   return fetchJson<PanelSessionsResponse>('/auth/sessions', signal);
 }
@@ -1405,13 +1388,9 @@ export async function revokeAllSessions(keepCurrent = false): Promise<{
   };
 }
 
-// --- Predictive Disk Space ---
-
 export function getDiskPrediction(signal?: AbortSignal) {
   return fetchJson<DiskPrediction>('/disk/prediction', signal);
 }
-
-// --- Secured Power Actions & Reboot Required ---
 
 export function getPowerStatus(signal?: AbortSignal) {
   return fetchJson<PowerStatusSnapshot>('/system/power/status', signal);
@@ -1435,8 +1414,6 @@ export async function triggerPowerAction(
   };
 }
 
-
-// --- Multi-Node (Option B: Master → Nodes Pull Proxy) ---
 
 export type NodeSummary = {
   id: string;
@@ -1636,8 +1613,6 @@ export async function rotateNodeAgentKey(): Promise<{
 }
 
 
-// --- Per-Server Notepad ---
-
 export type ServerNoteSnapshot = {
   content: string;
   updatedAt: string;
@@ -1681,8 +1656,6 @@ export async function saveServerNote(
   };
 }
 
-
-// --- Docker Monitor Module ---
 
 export type DockerContainerInfo = {
   id: string;
@@ -1800,8 +1773,6 @@ export function uninstallDockerMonitor() {
   return postDockerModuleAction('uninstall');
 }
 
-
-// --- Speedtest Module ---
 
 export type SpeedtestSample = {
   timestamp: string;
