@@ -218,19 +218,26 @@ export function ModulesPage({ navigate }: { navigate: (r: Route) => void }) {
               <p className="mt-1.5 max-w-2xl text-xs text-ink-300">
                 Sauvegardes planifiées et restauration d’archives depuis le Dashboard, avec rétention configurable.
               </p>
-              <a
-                href="https://github.com/Tools-Linux/Linux-Monitor-Backup"
-                target="_blank"
-                rel="noreferrer"
-                className="mt-2.5 inline-flex items-center gap-1 font-mono text-[11px] text-brand-300 hover:underline"
-              >
-                Tools-Linux/Linux-Monitor-Backup <ExternalLink size={11} />
-              </a>
-              {backupSummary?.installed && (
-                <p className="mt-1 font-mono text-[11px] text-ink-400">
-                  Installée : {backupSummary.installedVersion ?? 'inconnue'}
-                </p>
-              )}
+              <div className="mt-2.5 flex flex-wrap items-center gap-4 text-[11px] text-ink-400">
+                <a
+                  href="https://github.com/Tools-Linux/Linux-Monitor-Backup"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-mono text-brand-300 hover:underline"
+                >
+                  Tools-Linux/Linux-Monitor-Backup <ExternalLink size={11} />
+                </a>
+                {backupSummary?.installed && (
+                  <span className="font-mono">
+                    Installée : <span className="text-ink-200">{backupSummary.installedVersion ?? 'inconnue'}</span>
+                  </span>
+                )}
+                {backupSummary?.latestVersion && (
+                  <span className="font-mono">
+                    Dernière release : <span className="text-brand-300">{backupSummary.latestVersion}</span>
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
@@ -334,19 +341,26 @@ export function ModulesPage({ navigate }: { navigate: (r: Route) => void }) {
               <p className="mt-1.5 max-w-2xl text-xs text-ink-300">
                 Planifie les mises à jour APT Debian/Ubuntu et redémarre uniquement si le système l’exige.
               </p>
-              <a
-                href="https://github.com/Tools-Linux/Linux-Monitor-System-Updates"
-                target="_blank"
-                rel="noreferrer"
-                className="mt-2.5 inline-flex items-center gap-1 font-mono text-[11px] text-brand-300 hover:underline"
-              >
-                Tools-Linux/Linux-Monitor-System-Updates <ExternalLink size={11} />
-              </a>
-              {systemUpdateSummary?.installed && (
-                <p className="mt-1 font-mono text-[11px] text-ink-400">
-                  Installée : {systemUpdateSummary.installedVersion ?? 'inconnue'}
-                </p>
-              )}
+              <div className="mt-2.5 flex flex-wrap items-center gap-4 text-[11px] text-ink-400">
+                <a
+                  href="https://github.com/Tools-Linux/Linux-Monitor-System-Updates"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-mono text-brand-300 hover:underline"
+                >
+                  Tools-Linux/Linux-Monitor-System-Updates <ExternalLink size={11} />
+                </a>
+                {systemUpdateSummary?.installed && (
+                  <span className="font-mono">
+                    Installée : <span className="text-ink-200">{systemUpdateSummary.installedVersion ?? 'inconnue'}</span>
+                  </span>
+                )}
+                {systemUpdateSummary?.latestVersion && (
+                  <span className="font-mono">
+                    Dernière release : <span className="text-brand-300">{systemUpdateSummary.latestVersion}</span>
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
@@ -449,7 +463,7 @@ export function ModulesPage({ navigate }: { navigate: (r: Route) => void }) {
                 {speedtestSummary?.description ??
                   'Mesurez la bande passante (Download, Upload, Ping, Jitter) à la demande ou de façon planifiée avec historique graphique.'}
               </p>
-              <div className="mt-2.5 flex flex-wrap items-center gap-3 text-[11px] text-ink-400">
+              <div className="mt-2.5 flex flex-wrap items-center gap-4 text-[11px] text-ink-400">
                 <a
                   href={speedtestSummary?.repoUrl ?? 'https://github.com/Tools-Linux/Linux-Monitor-Speedtest'}
                   target="_blank"
@@ -458,14 +472,14 @@ export function ModulesPage({ navigate }: { navigate: (r: Route) => void }) {
                 >
                   Tools-Linux/Linux-Monitor-Speedtest <ExternalLink size={11} />
                 </a>
-                {speedtestSummary?.installedVersion && (
+                {speedtestSummary?.installed && (
                   <span className="font-mono">
-                    Installé : <strong className="text-ink-200">{speedtestSummary.installedVersion}</strong>
+                    Installée : <span className="text-ink-200">{speedtestSummary.installedVersion ?? 'inconnue'}</span>
                   </span>
                 )}
                 {speedtestSummary?.latestVersion && (
                   <span className="font-mono">
-                    Dernière : <strong className="text-brand-300">{speedtestSummary.latestVersion}</strong>
+                    Dernière release : <span className="text-brand-300">{speedtestSummary.latestVersion}</span>
                   </span>
                 )}
               </div>
@@ -565,7 +579,7 @@ export function ModulesPage({ navigate }: { navigate: (r: Route) => void }) {
                 {dockerSummary?.description ??
                   'Supervisez vos conteneurs Docker (CPU, RAM, ports, états), démarrez/redémarrez/arrêtez-les et consultez leurs logs en direct.'}
               </p>
-              <div className="mt-2.5 flex flex-wrap items-center gap-3 text-[11px] text-ink-400">
+              <div className="mt-2.5 flex flex-wrap items-center gap-4 text-[11px] text-ink-400">
                 <a
                   href={dockerSummary?.repoUrl ?? 'https://github.com/Tools-Linux/Linux-Monitor-Docker'}
                   target="_blank"
@@ -574,14 +588,14 @@ export function ModulesPage({ navigate }: { navigate: (r: Route) => void }) {
                 >
                   Tools-Linux/Linux-Monitor-Docker <ExternalLink size={11} />
                 </a>
-                {dockerSummary?.installedVersion && (
+                {dockerSummary?.installed && (
                   <span className="font-mono">
-                    Installé : <strong className="text-ink-200">{dockerSummary.installedVersion}</strong>
+                    Installée : <span className="text-ink-200">{dockerSummary.installedVersion ?? 'inconnue'}</span>
                   </span>
                 )}
                 {dockerSummary?.latestVersion && (
                   <span className="font-mono">
-                    Dernière : <strong className="text-brand-300">{dockerSummary.latestVersion}</strong>
+                    Dernière release : <span className="text-brand-300">{dockerSummary.latestVersion}</span>
                   </span>
                 )}
               </div>

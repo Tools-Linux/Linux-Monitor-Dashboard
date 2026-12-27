@@ -539,7 +539,7 @@ do_install() {
   old_api="$(lire_version API_VERSION)"
   old_dash="$(lire_version DASHBOARD_VERSION)"
 
-  script="$INSTALL_DIR/src/dashboard/install.sh"
+  script="$INSTALL_DIR/src/dashboard/install-dev.sh"
   if [[ ! -f "$script" ]]; then script="${BASH_SOURCE[0]:-}"; fi
   if [[ -f "$script" ]]; then
     tmp="$(mktemp "${INSTALL_DIR}/install.sh.XXXXXX")"
