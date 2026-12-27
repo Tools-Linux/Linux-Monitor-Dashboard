@@ -52,7 +52,7 @@ export function TopBar({ title, subtitle, navigate, nocMode, onToggleNocMode }: 
   const [exporting, setExporting] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
 
-  async function handleExport(format: 'md' | 'json') {
+  async function handleExport(format: 'pdf' | 'md' | 'json') {
     setExporting(true);
     setExportOpen(false);
     try {
@@ -233,7 +233,7 @@ export function TopBar({ title, subtitle, navigate, nocMode, onToggleNocMode }: 
             onClick={() => setExportOpen((prev) => !prev)}
             disabled={exporting}
             className="btn btn-ghost"
-            title="Exporter un rapport de santé (Markdown / JSON)"
+            title="Exporter un rapport de santé (PDF / Markdown / JSON)"
           >
             <FileDown size={15} />
           </button>
@@ -242,6 +242,14 @@ export function TopBar({ title, subtitle, navigate, nocMode, onToggleNocMode }: 
               <p className="border-b border-ink-800 px-3.5 py-2 text-[11px] font-semibold text-ink-300">
                 Rapport de santé
               </p>
+              <button
+                type="button"
+                onClick={() => void handleExport('pdf')}
+                className="flex w-full items-center justify-between px-3.5 py-2 text-left text-xs text-ink-100 hover:bg-ink-800"
+              >
+                <span>Exporter en PDF</span>
+                <span className="font-mono text-[10px] text-err-300">.pdf</span>
+              </button>
               <button
                 type="button"
                 onClick={() => void handleExport('md')}
