@@ -1674,3 +1674,122 @@ export async function saveServerNote(
     note: data.note,
   };
 }
+
+
+// --- Docker Monitor Module ---
+
+export type DockerContainerInfo = {
+  id: string;
+  name: string;
+  image: string;
+  state: string;
+  status: string;
+  ports: string;
+  createdAt: string;
+  cpuPerc: string;
+  memUsage: string;
+  memPerc: string;
+};
+
+export type DockerMonitorDetails = {
+  summary: ModuleSummary;
+  dockerAvailable: boolean;
+  dockerVersion?: string | null;
+  dockerError?: string | null;
+  total: number;
+  running: number;
+  stopped: number;
+  containers: DockerContainerInfo[];
+};
+
+export function getDockerMonitorDetails(force = false, signal?: AbortSignal) {
+  return fetchJson<DockerMonitorDetails>(
+    `/modules/docker-monitor${force ? '?force=true' : ''}`,
+    signal
+  );
+}
+
+export async function controlDockerContainer(
+  id: string,
+  action: 'start' | 'stop' | 'restart'
+): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/modules/docker-monitor/containers/${encodeURIComponent(id)}/${action}`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: authHeaders(),
+    }
+  );
+  const raw = await response.text();
+  let data: { ok?: boolean; message?: string } = {};
+  if (raw.trim()) {
+    try {
+      data = JSON.parse(raw) as { ok?: boolean; message?: string };
+    } catch {
+      // ignore
+    }
+  }
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Action exécutée.' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+export async function getDockerContainerLogs(
+  id: string,
+  tail = 150
+): Promise<{ ok: boolean; logs: string; message?: string }> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/modules/docker-monitor/containers/${encodeURIComponent(id)}/logs?tail=${tail}`,
+    {
+      credentials: 'include',
+      headers: authHeaders(),
+    }
+  );
+  const raw = await response.text();
+  let data: { ok?: boolean; logs?: string; message?: string } = {};
+  if (raw.trim()) {
+    try {
+      data = JSON.parse(raw) as { ok?: boolean; logs?: string; message?: string };
+    } catch {
+      // ignore
+    }
+  }
+  return {
+    ok: response.ok && Boolean(data.ok),
+    logs: data.logs ?? '',
+    message: data.message,
+  };
+}
+
+async function postDockerModuleAction(action: 'install' | 'update' | 'uninstall') {
+  const response = await fetch(`${getApiBaseUrl()}/modules/docker-monitor/${action}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const raw = await response.text();
+  let data: { ok?: boolean; message?: string } = {};
+  if (raw.trim()) {
+    try {
+      data = JSON.parse(raw) as { ok?: boolean; message?: string };
+    } catch {
+      // ignore
+    }
+  }
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Opération lancée.' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+export function installDockerMonitor() {
+  return postDockerModuleAction('install');
+}
+export function updateDockerMonitor() {
+  return postDockerModuleAction('update');
+}
+export function uninstallDockerMonitor() {
+  return postDockerModuleAction('uninstall');
+}

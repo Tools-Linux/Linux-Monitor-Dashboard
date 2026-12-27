@@ -17,6 +17,7 @@ export type Route =
   | 'ssh-monitor'
   | 'backup-restore'
   | 'system-updates'
+  | 'docker-monitor'
   | 'settings';
 
 const ROUTES: Route[] = [
@@ -36,6 +37,7 @@ const ROUTES: Route[] = [
   'ssh-monitor',
   'backup-restore',
   'system-updates',
+  'docker-monitor',
   'settings',
 ];
 

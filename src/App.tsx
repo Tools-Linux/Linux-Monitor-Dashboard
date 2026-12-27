@@ -3,6 +3,7 @@ import {
   Activity,
   ArrowUpCircle,
   Blocks,
+  Box,
   Cpu,
   CircuitBoard,
   Clock3,
@@ -39,6 +40,7 @@ import { ModulesPage } from './pages/ModulesPage';
 import { SshMonitorPage } from './pages/SshMonitorPage';
 import { BackupRestorePage } from './pages/BackupRestorePage';
 import { SystemUpdatesPage } from './pages/SystemUpdatesPage';
+import { DockerMonitorPage } from './pages/DockerMonitorPage';
 import { AccountLogsPage } from './pages/AccountLogsPage';
 import { AuditPage } from './pages/AuditPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -64,6 +66,7 @@ const META: Record<Route, { title: string; subtitle: string }> = {
   'ssh-monitor': { title: 'SSH Monitor', subtitle: 'Surveillance temps réel des connexions SSH, whitelist et alertes Discord' },
   'backup-restore': { title: 'Linux-Monitor Backup', subtitle: 'Sauvegardes planifiées et restauration des archives' },
   'system-updates': { title: 'System Updates', subtitle: 'Planification APT et redémarrages système' },
+  'docker-monitor': { title: 'Linux-Monitor Docker', subtitle: 'Supervision des conteneurs Docker, CPU/RAM, contrôle et logs' },
   settings: { title: 'Paramètres', subtitle: 'Préférences, sécurité, alertes et versions' },
 };
 
@@ -166,6 +169,7 @@ function Shell() {
   const sshInstalled = modules.some((m) => m.id === 'ssh-monitor' && m.installed);
   const backupInstalled = modules.some((m) => m.id === 'backup-restore' && m.installed);
   const systemUpdatesInstalled = modules.some((m) => m.id === 'system-updates' && m.installed);
+  const dockerInstalled = modules.some((m) => m.id === 'docker-monitor' && m.installed);
   const gpuMobileNav = gpu?.available
     ? BASE_MOBILE_NAV
     : BASE_MOBILE_NAV.filter((item) => item.id !== 'gpu');
@@ -173,6 +177,7 @@ function Shell() {
     ...(sshInstalled ? [{ id: 'ssh-monitor' as Route, icon: <Shield size={18} />, label: 'SSH Mon.' }] : []),
     ...(backupInstalled ? [{ id: 'backup-restore' as Route, icon: <HardDrive size={18} />, label: 'Backup' }] : []),
     ...(systemUpdatesInstalled ? [{ id: 'system-updates' as Route, icon: <Clock3 size={18} />, label: 'Updates' }] : []),
+    ...(dockerInstalled ? [{ id: 'docker-monitor' as Route, icon: <Box size={18} />, label: 'Docker' }] : []),
   ];
   const mobileNav = installedModuleNav.length > 0
     ? [
@@ -279,6 +284,7 @@ function Shell() {
             {route === 'ssh-monitor' && <SshMonitorPage navigate={navigate} />}
             {route === 'backup-restore' && <BackupRestorePage />}
             {route === 'system-updates' && <SystemUpdatesPage navigate={navigate} />}
+            {route === 'docker-monitor' && <DockerMonitorPage navigate={navigate} />}
             {route === 'settings' && <SettingsPage />}
           </div>
         </main>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpCircle,
+  Box,
   CheckCircle2,
   Clock3,
   Download,
@@ -18,12 +19,15 @@ import {
   installSshMonitor,
   installBackupRestore,
   installUpdateScheduler,
+  installDockerMonitor,
   uninstallSshMonitor,
   uninstallBackupRestore,
   uninstallUpdateScheduler,
+  uninstallDockerMonitor,
   updateBackupRestore,
   updateSshMonitor,
   updateUpdateScheduler,
+  updateDockerMonitor,
 } from '../lib/apiService';
 import type { Route } from '../lib/router';
 
@@ -34,12 +38,16 @@ export function ModulesPage({ navigate }: { navigate: (r: Route) => void }) {
   const [confirmUninstall, setConfirmUninstall] = useState(false);
   const [confirmBackupUninstall, setConfirmBackupUninstall] = useState(false);
   const [confirmSystemUpdateUninstall, setConfirmSystemUpdateUninstall] = useState(false);
+  const [confirmDockerUninstall, setConfirmDockerUninstall] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   const summary = sshMonitor?.summary ?? null;
   const backupSummary = modules.find((module) => module.id === 'backup-restore') ?? null;
   const systemUpdateSummary = modules.find((module) => module.id === 'system-updates') ?? null;
-  const isBusy = Boolean(summary?.busy || backupSummary?.busy || systemUpdateSummary?.busy);
+  const dockerSummary = modules.find((module) => module.id === 'docker-monitor') ?? null;
+  const isBusy = Boolean(
+    summary?.busy || backupSummary?.busy || systemUpdateSummary?.busy || dockerSummary?.busy
+  );
 
   useEffect(() => {
     void refreshModules(false);
@@ -107,6 +115,18 @@ export function ModulesPage({ navigate }: { navigate: (r: Route) => void }) {
       : action === 'update'
         ? await updateUpdateScheduler()
         : await uninstallUpdateScheduler();
+    setFeedback({ ok: result.ok, text: result.message });
+    await refreshModules(false);
+  }
+
+  async function handleDockerAction(action: 'install' | 'update' | 'uninstall') {
+    setFeedback(null);
+    setConfirmDockerUninstall(false);
+    const result = action === 'install'
+      ? await installDockerMonitor()
+      : action === 'update'
+        ? await updateDockerMonitor()
+        : await uninstallDockerMonitor();
     setFeedback({ ok: result.ok, text: result.message });
     await refreshModules(false);
   }
@@ -380,6 +400,123 @@ export function ModulesPage({ navigate }: { navigate: (r: Route) => void }) {
             )}
           </div>
         )}
+      </div>
+
+      {/* Module Card: Linux-Monitor Docker */}
+      <div className="card card-pad space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-accent-500/10 text-accent-300 ring-1 ring-inset ring-accent-500/30">
+              <Box size={22} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-semibold text-white">
+                  {dockerSummary?.name ?? 'Linux-Monitor Docker'}
+                </h2>
+                <span className="chip bg-ink-800/90 text-[10px] text-ink-300 ring-1 ring-inset ring-ink-700">
+                  {dockerSummary?.category ?? 'Conteneurs'}
+                </span>
+                {dockerSummary?.installed ? (
+                  <span
+                    className={`chip text-[10px] ring-1 ring-inset ${
+                      dockerSummary.running
+                        ? 'bg-brand-500/10 text-brand-300 ring-brand-500/30'
+                        : 'bg-warn-500/10 text-warn-300 ring-warn-500/30'
+                    }`}
+                  >
+                    {dockerSummary.running ? 'Installé · Docker actif' : 'Installé · Docker inactif'}
+                  </span>
+                ) : (
+                  <span className="chip bg-ink-800/90 text-[10px] text-ink-400 ring-1 ring-inset ring-ink-700">
+                    Non installé
+                  </span>
+                )}
+              </div>
+              <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-ink-300">
+                {dockerSummary?.description ??
+                  'Supervisez vos conteneurs Docker (CPU, RAM, ports, états), démarrez/redémarrez/arrêtez-les et consultez leurs logs en direct.'}
+              </p>
+              <div className="mt-2.5 flex flex-wrap items-center gap-3 text-[11px] text-ink-400">
+                <a
+                  href={dockerSummary?.repoUrl ?? 'https://github.com/Tools-Linux/Linux-Monitor-Docker'}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-mono text-brand-300 hover:underline"
+                >
+                  Tools-Linux/Linux-Monitor-Docker <ExternalLink size={11} />
+                </a>
+                {dockerSummary?.installedVersion && (
+                  <span className="font-mono">
+                    Installé : <strong className="text-ink-200">{dockerSummary.installedVersion}</strong>
+                  </span>
+                )}
+                {dockerSummary?.latestVersion && (
+                  <span className="font-mono">
+                    Dernière : <strong className="text-brand-300">{dockerSummary.latestVersion}</strong>
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {!dockerSummary?.installed ? (
+              <button
+                onClick={() => void handleDockerAction('install')}
+                disabled={isBusy}
+                className="btn btn-primary py-2 text-xs disabled:opacity-50"
+              >
+                {dockerSummary?.busy ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+                Installer Docker
+              </button>
+            ) : (
+              <>
+                <button
+                  onClick={() => navigate('docker-monitor')}
+                  className="btn btn-primary py-1.5 text-xs"
+                >
+                  Gérer les conteneurs <ArrowRight size={13} />
+                </button>
+                {dockerSummary.updateAvailable && (
+                  <button
+                    onClick={() => void handleDockerAction('update')}
+                    disabled={isBusy}
+                    className="btn bg-warn-500 py-1.5 text-xs text-ink-950 hover:bg-warn-400 disabled:opacity-50"
+                  >
+                    {dockerSummary.busy ? <Loader2 size={13} className="animate-spin" /> : <ArrowUpCircle size={13} />}
+                    Mettre à jour
+                  </button>
+                )}
+                {!confirmDockerUninstall ? (
+                  <button
+                    onClick={() => setConfirmDockerUninstall(true)}
+                    disabled={isBusy}
+                    className="btn btn-ghost border border-err-500/30 py-1.5 text-xs text-err-300 disabled:opacity-50"
+                  >
+                    <Trash2 size={13} /> Supprimer
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1.5 rounded-lg border border-err-500/40 bg-err-500/10 px-2.5 py-1">
+                    <span className="text-[11px] text-err-200">Désinstaller ?</span>
+                    <button
+                      onClick={() => void handleDockerAction('uninstall')}
+                      className="rounded bg-err-500 px-2 py-0.5 text-[11px] font-semibold text-white"
+                    >
+                      Supprimer
+                    </button>
+                    <button
+                      onClick={() => setConfirmDockerUninstall(false)}
+                      className="rounded bg-ink-800 px-2 py-0.5 text-[11px] text-ink-300"
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Module Card: SSH Monitor */}

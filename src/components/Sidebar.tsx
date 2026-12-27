@@ -2,6 +2,7 @@ import {
   Activity,
   ArrowUpCircle,
   Blocks,
+  Box,
   Cpu,
   CircuitBoard,
   Clock3,
@@ -59,6 +60,11 @@ const MODULE_NAV_META: Record<string, { route: Route; label: string; icon: React
     route: 'system-updates',
     label: 'System Updates',
     icon: <Clock3 size={18} />,
+  },
+  'docker-monitor': {
+    route: 'docker-monitor',
+    label: 'Docker',
+    icon: <Box size={18} />,
   },
 };
 

@@ -5,8 +5,10 @@ import {
   CheckCircle2,
   Cpu,
   HardDrive,
+  LayoutGrid,
   MemoryStick,
   Minimize2,
+  Monitor,
   Network,
   Server,
   ShieldCheck,
@@ -47,6 +49,7 @@ export function NocScreenPage({ onExit }: NocScreenPageProps) {
 
   const [clock, setClock] = useState(() => new Date());
   const [probedNodes, setProbedNodes] = useState<NodeSummary[]>(nodes);
+  const [nocView, setNocView] = useState<'single' | 'wall'>('single');
 
   // Horloge en direct chaque seconde
   useEffect(() => {
@@ -142,7 +145,31 @@ export function NocScreenPage({ onExit }: NocScreenPageProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {probedNodes.length > 0 && (
+          {/* Switcher Vue Serveur / Mur Multi-Nodes */}
+          <div className="flex items-center rounded-xl border border-ink-700 bg-ink-950 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setNocView('single')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition ${
+                nocView === 'single' ? 'bg-brand-500 text-ink-950' : 'text-ink-400 hover:text-white'
+              }`}
+            >
+              <Monitor size={13} />
+              Vue Serveur
+            </button>
+            <button
+              type="button"
+              onClick={() => setNocView('wall')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition ${
+                nocView === 'wall' ? 'bg-brand-500 text-ink-950' : 'text-ink-400 hover:text-white'
+              }`}
+            >
+              <LayoutGrid size={13} />
+              Mur Multi-Nodes ({probedNodes.length + 1})
+            </button>
+          </div>
+
+          {nocView === 'single' && probedNodes.length > 0 && (
             <select
               value={activeNodeId ?? 'local'}
               onChange={(e) => selectNode(e.target.value === 'local' ? null : e.target.value)}
@@ -178,6 +205,196 @@ export function NocScreenPage({ onExit }: NocScreenPageProps) {
         </div>
       </header>
 
+      {/* MODE MUR MULTI-NODES (Tous les serveurs côte à côte) */}
+      {nocView === 'wall' ? (
+        <div className="flex flex-1 flex-col gap-4">
+          {/* Résumé Cluster */}
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+            <div className="card p-4">
+              <p className="text-[11px] uppercase tracking-wider text-ink-400">Serveurs supervisés</p>
+              <p className="mt-1 font-mono text-3xl font-extrabold text-white">{probedNodes.length + 1}</p>
+            </div>
+            <div className="card p-4">
+              <p className="text-[11px] uppercase tracking-wider text-ink-400">En ligne</p>
+              <p className="mt-1 font-mono text-3xl font-extrabold text-brand-300">
+                {(status === 'connected' ? 1 : 0) + probedNodes.filter((n) => n.status === 'online').length}
+              </p>
+            </div>
+            <div className="card p-4">
+              <p className="text-[11px] uppercase tracking-wider text-ink-400">Hors ligne</p>
+              <p
+                className={`mt-1 font-mono text-3xl font-extrabold ${
+                  probedNodes.some((n) => n.status !== 'online') ? 'text-err-400' : 'text-ink-400'
+                }`}
+              >
+                {probedNodes.filter((n) => n.status !== 'online').length}
+              </p>
+            </div>
+            <div className="card p-4">
+              <p className="text-[11px] uppercase tracking-wider text-ink-400">Alertes actives (local)</p>
+              <p
+                className={`mt-1 font-mono text-3xl font-extrabold ${
+                  alerts.length > 0 ? 'text-warn-300' : 'text-brand-300'
+                }`}
+              >
+                {alerts.length}
+              </p>
+            </div>
+          </div>
+
+          {/* Grille murale Master + tous les Nodes */}
+          <div className="grid flex-1 grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {/* Carte Master */}
+            <div className="card flex flex-col justify-between border-brand-500/40 p-5">
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <Server size={16} className="text-brand-300" />
+                      <h2 className="text-lg font-bold text-white">{cpu?.host || 'Serveur local'}</h2>
+                      <span className="rounded-md bg-brand-500/20 px-2 py-0.5 text-[10px] font-semibold text-brand-300">
+                        MASTER
+                      </span>
+                    </div>
+                    <p className="mt-0.5 font-mono text-xs text-ink-400">{cpu?.os || 'Linux'}</p>
+                  </div>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-brand-500/15 px-2.5 py-1 text-xs font-semibold text-brand-300">
+                    <Wifi size={12} /> EN LIGNE
+                  </span>
+                </div>
+
+                <div className="mt-5 grid grid-cols-3 gap-3">
+                  <div className="rounded-xl bg-ink-950/70 p-3">
+                    <p className="text-[10px] uppercase text-ink-500">CPU</p>
+                    <p className={`mt-1 font-mono text-2xl font-extrabold ${cpuTone.text}`}>{cpuPct.toFixed(0)}%</p>
+                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-800">
+                      <div className={`h-full rounded-full ${cpuTone.bar}`} style={{ width: `${Math.min(100, cpuPct)}%` }} />
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-ink-950/70 p-3">
+                    <p className="text-[10px] uppercase text-ink-500">RAM</p>
+                    <p className={`mt-1 font-mono text-2xl font-extrabold ${ramTone.text}`}>{ramPct.toFixed(0)}%</p>
+                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-800">
+                      <div className={`h-full rounded-full ${ramTone.bar}`} style={{ width: `${Math.min(100, ramPct)}%` }} />
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-ink-950/70 p-3">
+                    <p className="text-[10px] uppercase text-ink-500">Disque</p>
+                    <p className={`mt-1 font-mono text-2xl font-extrabold ${diskTone.text}`}>{diskPct.toFixed(0)}%</p>
+                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-800">
+                      <div className={`h-full rounded-full ${diskTone.bar}`} style={{ width: `${Math.min(100, diskPct)}%` }} />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4 flex items-center justify-between border-t border-ink-800 pt-3 font-mono text-xs text-ink-400">
+                <span>↓ {fmtMbps(totalRxMbps)} · ↑ {fmtMbps(totalTxMbps)}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    selectNode(null);
+                    setNocView('single');
+                  }}
+                  className="rounded-lg bg-brand-500/15 px-3 py-1 font-sans text-xs font-semibold text-brand-300 hover:bg-brand-500/25"
+                >
+                  Zoomer →
+                </button>
+              </div>
+            </div>
+
+            {/* Cartes des Nodes distants */}
+            {probedNodes.map((n) => {
+              const online = n.status === 'online';
+              const nCpu = n.cpuUsage ?? 0;
+              const nRam = n.memoryUsage ?? 0;
+              const nDisk = n.diskUsage ?? 0;
+              const nCpuTone = usageTone(nCpu);
+              const nRamTone = usageTone(nRam);
+              const nDiskTone = usageTone(nDisk);
+
+              return (
+                <div
+                  key={n.id}
+                  className={`card flex flex-col justify-between p-5 ${
+                    online ? 'border-ink-700/80' : 'border-err-500/50 bg-err-500/5'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <h2 className="truncate text-lg font-bold text-white">{n.name}</h2>
+                          <span className="rounded-md bg-ink-800 px-2 py-0.5 text-[10px] text-ink-300">
+                            {n.group}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate font-mono text-xs text-ink-400">
+                          {n.hostname || n.url} · {n.os || 'Linux'}
+                        </p>
+                      </div>
+                      <span
+                        className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                          online ? 'bg-brand-500/15 text-brand-300' : 'bg-err-500/20 text-err-300'
+                        }`}
+                      >
+                        {online ? <Wifi size={12} /> : <WifiOff size={12} />}
+                        {online ? `${n.latencyMs ?? 0} ms` : 'HORS LIGNE'}
+                      </span>
+                    </div>
+
+                    {online ? (
+                      <div className="mt-5 grid grid-cols-3 gap-3">
+                        <div className="rounded-xl bg-ink-950/70 p-3">
+                          <p className="text-[10px] uppercase text-ink-500">CPU</p>
+                          <p className={`mt-1 font-mono text-2xl font-extrabold ${nCpuTone.text}`}>{nCpu.toFixed(0)}%</p>
+                          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-800">
+                            <div className={`h-full rounded-full ${nCpuTone.bar}`} style={{ width: `${Math.min(100, nCpu)}%` }} />
+                          </div>
+                        </div>
+                        <div className="rounded-xl bg-ink-950/70 p-3">
+                          <p className="text-[10px] uppercase text-ink-500">RAM</p>
+                          <p className={`mt-1 font-mono text-2xl font-extrabold ${nRamTone.text}`}>{nRam.toFixed(0)}%</p>
+                          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-800">
+                            <div className={`h-full rounded-full ${nRamTone.bar}`} style={{ width: `${Math.min(100, nRam)}%` }} />
+                          </div>
+                        </div>
+                        <div className="rounded-xl bg-ink-950/70 p-3">
+                          <p className="text-[10px] uppercase text-ink-500">Disque</p>
+                          <p className={`mt-1 font-mono text-2xl font-extrabold ${nDiskTone.text}`}>{nDisk.toFixed(0)}%</p>
+                          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-800">
+                            <div className={`h-full rounded-full ${nDiskTone.bar}`} style={{ width: `${Math.min(100, nDisk)}%` }} />
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="mt-5 rounded-xl border border-err-500/30 bg-err-500/10 p-4 text-xs text-err-200">
+                        {n.error || 'Serveur injoignable.'}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="mt-4 flex items-center justify-between border-t border-ink-800 pt-3 font-mono text-xs text-ink-400">
+                    <span>API {n.apiVersion || '—'}</span>
+                    <button
+                      type="button"
+                      disabled={!online}
+                      onClick={() => {
+                        selectNode(n.id);
+                        setNocView('single');
+                      }}
+                      className="rounded-lg bg-brand-500/15 px-3 py-1 font-sans text-xs font-semibold text-brand-300 hover:bg-brand-500/25 disabled:opacity-40"
+                    >
+                      Zoomer →
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <>
       {/* 4 Big NOC KPI Tiles */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {/* CPU */}
@@ -433,6 +650,8 @@ export function NocScreenPage({ onExit }: NocScreenPageProps) {
           )}
         </div>
       </section>
+        </>
+      )}
     </div>
   );
 }
