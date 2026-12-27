@@ -18,6 +18,7 @@ import { DisksPage } from './pages/DisksPage';
 import { GpuPage } from './pages/GpuPage';
 import { ProcessesPage } from './pages/ProcessesPage';
 import { NetworkPage } from './pages/NetworkPage';
+import { FirewallPage } from './pages/FirewallPage';
 import { LogsPage } from './pages/LogsPage';
 import { ModulesPage } from './pages/ModulesPage';
 import { SshMonitorPage } from './pages/SshMonitorPage';
@@ -88,7 +89,7 @@ function UpdateBanner() {
 
 function Shell() {
   const { route, navigate } = useRouter();
-  const { auth, setup, gpu } = useMonitor();
+  const { auth, setup, gpu, activeNodeId } = useMonitor();
   const [nocMode, setNocMode] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
 
@@ -185,6 +186,7 @@ function Shell() {
                 {route === 'gpu' && gpu?.available && <GpuPage />}
                 {route === 'processes' && <ProcessesPage />}
                 {route === 'network' && <NetworkPage />}
+                {route === 'firewall' && <FirewallPage key={activeNodeId ?? 'local'} />}
                 {route === 'logs' && <LogsPage />}
                 {route === 'accountLogs' && <AccountLogsPage />}
                 {route === 'audit' && <AuditPage />}

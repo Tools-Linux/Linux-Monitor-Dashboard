@@ -10,6 +10,7 @@ export type Route =
   | 'disks'
   | 'processes'
   | 'network'
+  | 'firewall'
   | 'logs'
   | 'accountLogs'
   | 'audit'
@@ -31,6 +32,7 @@ const ROUTES: Route[] = [
   'disks',
   'processes',
   'network',
+  'firewall',
   'logs',
   'accountLogs',
   'audit',

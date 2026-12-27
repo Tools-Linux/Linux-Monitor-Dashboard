@@ -2,6 +2,7 @@ import {
   Activity,
   Archive,
   Blocks,
+  BrickWall,
   CalendarClock,
   CircuitBoard,
   Container,
@@ -79,6 +80,13 @@ export const NAV: Record<Route, NavEntry> = {
     title: 'Réseau',
     subtitle: 'Interfaces, trafic, latence et ports ouverts',
     icon: Network,
+  },
+  firewall: {
+    id: 'firewall',
+    label: 'Pare-feu',
+    title: 'Pare-feu',
+    subtitle: 'Règles UFW : ports ouverts, bloqués et limités',
+    icon: BrickWall,
   },
   services: {
     id: 'services',
@@ -169,7 +177,7 @@ export const NAV: Record<Route, NavEntry> = {
 export const NAV_GROUPS: Array<{ label: string | null; items: Route[] }> = [
   { label: null, items: ['dashboard', 'nodes'] },
   { label: 'Ressources', items: ['cpu', 'memory', 'gpu', 'disks', 'network'] },
-  { label: 'Système', items: ['services', 'processes', 'logs', 'accountLogs', 'audit'] },
+  { label: 'Système', items: ['services', 'processes', 'firewall', 'logs', 'accountLogs', 'audit'] },
   { label: 'Gestion', items: ['modules', 'settings'] },
 ];
 

@@ -1849,3 +1849,107 @@ export async function updateSpeedtestConfig(payload: {
     config: data.config,
   };
 }
+
+
+export type FirewallAction = 'allow' | 'deny' | 'reject' | 'limit';
+export type FirewallFamily = 'v4' | 'v6';
+
+export type FirewallRule = {
+  /** Calculé à partir du contenu de la règle : les numéros de « ufw status numbered » changent à chaque suppression. */
+  id: string;
+  action: FirewallAction;
+  direction: 'in' | 'out' | 'forward';
+  /** « 80 », « 6000:6007 », « 80,443 » ; null pour tous les ports. */
+  port: string | null;
+  protocol: 'any' | 'tcp' | 'udp' | string;
+  /** null pour toutes les adresses. */
+  source: string | null;
+  /** UFW crée une ligne IPv4 et une ligne IPv6 : l'API les réunit quand elles sont jumelles. */
+  family: FirewallFamily | 'both';
+  comment: string | null;
+  /** Profil d'application, comme « OpenSSH ». Ses ports sont alors dans port et protocol. */
+  app: string | null;
+  /** Ce que le formulaire ne sait pas représenter : interface, destination, port source… */
+  condition: string | null;
+};
+
+export type FirewallSnapshot = {
+  installed: boolean;
+  active: boolean;
+  otherFirewall: string | null;
+  version: string | null;
+  ipv6: boolean;
+  defaultIncoming: FirewallAction;
+  defaultOutgoing: FirewallAction;
+  sshPorts: number[];
+  panelPort: number | null;
+  clientIp: string | null;
+  /** Dans l'ordre où UFW les applique. */
+  rules: FirewallRule[];
+};
+
+export type FirewallRulePayload = {
+  action: FirewallAction;
+  port: string | null;
+  protocol: 'any' | 'tcp' | 'udp';
+  source: string | null;
+  comment: string | null;
+  /** Avant toutes les autres règles. Ignoré pour une modification, qui garde sa place. */
+  first: boolean;
+};
+
+export type FirewallResult = {
+  ok: boolean;
+  message: string;
+  /** L'API refuse tant que acceptLockout n'est pas envoyé : le changement couperait SSH ou le panel. */
+  lockout: boolean;
+};
+
+async function readFirewallResponse(response: Response) {
+  const data = (await response.json().catch(() => null)) as (Partial<FirewallResult> & Partial<FirewallSnapshot>) | null;
+  const message =
+    data?.message ??
+    (response.status === 404
+      ? "L'API de ce serveur ne sait pas encore gérer le pare-feu : mettez-la à jour."
+      : `Erreur HTTP ${response.status}`);
+  return { data, message };
+}
+
+export async function getFirewall(): Promise<FirewallSnapshot> {
+  const response = await fetch(`${getApiBaseUrl()}/firewall`, { credentials: 'include', headers: authHeaders() });
+  const { data, message } = await readFirewallResponse(response);
+  if (!response.ok || !data) throw new Error(message);
+  return data as FirewallSnapshot;
+}
+
+async function sendFirewall(method: 'POST' | 'PUT' | 'DELETE', path: string, body: object): Promise<FirewallResult> {
+  try {
+    const response = await fetch(`${getApiBaseUrl()}/firewall${path}`, {
+      method,
+      credentials: 'include',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(body),
+    });
+    const { data, message } = await readFirewallResponse(response);
+    const ok = response.ok && Boolean(data?.ok);
+    return { ok, message: ok ? (data?.message ?? 'Pare-feu mis à jour.') : message, lockout: Boolean(data?.lockout) };
+  } catch {
+    return { ok: false, message: "Le serveur n'a pas répondu. Vérifiez l'état du pare-feu avant de recommencer.", lockout: false };
+  }
+}
+
+export function addFirewallRule(rule: FirewallRulePayload, acceptLockout: boolean) {
+  return sendFirewall('POST', '/rules', { ...rule, acceptLockout });
+}
+
+export function updateFirewallRule(id: string, rule: FirewallRulePayload, acceptLockout: boolean) {
+  return sendFirewall('PUT', `/rules/${encodeURIComponent(id)}`, { ...rule, acceptLockout });
+}
+
+export function deleteFirewallRule(id: string, acceptLockout: boolean) {
+  return sendFirewall('DELETE', `/rules/${encodeURIComponent(id)}`, { acceptLockout });
+}
+
+export function setFirewallActive(active: boolean, acceptLockout: boolean) {
+  return sendFirewall('POST', active ? '/enable' : '/disable', { acceptLockout });
+}
