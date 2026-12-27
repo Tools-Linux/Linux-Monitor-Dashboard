@@ -25,6 +25,7 @@ import { TopBar } from './components/TopBar';
 import { MonitorProvider, useMonitor } from './lib/MonitorContext';
 import { useRouter, type Route } from './lib/router';
 import { DashboardPage } from './pages/DashboardPage';
+import { NocScreenPage } from './pages/NocScreenPage';
 import { NodesPage } from './pages/NodesPage';
 import { CpuPage } from './pages/CpuPage';
 import { MemoryPage } from './pages/MemoryPage';
@@ -153,6 +154,10 @@ function Shell() {
     return auth.enabled ? <LoginPage /> : <SetupCodePage createAccount={setup.completed} />;
   }
 
+  if (nocMode) {
+    return <NocScreenPage onExit={toggleNocMode} />;
+  }
+
   const meta = META[route];
   const panelOutdated = Boolean(versionInfo?.dashboard.updateAvailable);
   const apiOutdated = Boolean(versionInfo?.api.updateAvailable);
@@ -179,17 +184,16 @@ function Shell() {
 
   return (
     <div className="flex h-screen overflow-hidden">
-      {!nocMode && <Sidebar route={route} navigate={navigate} />}
+      <Sidebar route={route} navigate={navigate} />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar
           title={meta.title}
           subtitle={meta.subtitle}
           navigate={navigate}
-          nocMode={nocMode}
-          onToggleNocMode={toggleNocMode}
+          onOpenNocMode={toggleNocMode}
         />
-        <main className={`flex-1 overflow-y-auto p-4 md:p-6 ${nocMode ? 'pb-6' : 'pb-24 md:pb-6'}`}>
-          <div className={`${nocMode ? 'max-w-none' : 'mx-auto max-w-7xl'} animate-slideIn space-y-5`}>
+        <main className="flex-1 overflow-y-auto p-4 pb-24 md:p-6 md:pb-6">
+          <div className="mx-auto max-w-7xl animate-slideIn space-y-5">
             {activeNodeId && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent-500/40 bg-accent-500/10 px-4 py-2.5 text-xs text-accent-200">
                 <div className="flex items-center gap-2">
