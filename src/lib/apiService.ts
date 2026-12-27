@@ -1628,3 +1628,32 @@ export async function rotateNodeAgentKey(): Promise<{
     agent: data.agent,
   };
 }
+
+
+// --- Per-Server Notepad ---
+
+export type ServerNoteSnapshot = {
+  content: string;
+  updatedAt: string;
+};
+
+export function getServerNote(signal?: AbortSignal) {
+  return fetchJson<ServerNoteSnapshot>('/system/note', signal);
+}
+
+export async function saveServerNote(
+  content: string
+): Promise<{ ok: boolean; message: string; note?: ServerNoteSnapshot }> {
+  const response = await fetch(`${getApiBaseUrl()}/system/note`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ content }),
+  });
+  const data = (await response.json()) as { ok?: boolean; message?: string; note?: ServerNoteSnapshot };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Note enregistrée.' : `Erreur HTTP ${response.status}`),
+    note: data.note,
+  };
+}

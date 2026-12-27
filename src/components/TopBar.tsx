@@ -1,6 +1,17 @@
 import { useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Bell, CheckCircle2, LogOut, RefreshCw, Search, Terminal } from 'lucide-react';
+import {
+  AlertTriangle,
+  Bell,
+  CheckCircle2,
+  FileDown,
+  LogOut,
+  Maximize2,
+  Minimize2,
+  RefreshCw,
+  Search,
+} from 'lucide-react';
 import { useMonitor } from '../lib/MonitorContext';
+import { exportHealthReport } from '../lib/healthReport';
 import { fmtMbps } from '../lib/format';
 import type { Route } from '../lib/router';
 
@@ -8,12 +19,21 @@ interface TopBarProps {
   title: string;
   subtitle?: string;
   navigate: (r: Route) => void;
+  nocMode: boolean;
+  onToggleNocMode: () => void;
 }
 
-export function TopBar({ title, subtitle, navigate }: TopBarProps) {
+export function TopBar({ title, subtitle, navigate, nocMode, onToggleNocMode }: TopBarProps) {
   const {
     status,
     cpu,
+    memory,
+    disk,
+    gpu,
+    info,
+    network,
+    versionInfo,
+    activeNode,
     totalRxMbps,
     totalTxMbps,
     isRefreshing,
@@ -28,7 +48,33 @@ export function TopBar({ title, subtitle, navigate }: TopBarProps) {
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
+
+  async function handleExport(format: 'pdf' | 'md' | 'json') {
+    setExporting(true);
+    setExportOpen(false);
+    try {
+      await exportHealthReport(
+        {
+          serverLabel: activeNode?.name || cpu?.host || 'Master',
+          cpu,
+          memory,
+          disk,
+          gpu,
+          info,
+          network,
+          services,
+          alerts,
+          versionInfo,
+        },
+        format
+      );
+    } finally {
+      setExporting(false);
+    }
+  }
 
   const load = cpu?.load ?? [0, 0, 0];
   const coreCount = cpu?.core || 4;
@@ -100,8 +146,8 @@ export function TopBar({ title, subtitle, navigate }: TopBarProps) {
     <header className="sticky top-0 z-20 border-b border-ink-700/60 bg-ink-950/75 backdrop-blur-md">
       <div className="flex items-center gap-4 px-5 py-4">
         <div className="flex items-center gap-3 md:hidden">
-          <div className="grid h-9 w-9 place-items-center rounded-lg bg-brand-500/10 ring-1 ring-inset ring-brand-500/30">
-            <Terminal className="text-brand-300" size={18} />
+          <div className="grid h-9 w-9 place-items-center overflow-hidden rounded-lg bg-white p-1 shadow-sm ring-1 ring-white/20">
+            <img src="/logo-icon.png" alt="Tools-Linux" className="h-full w-full object-contain" />
           </div>
         </div>
         <div className="min-w-0 flex-1">
@@ -178,6 +224,60 @@ export function TopBar({ title, subtitle, navigate }: TopBarProps) {
           title="Rafraîchir maintenant"
         >
           <RefreshCw size={15} className={isRefreshing ? 'animate-spin text-brand-300' : ''} />
+        </button>
+
+        {/* Export Rapport de santé (MD / JSON) */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setExportOpen((prev) => !prev)}
+            disabled={exporting}
+            className="btn btn-ghost"
+            title="Exporter un rapport de santé (PDF / Markdown / JSON)"
+          >
+            <FileDown size={15} />
+          </button>
+          {exportOpen && (
+            <div className="absolute right-0 mt-2 w-52 overflow-hidden rounded-xl border border-ink-700 bg-ink-900 py-1 shadow-2xl">
+              <p className="border-b border-ink-800 px-3.5 py-2 text-[11px] font-semibold text-ink-300">
+                Rapport de santé
+              </p>
+              <button
+                type="button"
+                onClick={() => void handleExport('pdf')}
+                className="flex w-full items-center justify-between px-3.5 py-2 text-left text-xs text-ink-100 hover:bg-ink-800"
+              >
+                <span>Exporter en PDF</span>
+                <span className="font-mono text-[10px] text-err-300">.pdf</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleExport('md')}
+                className="flex w-full items-center justify-between px-3.5 py-2 text-left text-xs text-ink-100 hover:bg-ink-800"
+              >
+                <span>Télécharger Markdown</span>
+                <span className="font-mono text-[10px] text-brand-300">.md</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleExport('json')}
+                className="flex w-full items-center justify-between px-3.5 py-2 text-left text-xs text-ink-100 hover:bg-ink-800"
+              >
+                <span>Télécharger JSON</span>
+                <span className="font-mono text-[10px] text-accent-300">.json</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Mode plein écran / Mur de supervision (NOC) */}
+        <button
+          type="button"
+          onClick={onToggleNocMode}
+          className={`btn btn-ghost ${nocMode ? 'text-brand-300' : ''}`}
+          title={nocMode ? 'Quitter le mode plein écran (NOC)' : 'Mode plein écran / Mur de supervision (NOC)'}
+        >
+          {nocMode ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
         </button>
 
         <div className="relative">

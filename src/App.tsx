@@ -87,6 +87,36 @@ function Shell() {
   const { route, navigate } = useRouter();
   const { auth, setup, versionInfo, modules, gpu, activeNode, activeNodeId, selectNode } = useMonitor();
   const [dismissedBanner, setDismissedBanner] = useState(false);
+  const [nocMode, setNocMode] = useState(false);
+
+  const toggleNocMode = () => {
+    setNocMode((prev) => {
+      const next = !prev;
+      if (next && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else if (!next && document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && nocMode) {
+        setNocMode(false);
+      }
+    };
+    const onFsChange = () => {
+      if (!document.fullscreenElement) setNocMode(false);
+    };
+    window.addEventListener('keydown', onKey);
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.removeEventListener('fullscreenchange', onFsChange);
+    };
+  }, [nocMode]);
 
   useEffect(() => {
     if (gpu && !gpu.available && route === 'gpu') navigate('dashboard');
@@ -149,11 +179,17 @@ function Shell() {
 
   return (
     <div className="flex h-screen overflow-hidden">
-      <Sidebar route={route} navigate={navigate} />
+      {!nocMode && <Sidebar route={route} navigate={navigate} />}
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar title={meta.title} subtitle={meta.subtitle} navigate={navigate} />
-        <main className="flex-1 overflow-y-auto p-4 pb-24 md:p-6 md:pb-6">
-          <div className="mx-auto max-w-7xl animate-slideIn space-y-5">
+        <TopBar
+          title={meta.title}
+          subtitle={meta.subtitle}
+          navigate={navigate}
+          nocMode={nocMode}
+          onToggleNocMode={toggleNocMode}
+        />
+        <main className={`flex-1 overflow-y-auto p-4 md:p-6 ${nocMode ? 'pb-6' : 'pb-24 md:pb-6'}`}>
+          <div className={`${nocMode ? 'max-w-none' : 'mx-auto max-w-7xl'} animate-slideIn space-y-5`}>
             {activeNodeId && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent-500/40 bg-accent-500/10 px-4 py-2.5 text-xs text-accent-200">
                 <div className="flex items-center gap-2">
@@ -245,25 +281,27 @@ function Shell() {
       </div>
 
       {/* Mobile bottom nav */}
-      <nav className="fixed bottom-0 left-0 right-0 z-20 border-t border-ink-700/60 bg-ink-950/90 backdrop-blur-md md:hidden">
-        <div className="flex items-center justify-around overflow-x-auto px-2 py-2">
-          {mobileNav.map((n) => {
-            const active = route === n.id;
-            return (
-              <button
-                key={n.id}
-                onClick={() => navigate(n.id)}
-                className={`flex flex-col items-center gap-1 rounded-lg px-3 py-1.5 text-[10px] transition ${
-                  active ? 'text-brand-300' : 'text-ink-400 hover:text-white'
-                }`}
-              >
-                {n.icon}
-                {n.label}
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+      {!nocMode && (
+        <nav className="fixed bottom-0 left-0 right-0 z-20 border-t border-ink-700/60 bg-ink-950/90 backdrop-blur-md md:hidden">
+          <div className="flex items-center justify-around overflow-x-auto px-2 py-2">
+            {mobileNav.map((n) => {
+              const active = route === n.id;
+              return (
+                <button
+                  key={n.id}
+                  onClick={() => navigate(n.id)}
+                  className={`flex flex-col items-center gap-1 rounded-lg px-3 py-1.5 text-[10px] transition ${
+                    active ? 'text-brand-300' : 'text-ink-400 hover:text-white'
+                  }`}
+                >
+                  {n.icon}
+                  {n.label}
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      )}
     </div>
   );
 }
