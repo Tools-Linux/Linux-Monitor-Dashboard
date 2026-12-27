@@ -59,6 +59,8 @@ export function BackupRestorePage() {
   const [automaticEnabled, setAutomaticEnabled] = useState(true);
   const [retention, setRetention] = useState(7);
   const [schedule, setSchedule] = useState<'daily' | 'weekly'>('daily');
+  const [notifyDiscord, setNotifyDiscord] = useState(false);
+  const [discordWebhookUrl, setDiscordWebhookUrl] = useState('');
   const [confirmRestore, setConfirmRestore] = useState<string | null>(null);
   const [exportingBackupId, setExportingBackupId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
@@ -76,6 +78,8 @@ export function BackupRestorePage() {
         setAutomaticEnabled(next.config.enabled ?? true);
         setRetention(next.config.retention);
         setSchedule(next.config.schedule === 'weekly' ? 'weekly' : 'daily');
+        setNotifyDiscord(Boolean(next.config.notifyDiscord));
+        setDiscordWebhookUrl(next.config.discordWebhookUrl ?? '');
         initialized.current = true;
       }
     } catch (error) {
@@ -149,6 +153,8 @@ export function BackupRestorePage() {
         destination,
         retention,
         schedule,
+        notifyDiscord,
+        discordWebhookUrl: discordWebhookUrl.trim(),
       });
       setFeedback({ ok: result.ok, message: result.message });
       if (result.ok && result.config) {
@@ -380,6 +386,37 @@ export function BackupRestorePage() {
               />
             </Field>
           </div>
+
+          <div className="mt-5 border-t border-line pt-4">
+            <SettingRow
+              title="Alertes Discord"
+              hint="Envoie un embed lors d'une sauvegarde réussie, d'un échec ou d'une restauration d'archive."
+            >
+              <Switch
+                checked={notifyDiscord}
+                onChange={setNotifyDiscord}
+                label="Activer les alertes Discord pour les sauvegardes"
+                disabled={busy}
+              />
+            </SettingRow>
+            {notifyDiscord && (
+              <Field
+                className="mt-3"
+                label="Webhook Discord spécifique (optionnel)"
+                hint="Laissez vide pour utiliser le webhook global configuré dans les Paramètres."
+              >
+                <input
+                  type="url"
+                  className="input font-mono text-sm"
+                  value={discordWebhookUrl}
+                  onChange={(event) => setDiscordWebhookUrl(event.target.value)}
+                  disabled={busy}
+                  placeholder="https://discord.com/api/webhooks/..."
+                />
+              </Field>
+            )}
+          </div>
+
           <Button
             variant="primary"
             className="mt-6"
