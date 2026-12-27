@@ -6,8 +6,8 @@ set -euo pipefail
 # Organisation : https://github.com/Tools-Linux
 # ==============================================================================
 
-API_BRANCH="main"          # le dépôt de l'API n'a pas de branche master
-DASHBOARD_BRANCH="master"     # ce script doit y exister sous le nom install.sh
+API_BRANCH="main"
+DASHBOARD_BRANCH="master"  # ce script doit y exister sous le nom install.sh
 NODE_MAJOR="26"
 DOTNET_CHANNEL="11.0"
 
@@ -23,6 +23,8 @@ API_REPO="https://github.com/Tools-Linux/Linux-Monitor-API.git"
 DASHBOARD_REPO="https://github.com/Tools-Linux/Linux-Monitor-Dashboard.git"
 
 ACTION=""
+MAINTENANCE_ACTION=""
+UPDATE_OWNS_MAINTENANCE=false
 PORT_SET=false
 DIR_SET=false
 FORCE=false
@@ -89,6 +91,8 @@ Actions :
   --update           Met à jour depuis les branches ${API_BRANCH} (API) et ${DASHBOARD_BRANCH} (Panel)
   --remove           Supprime Linux-Monitor (alias: --uninstall)
   --version          Affiche les versions installées
+  --maintenance <on|off>
+                     Active ou désactive la page de maintenance
 
 Options :
   --port <PORT>      Port d'écoute HTTP (défaut: 5000, ou le port déjà configuré)
@@ -170,6 +174,9 @@ etape() {
 nettoyage() {
   local code=$?
   trap - EXIT
+  if [[ "$UPDATE_OWNS_MAINTENANCE" == true ]]; then
+    rm -f "${INSTALL_DIR}/data/maintenance.enabled" 2>/dev/null || true
+  fi
   if [[ -n "$STEP_PID" ]]; then
     kill -- "-$STEP_PID" 2>/dev/null || true
     if [[ -t 1 ]]; then printf '\r\e[K'; fi
@@ -185,6 +192,11 @@ parse_args() {
       --update|update) ACTION="update" ;;
       --remove|remove|--uninstall|uninstall) ACTION="remove" ;;
       --version|version) ACTION="version" ;;
+      --maintenance)
+        MAINTENANCE_ACTION="${2:-}"
+        [[ "$MAINTENANCE_ACTION" == "on" || "$MAINTENANCE_ACTION" == "off" ]] || err "Utilisation : --maintenance on|off"
+        ACTION="maintenance"; shift
+        ;;
       --port)
         PORT="${2:-}"
         if ! [[ "$PORT" =~ ^[1-9][0-9]{0,4}$ ]] || (( PORT > 65535 )); then
@@ -402,6 +414,11 @@ build_api() {
     -c Release -p:UseSharedCompilation=false -o "$INSTALL_DIR/publish.new"
   rm -rf "$INSTALL_DIR/publish.new/wwwroot"
   cp -r "$INSTALL_DIR/src/dashboard/dist" "$INSTALL_DIR/publish.new/wwwroot"
+  if [[ -f "$INSTALL_DIR/src/dashboard/maintenance.html" ]]; then
+    cp -f "$INSTALL_DIR/src/dashboard/maintenance.html" "$INSTALL_DIR/publish.new/wwwroot/maintenance.html"
+  elif [[ -f "$INSTALL_DIR/src/api/maintenance.html" ]]; then
+    cp -f "$INSTALL_DIR/src/api/maintenance.html" "$INSTALL_DIR/publish.new/wwwroot/maintenance.html"
+  fi
   printf '{\n  "version": "%s"\n}\n' "$DASH_VER" > "$INSTALL_DIR/publish.new/wwwroot/version.json"
   [[ -f "$INSTALL_DIR/publish.new/Linux-Monitor-API.dll" ]]
 }
@@ -427,6 +444,18 @@ case "\${1:-help}" in
     root "\$@"; shift
     exec bash "\${INSTALL_DIR}/install.sh" --remove --dir "\$INSTALL_DIR" "\$@"
     ;;
+  maintenance)
+    root "\$@"; shift
+    case "\${1:-}" in
+      on|off)
+        exec bash "\${INSTALL_DIR}/install.sh" --maintenance "\$1" --dir "\$INSTALL_DIR"
+        ;;
+      *)
+        echo "Usage : sudo linux-monitor maintenance <on|off>"
+        exit 2
+        ;;
+    esac
+    ;;
   status)
     systemctl status "\$SERVICE_NAME" --no-pager
     ;;
@@ -446,8 +475,9 @@ case "\${1:-help}" in
   *)
     echo "Linux-Monitor (API ${API_BRANCH}, Panel ${DASHBOARD_BRANCH}) — Commandes disponibles :"
     echo "  linux-monitor version    Affiche les versions API & Panel"
-    echo "  linux-monitor update     Met à jour l'API et le Panel"
-    echo "  linux-monitor remove     Supprime Linux-Monitor du serveur"
+    echo "  linux-monitor update       Met à jour l'API et le Panel"
+    echo "  linux-monitor maintenance  Active ou désactive la page de maintenance (on|off)"
+    echo "  linux-monitor remove       Supprime Linux-Monitor du serveur"
     echo "  linux-monitor status     Statut du service systemd"
     echo "  linux-monitor start      Démarre le service"
     echo "  linux-monitor stop       Arrête le service"
@@ -500,6 +530,42 @@ demarrer_service() {
   systemctl enable "$SERVICE_NAME" >/dev/null 2>&1
   systemctl restart "$SERVICE_NAME" 9>&-
   attendre_api
+}
+
+send_discord_maintenance() {
+  local title="$1" description="$2" color="$3"
+  local cfg="${INSTALL_DIR}/data/alerts.json"
+  [[ -r "$cfg" ]] || return 0
+  command -v jq >/dev/null 2>&1 || return 0
+  local webhook payload
+  webhook="$(jq -r '.discordWebhookUrl // empty' "$cfg" 2>/dev/null || true)"
+  [[ -n "$webhook" ]] || return 0
+  payload="$(jq -n --arg title "$title" --arg description "$description" --arg host "$(hostname)" --argjson color "$color" \
+    '{username:"Linux-Monitor",embeds:[{title:$title,description:($description + " • " + $host),color:$color,timestamp:(now|todate)}]}')"
+  curl -fsS --connect-timeout 5 --max-time 10 -H "Content-Type: application/json" -d "$payload" "$webhook" >/dev/null 2>&1 || true
+}
+
+set_maintenance() {
+  local marker="${INSTALL_DIR}/data/maintenance.enabled"
+  mkdir -p "${INSTALL_DIR}/data"
+  if [[ "$MAINTENANCE_ACTION" == "on" ]]; then
+    if [[ -e "$marker" ]]; then
+      log "Le mode maintenance est déjà actif."
+      return 0
+    fi
+    : > "$marker"
+    chmod 600 "$marker"
+    ok "Mode maintenance activé."
+    send_discord_maintenance "Maintenance activée" "Le panel Linux-Monitor est temporairement indisponible." 16096779
+  else
+    if [[ ! -e "$marker" ]]; then
+      log "Le mode maintenance est déjà désactivé."
+      return 0
+    fi
+    rm -f "$marker"
+    ok "Mode maintenance désactivé."
+    send_discord_maintenance "Maintenance terminée" "Le panel Linux-Monitor est de nouveau disponible." 1096065
+  fi
 }
 
 verifier_port() {
@@ -557,6 +623,13 @@ do_install() {
     return 0
   fi
 
+  if [[ "$ACTION" == "update" && ! -e "${INSTALL_DIR}/data/maintenance.enabled" ]]; then
+    : > "${INSTALL_DIR}/data/maintenance.enabled"
+    chmod 600 "${INSTALL_DIR}/data/maintenance.enabled"
+    UPDATE_OWNS_MAINTENANCE=true
+    send_discord_maintenance "Maintenance activée" "Linux-Monitor est en maintenance pendant une mise à jour." 16096779
+  fi
+
   etape "Compilation du Panel" build_dashboard
   etape "Compilation de l'API" build_api
 
@@ -606,6 +679,11 @@ EOF
     echo "  PORT=${PORT} FRONTEND_DIST_PATH=${INSTALL_DIR}/publish/wwwroot DATA_DIR=${INSTALL_DIR}/data dotnet ${INSTALL_DIR}/publish/Linux-Monitor-API.dll"
   fi
   rm -rf "$INSTALL_DIR/publish.old" "$INSTALL_DIR/versions.env.old"
+  if [[ "$UPDATE_OWNS_MAINTENANCE" == true ]]; then
+    rm -f "${INSTALL_DIR}/data/maintenance.enabled"
+    UPDATE_OWNS_MAINTENANCE=false
+    send_discord_maintenance "Maintenance terminée" "Mise à jour Linux-Monitor terminée avec succès." 1096065
+  fi
 
   ip="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
   if [[ "$ACTION" == "update" ]]; then titre "MIS À JOUR AVEC SUCCÈS"; else titre "INSTALLÉ AVEC SUCCÈS"; fi
@@ -646,6 +724,8 @@ main() {
     fi
     menu_principal
   fi
+
+  if [[ "$ACTION" == "maintenance" ]]; then set_maintenance; exit 0; fi
 
   if command -v flock >/dev/null 2>&1; then
     mkdir -p "${LOCK_FILE%/*}"
