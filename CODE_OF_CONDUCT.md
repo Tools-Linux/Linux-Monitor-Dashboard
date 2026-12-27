@@ -1,62 +1,27 @@
-# Contributor Covenant Code of Conduct
+# Code of Conduct
 
-## Our Pledge
+## Our Goal
 
-We as members, contributors, and leaders pledge to make participation in our
-community a harassment-free experience for everyone, regardless of age, body
-size, visible or invisible disability, ethnicity, sex characteristics, gender
-identity and expression, level of experience, education, socio-economic status,
-nationality, personal appearance, race, caste, color, religion, or sexual
-identity and orientation.
+**Tools-Linux** is an open-source community built around mutual respect, collaboration, and constructive technical discussions. Everyone is welcome to contribute, ask questions, report bugs, and share ideas in a safe and respectful environment.
 
-We pledge to act and interact in ways that contribute to an open, welcoming,
-diverse, inclusive, and healthy community.
+## Expected Behavior
 
-## Our Standards
+- Be respectful, polite, and welcoming toward all community members, regardless of background or experience level.
+- Give and accept constructive feedback gracefully.
+- Stay focused on technical topics and what is best for the project.
+- Respect the time and effort of volunteer maintainers and contributors.
 
-Examples of behavior that contributes to a positive environment for our
-community include:
+## Unacceptable Behavior
 
-- Demonstrating empathy and kindness toward other people
-- Being respectful of differing opinions, viewpoints, and experiences
-- Giving and gracefully accepting constructive feedback
-- Accepting responsibility and apologizing to those affected by our mistakes,
-  and learning from the experience
-- Focusing on what is best not just for us as individuals, but for the overall
-  community
+- Harassment, intimidation, discrimination, or personal attacks of any kind.
+- Insults, trolling, spam, or disruptive comments.
+- Publishing someone else's private information (such as personal addresses, credentials, or private messages) without permission.
+- Any behavior that would reasonably be considered inappropriate in a professional open-source space.
 
-Examples of unacceptable behavior include:
+## Scope & Enforcement
 
-- The use of sexualized language or imagery, and sexual attention or advances of
-  any kind
-- Trolling, insulting or derogatory comments, and personal or political attacks
-- Public or private harassment
-- Publishing others' private information, such as a physical or email address,
-  without their explicit permission
-- Other conduct which could reasonably be considered inappropriate in a
-  professional setting
+This Code of Conduct applies to all **Tools-Linux** spaces, including repositories, issues, pull requests, and discussions.
 
-## Enforcement Responsibilities
+Project maintainers may edit, remove, or close comments, issues, or pull requests that do not follow these guidelines, and may temporarily or permanently ban repeat offenders.
 
-Project maintainers are responsible for clarifying and enforcing our standards
-of acceptable behavior and will take appropriate and fair corrective action in
-response to any behavior that they deem inappropriate, threatening, offensive,
-or harmful.
-
-## Scope
-
-This Code of Conduct applies within all community spaces (repositories, issues,
-pull requests, discussions) and also applies when an individual is officially
-representing the community in public spaces.
-
-## Enforcement
-
-Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the project maintainers via GitHub Issues or by contacting the
-**Tools-Linux** organization administrators. All complaints will be reviewed and
-investigated promptly and fairly.
-
-## Attribution
-
-This Code of Conduct is adapted from the [Contributor Covenant](https://www.contributor-covenant.org),
-version 2.1.
+If you witness or experience unacceptable behavior, please contact the **Tools-Linux** organization maintainers.
