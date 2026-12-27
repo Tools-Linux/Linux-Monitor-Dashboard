@@ -546,11 +546,53 @@ export type UpdateSchedulerDetails = {
   timerStatus: string;
 };
 
+export type PanelRole = 'admin' | 'operator' | 'viewer';
+
 export type AuthStatusResponse = {
   enabled: boolean;
   authenticated: boolean;
   hasPassword: boolean;
   username: string | null;
+  displayName?: string | null;
+  role?: PanelRole | null;
+  isPrimaryAdmin?: boolean;
+};
+
+export type PanelUserInfo = {
+  id: number;
+  username: string;
+  displayName: string;
+  role: PanelRole;
+  enabled: boolean;
+  isPrimaryAdmin: boolean;
+  createdAt: string;
+  createdBy: string;
+  lastLoginAt?: string | null;
+  activeSessions: number;
+};
+
+export type AdminUsersResponse = {
+  users: PanelUserInfo[];
+  stats: {
+    total: number;
+    admins: number;
+    operators: number;
+    viewers: number;
+    disabled: number;
+    activeSessions: number;
+  };
+};
+
+export type OpsLogCategory = 'note' | 'maintenance' | 'incident' | 'deployment';
+
+export type OpsLogEntry = {
+  id: number;
+  timestamp: string;
+  author: string;
+  authorRole: PanelRole;
+  category: OpsLogCategory;
+  message: string;
+  syncedDiscord: boolean;
 };
 
 export type SetupModuleOption = {
@@ -1620,10 +1662,126 @@ export async function rotateNodeAgentKey(): Promise<{
 export type ServerNoteSnapshot = {
   content: string;
   updatedAt: string;
+  entriesCount?: number;
+  latestEntry?: OpsLogEntry | null;
 };
 
 export function getServerNote(signal?: AbortSignal) {
   return fetchJson<ServerNoteSnapshot>('/system/note', signal);
+}
+
+export function getOpsLogEntries(limit = 60, signal?: AbortSignal) {
+  return fetchJson<{ entries: OpsLogEntry[]; pinned: ServerNoteSnapshot }>(
+    `/system/note/entries?limit=${limit}`,
+    signal
+  );
+}
+
+export async function addOpsLogEntry(payload: {
+  message: string;
+  category: OpsLogCategory;
+  notifyDiscord: boolean;
+}): Promise<{ ok: boolean; message: string; entry?: OpsLogEntry }> {
+  const response = await fetch(`${getApiBaseUrl()}/system/note/entries`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const data = (await response.json().catch(() => ({}))) as {
+    ok?: boolean;
+    message?: string;
+    entry?: OpsLogEntry;
+  };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Note publiée.' : `Erreur HTTP ${response.status}`),
+    entry: data.entry,
+  };
+}
+
+export async function deleteOpsLogEntry(id: number): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/system/note/entries/${id}`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const data = (await response.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Entrée supprimée.' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+export function getAdminUsers(signal?: AbortSignal) {
+  return fetchJson<AdminUsersResponse>('/admin/users', signal);
+}
+
+export async function createAdminUser(payload: {
+  username: string;
+  displayName?: string;
+  role: PanelRole;
+  password: string;
+}): Promise<{ ok: boolean; message: string; user?: PanelUserInfo }> {
+  const response = await fetch(`${getApiBaseUrl()}/admin/users`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const data = (await response.json().catch(() => ({}))) as {
+    ok?: boolean;
+    message?: string;
+    user?: PanelUserInfo;
+  };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Compte créé.' : `Erreur HTTP ${response.status}`),
+    user: data.user,
+  };
+}
+
+export async function updateAdminUser(
+  id: number,
+  payload: { displayName?: string; role?: PanelRole; enabled?: boolean; password?: string }
+): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/admin/users/${id}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const data = (await response.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Compte mis à jour.' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+export async function deleteAdminUser(id: number): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/admin/users/${id}`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const data = (await response.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Compte supprimé.' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+export async function revokeAdminUserSessions(id: number): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/admin/users/${id}/revoke-sessions`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const data = (await response.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Sessions révoquées.' : `Erreur HTTP ${response.status}`),
+  };
 }
 
 export async function saveServerNote(

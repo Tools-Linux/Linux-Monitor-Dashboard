@@ -27,6 +27,7 @@ import { SystemUpdatesPage } from './pages/SystemUpdatesPage';
 import { DockerMonitorPage } from './pages/DockerMonitorPage';
 import { SpeedtestPage } from './pages/SpeedtestPage';
 import { AccountLogsPage } from './pages/AccountLogsPage';
+import { AdminPage } from './pages/AdminPage';
 import { AuditPage } from './pages/AuditPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { LoginPage } from './pages/LoginPage';
@@ -196,6 +197,7 @@ function Shell() {
                 {route === 'system-updates' && <SystemUpdatesPage navigate={navigate} />}
                 {route === 'docker-monitor' && <DockerMonitorPage navigate={navigate} />}
                 {route === 'speedtest' && <SpeedtestPage navigate={navigate} />}
+                {route === 'admin' && <AdminPage />}
                 {route === 'settings' && <SettingsPage />}
               </div>
             </div>

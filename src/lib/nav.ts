@@ -19,6 +19,7 @@ import {
   Server,
   Settings,
   UserSearch,
+  Users,
   type LucideIcon,
 } from 'lucide-react';
 import type { Route } from './router';
@@ -130,6 +131,13 @@ export const NAV: Record<Route, NavEntry> = {
     subtitle: 'Installation et mise à jour des outils Tools-Linux',
     icon: Blocks,
   },
+  admin: {
+    id: 'admin',
+    label: 'Administration',
+    title: 'Administration & Comptes',
+    subtitle: 'Comptes du panel, grades (Admin / Opérateur / Lecteur) et journal d’interventions',
+    icon: Users,
+  },
   settings: {
     id: 'settings',
     label: 'Paramètres',
@@ -178,7 +186,7 @@ export const NAV_GROUPS: Array<{ label: string | null; items: Route[] }> = [
   { label: null, items: ['dashboard', 'nodes'] },
   { label: 'Ressources', items: ['cpu', 'memory', 'gpu', 'disks', 'network'] },
   { label: 'Système', items: ['services', 'processes', 'firewall', 'logs', 'accountLogs', 'audit'] },
-  { label: 'Gestion', items: ['modules', 'settings'] },
+  { label: 'Gestion', items: ['modules', 'admin', 'settings'] },
 ];
 
 export const MODULE_ROUTES: Route[] = [
