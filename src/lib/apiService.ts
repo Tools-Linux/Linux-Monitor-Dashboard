@@ -1474,6 +1474,7 @@ export type AgentActiveConnection = {
 export type NodeAgentConfig = {
   enabled: boolean;
   permission: 'readonly' | 'full' | string;
+  allowedMasterIps?: string[];
   hasKey: boolean;
   apiKeyPreview: string;
   updatedAt?: string;
@@ -1581,6 +1582,7 @@ export async function getNodeAgentConfig(): Promise<NodeAgentConfig> {
 export async function updateNodeAgentConfig(payload: {
   enabled: boolean;
   permission: 'readonly' | 'full';
+  allowedMasterIps?: string[];
 }): Promise<{ ok: boolean; message: string; generatedKey?: string | null; agent?: NodeAgentConfig }> {
   const response = await fetch(`${getApiBaseUrl()}/nodes/agent`, {
     method: 'PUT',

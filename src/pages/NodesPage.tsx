@@ -55,6 +55,7 @@ export function NodesPage({ navigate }: NodesPageProps) {
 
   // Local Agent config state
   const [agent, setAgent] = useState<NodeAgentConfig | null>(null);
+  const [allowedIpsText, setAllowedIpsText] = useState('');
   const [savingAgent, setSavingAgent] = useState(false);
   const [rotatingKey, setRotatingKey] = useState(false);
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
@@ -68,7 +69,10 @@ export function NodesPage({ navigate }: NodesPageProps) {
         getNodeAgentConfig().catch(() => null),
       ]);
       setNodes(list);
-      if (agentCfg) setAgent(agentCfg);
+      if (agentCfg) {
+        setAgent(agentCfg);
+        setAllowedIpsText((agentCfg.allowedMasterIps ?? []).join(', '));
+      }
       await refreshNodes();
     } catch (err) {
       setFeedback({
@@ -167,13 +171,26 @@ export function NodesPage({ navigate }: NodesPageProps) {
     }
   }
 
-  async function handleToggleAgent(enabled: boolean, permission: 'readonly' | 'full') {
+  async function handleToggleAgent(
+    enabled: boolean,
+    permission: 'readonly' | 'full',
+    saveIps = false
+  ) {
     setSavingAgent(true);
     setFeedback(null);
     try {
-      const res = await updateNodeAgentConfig({ enabled, permission });
+      const ips = saveIps
+        ? allowedIpsText
+            .split(/[,\s]+/)
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : undefined;
+      const res = await updateNodeAgentConfig({ enabled, permission, allowedMasterIps: ips });
       setFeedback({ ok: res.ok, text: res.message });
-      if (res.agent) setAgent(res.agent);
+      if (res.agent) {
+        setAgent(res.agent);
+        setAllowedIpsText((res.agent.allowedMasterIps ?? []).join(', '));
+      }
       if (res.generatedKey) setRevealedKey(res.generatedKey);
     } finally {
       setSavingAgent(false);
@@ -620,6 +637,39 @@ export function NodesPage({ navigate }: NodesPageProps) {
                     : 'Aucune clé générée.'}
                 </div>
               )}
+
+              {/* Restriction IP Master (recommandée) */}
+              <div className="pt-2">
+                <label className="mb-1 block text-xs font-medium text-ink-300">
+                  Restriction par IP du Master (recommandé)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={allowedIpsText}
+                    onChange={(e) => setAllowedIpsText(e.target.value)}
+                    placeholder="ex: 192.168.1.10, 100.64.0.5 (vide = toutes IPs)"
+                    className="input font-mono text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingAgent}
+                    onClick={() =>
+                      void handleToggleAgent(
+                        true,
+                        (agent.permission as 'readonly' | 'full') || 'readonly',
+                        true
+                      )
+                    }
+                    className="btn btn-ghost shrink-0 text-xs"
+                  >
+                    Enregistrer
+                  </button>
+                </div>
+                <p className="mt-1 text-[11px] text-ink-500">
+                  Même si la clé API était volée, toute autre IP sera bloquée (403) et enregistrée dans l&apos;audit.
+                </p>
+              </div>
             </div>
           </div>
         )}
