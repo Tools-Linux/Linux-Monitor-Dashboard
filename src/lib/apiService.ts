@@ -1460,13 +1460,32 @@ export type NodeSummary = {
   checkedAt?: string;
 };
 
+export type AgentActiveConnection = {
+  masterIp: string;
+  masterHost: string;
+  permission: 'readonly' | 'full' | string;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  secondsAgo: number;
+  requestCount: number;
+  lastEndpoint: string;
+};
+
 export type NodeAgentConfig = {
   enabled: boolean;
   permission: 'readonly' | 'full' | string;
   hasKey: boolean;
   apiKeyPreview: string;
   updatedAt?: string;
+  activeConnections?: AgentActiveConnection[];
 };
+
+export function getAccountCommandsSnapshot(username: string, count = 200, signal?: AbortSignal) {
+  return fetchJson<{ source?: string; logs?: ApiLogEntry[] }>(
+    `/accounts/${encodeURIComponent(username)}/commands?count=${count}`,
+    signal
+  );
+}
 
 export async function getNodes(probe = true): Promise<NodeSummary[]> {
   const response = await fetch(`${getApiBaseUrl()}/nodes?probe=${probe ? 'true' : 'false'}`, {

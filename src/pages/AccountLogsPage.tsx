@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pause, Play, RefreshCw, User } from 'lucide-react';
-import { getAccounts, getWsUrl, type AccountItem, type ApiLogEntry } from '../lib/apiService';
+import { Pause, Play, RefreshCw, ShieldAlert, User } from 'lucide-react';
+import {
+  getAccountCommandsSnapshot,
+  getAccounts,
+  getWsUrl,
+  type AccountItem,
+  type ApiLogEntry,
+} from '../lib/apiService';
+import { useMonitor } from '../lib/MonitorContext';
 
 type LogLevel = 'info' | 'warn' | 'error' | 'debug';
 type Filter = 'all' | LogLevel;
@@ -57,8 +64,10 @@ function mapLogs(rawLogs: ApiLogEntry[]): UiLogEntry[] {
 }
 
 export function AccountLogsPage() {
+  const { activeNodeId } = useMonitor();
   const [accounts, setAccounts] = useState<AccountItem[]>([]);
   const [accountsError, setAccountsError] = useState(false);
+  const [accessDenied, setAccessDenied] = useState(false);
   const [showSystem, setShowSystem] = useState(false);
   const [selected, setSelected] = useState<string>('');
 
@@ -75,23 +84,69 @@ export function AccountLogsPage() {
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
 
-  // Liste des comptes de la machine
+  // Liste des comptes de la machine (rechargée à chaque changement de node)
   useEffect(() => {
     const controller = new AbortController();
+    setAccounts([]);
+    setSelected('');
+    setLogs([]);
+    setAccessDenied(false);
+    setAccountsError(false);
     getAccounts(controller.signal)
       .then((res) => {
         const list = Array.isArray(res.accounts) ? res.accounts : [];
         setAccounts(list);
         setAccountsError(false);
-        setSelected((cur) => cur || list.find((a) => !a.isSystem)?.username || list[0]?.username || '');
+        setSelected(list.find((a) => !a.isSystem)?.username || list[0]?.username || '');
       })
-      .catch(() => setAccountsError(true));
+      .catch((err) => {
+        if (err instanceof Error && err.message === 'HTTP 403') setAccessDenied(true);
+        else setAccountsError(true);
+      });
     return () => controller.abort();
-  }, []);
+  }, [activeNodeId]);
 
-  // Commandes du compte sélectionné : WebSocket, l'API n'envoie que quand il y a du nouveau
+  // Commandes du compte sélectionné : WebSocket (local) OU polling HTTP (node distant)
   useEffect(() => {
     if (!selected) return;
+
+    if (activeNodeId) {
+      let stopped = false;
+      setLogs([]);
+      setSource('');
+      setLogsError(false);
+      setLoading(true);
+
+      const loadRemote = () => {
+        if (stopped) return;
+        getAccountCommandsSnapshot(selected, 200)
+          .then((payload) => {
+            if (stopped) return;
+            setAccessDenied(false);
+            setLogsError(false);
+            setSource(payload.source ?? '');
+            setLogs(mapLogs(Array.isArray(payload.logs) ? payload.logs : []));
+            setLoading(false);
+          })
+          .catch((err) => {
+            if (stopped) return;
+            setLoading(false);
+            if (err instanceof Error && err.message === 'HTTP 403') setAccessDenied(true);
+            else setLogsError(true);
+          });
+      };
+
+      loadRemote();
+      const timer = window.setInterval(() => {
+        if (!pausedRef.current) loadRemote();
+      }, 3500);
+
+      return () => {
+        stopped = true;
+        window.clearInterval(timer);
+      };
+    }
+
     let closed = false;
     let socket: WebSocket | null = null;
     let retryTimer: number | null = null;
@@ -143,7 +198,7 @@ export function AccountLogsPage() {
       if (retryTimer) window.clearTimeout(retryTimer);
       socket?.close();
     };
-  }, [selected, refreshKey]);
+  }, [selected, refreshKey, activeNodeId]);
 
   const visibleAccounts = accounts.filter((a) => showSystem || !a.isSystem);
 
@@ -154,7 +209,16 @@ export function AccountLogsPage() {
   });
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[240px_1fr]">
+    <div className="space-y-4">
+      {accessDenied && (
+        <div className="flex items-center gap-2.5 rounded-xl border border-warn-500/40 bg-warn-500/10 px-4 py-3 text-xs text-warn-200">
+          <ShieldAlert size={16} className="shrink-0 text-warn-400" />
+          <span>
+            Ce node distant est configuré en mode <strong>Lecture seule strict</strong> : l&apos;accès aux comptes et à l&apos;historique des commandes est bloqué.
+          </span>
+        </div>
+      )}
+      <div className="grid gap-4 lg:grid-cols-[240px_1fr]">
       {/* Comptes */}
       <div className="card h-fit overflow-hidden">
         <div className="flex items-center justify-between border-b border-ink-700/60 px-4 py-2.5 text-xs text-ink-400">
@@ -294,6 +358,7 @@ export function AccountLogsPage() {
           </div>
         </div>
       </div>
+    </div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUp,
@@ -13,13 +13,16 @@ import {
   ShieldAlert,
   TrendingUp,
 } from 'lucide-react';
+import { InteractiveChart } from '../components/Charts';
 import { useMonitor } from '../lib/MonitorContext';
 import {
   getDiskFolders,
   getDiskPrediction,
+  getMetricsHistory,
   type DiskItem,
   type DiskFoldersSnapshot,
   type DiskPrediction,
+  type MetricHistoryResponse,
 } from '../lib/apiService';
 import { fmtBytes, pct, usageTone } from '../lib/format';
 
@@ -46,22 +49,19 @@ function fmtSizeFromBytes(bytes: number): string {
   return `${bytes} B`;
 }
 
-function seriesPoints(
-  samples: Array<{ read: number; write: number }>,
-  key: 'read' | 'write',
-  maxValue: number
-) {
-  return samples
-    .map((sample, index) => {
-      const x = samples.length < 2 ? 0 : (index / (samples.length - 1)) * 800;
-      const y = 190 - (Math.min(sample[key], maxValue) / maxValue) * 170;
-      return `${x},${y}`;
-    })
-    .join(' ');
+type DiskHistoryRange = '1h' | '24h' | '7d' | '30d';
+type DiskChartRange = 'live' | DiskHistoryRange;
+
+function formatHistoryLabel(ts: number, range: DiskHistoryRange): string {
+  const d = new Date(ts * 1000);
+  if (range === '1h' || range === '24h') {
+    return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  }
+  return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit' });
 }
 
 export function DisksPage() {
-  const { disk, status } = useMonitor();
+  const { disk, status, activeNodeId } = useMonitor();
 
   const [scanPath, setScanPath] = useState('/');
   const [foldersData, setFoldersData] = useState<DiskFoldersSnapshot | null>(null);
@@ -69,7 +69,10 @@ export function DisksPage() {
   const [folderError, setFolderError] = useState<string | null>(null);
   const [prediction, setPrediction] = useState<DiskPrediction | null>(null);
   const [selectedDiskId, setSelectedDiskId] = useState('');
-  const [ioHistory, setIoHistory] = useState<Array<{ read: number; write: number }>>([]);
+  const [ioHistory, setIoHistory] = useState<Array<{ time: string; read: number; write: number }>>([]);
+  const [chartRange, setChartRange] = useState<DiskChartRange>('live');
+  const [historyData, setHistoryData] = useState<MetricHistoryResponse | null>(null);
+  const [loadingHistory, setLoadingHistory] = useState(false);
 
   const disks = disk?.disks ?? EMPTY_DISKS;
   const physicalDisks = disk?.physicalDisks ?? [];
@@ -85,18 +88,44 @@ export function DisksPage() {
       setFoldersData(res);
       setScanPath(res.path);
     } catch (err) {
-      setFolderError(err instanceof Error ? err.message : "Impossible d'analyser ce dossier.");
+      if (err instanceof Error && err.message === 'HTTP 403') {
+        setFolderError('Accès bloqué : ce node distant est en mode Lecture seule strict.');
+      } else {
+        setFolderError(err instanceof Error ? err.message : "Impossible d'analyser ce dossier.");
+      }
     } finally {
       setLoadingFolders(false);
     }
   }, []);
 
   useEffect(() => {
+    setFoldersData(null);
+    setPrediction(null);
+    setIoHistory([]);
     void loadFolders('/');
     getDiskPrediction()
       .then((p) => setPrediction(p))
       .catch(() => {});
-  }, [loadFolders]);
+  }, [loadFolders, activeNodeId]);
+
+  useEffect(() => {
+    if (chartRange === 'live') return;
+    let cancelled = false;
+    setLoadingHistory(true);
+    getMetricsHistory(chartRange)
+      .then((res) => {
+        if (!cancelled) setHistoryData(res);
+      })
+      .catch(() => {
+        if (!cancelled) setHistoryData(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingHistory(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [chartRange, activeNodeId]);
 
   useEffect(() => {
     if (!selectedDisk) return;
@@ -107,9 +136,11 @@ export function DisksPage() {
       return;
     }
     setSelectedDiskId((current) => current || id);
-    setIoHistory((current) => {
-      return [...current.slice(-59), { read: selectedDisk.readMBps, write: selectedDisk.writeMBps }];
-    });
+    const nowLabel = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    setIoHistory((current) => [
+      ...current.slice(-59),
+      { time: nowLabel, read: selectedDisk.readMBps, write: selectedDisk.writeMBps },
+    ]);
   }, [selectedDisk, selectedDiskId]);
 
   const totalGb = disk?.totalGb ?? 0;
@@ -123,7 +154,28 @@ export function DisksPage() {
   const hasUnreliableHealth = disks.some((d) => !d.healthReliable);
   const avgHealthTone = healthPercentTone(avgHealth);
   const tone = usageTone(usage);
-  const maxIo = Math.max(0.1, ...ioHistory.flatMap((sample) => [sample.read, sample.write]));
+
+  const chartConfig = useMemo(() => {
+    if (chartRange === 'live') {
+      const maxIo = Math.max(1, ...ioHistory.flatMap((s) => [s.read, s.write])) * 1.15;
+      return {
+        labels: ioHistory.map((s) => s.time),
+        series: [
+          { id: 'read', label: 'Lecture', color: '#34d399', values: ioHistory.map((s) => s.read) },
+          { id: 'write', label: 'Écriture', color: '#38bdf8', values: ioHistory.map((s) => s.write) },
+        ],
+        max: Number(maxIo.toFixed(2)),
+        unit: ' MB/s',
+      };
+    }
+    const pts = historyData?.points ?? [];
+    return {
+      labels: pts.map((p) => formatHistoryLabel(p.ts, chartRange)),
+      series: [{ id: 'disk', label: 'Occupation disque', color: '#34d399', values: pts.map((p) => p.disk) }],
+      max: 100,
+      unit: '%',
+    };
+  }, [chartRange, ioHistory, historyData]);
 
   const breadcrumbs =
     scanPath === '/'
@@ -271,73 +323,83 @@ export function DisksPage() {
       <section className="card card-pad space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-white">Activité lecture / écriture</h2>
-            <p className="mt-1 text-xs text-ink-400">Débit du disque sélectionné · 60 derniers relevés</p>
+            <h2 className="text-sm font-semibold text-white">
+              {chartRange === 'live' ? 'Activité lecture / écriture (Temps réel)' : 'Historique d’occupation disque (SQLite)'}
+            </h2>
+            <p className="mt-1 text-xs text-ink-400">
+              {chartRange === 'live'
+                ? 'Débit I/O du disque sélectionné · 60 derniers relevés (survol interactif)'
+                : 'Évolution persistante de l’espace disque global · zoom & survol précis'}
+            </p>
           </div>
-          <label className="min-w-[220px] text-xs text-ink-400">
-            Disque à analyser
-            <select
-              className="input mt-1.5"
-              value={selectedDisk ? `${selectedDisk.device}|${selectedDisk.mount}` : ''}
-              onChange={(event) => {
-                setIoHistory([]);
-                setSelectedDiskId(event.target.value);
-              }}
-              disabled={disks.length === 0}
-            >
-              {disks.map((item) => {
-                const id = `${item.device}|${item.mount}`;
-                return (
-                  <option key={id} value={id}>
-                    {item.device} · {item.mount}
-                  </option>
-                );
-              })}
-            </select>
-          </label>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {chartRange === 'live' && disks.length > 0 && (
+              <select
+                className="input py-1.5 text-xs"
+                value={selectedDisk ? `${selectedDisk.device}|${selectedDisk.mount}` : ''}
+                onChange={(event) => {
+                  setIoHistory([]);
+                  setSelectedDiskId(event.target.value);
+                }}
+              >
+                {disks.map((item) => {
+                  const id = `${item.device}|${item.mount}`;
+                  return (
+                    <option key={id} value={id}>
+                      {item.device} · {item.mount}
+                    </option>
+                  );
+                })}
+              </select>
+            )}
+
+            <div className="flex items-center rounded-lg border border-ink-700/70 bg-ink-900/70 p-0.5 text-[11px]">
+              {(
+                [
+                  { id: 'live', label: 'I/O Live' },
+                  { id: '1h', label: '1h' },
+                  { id: '24h', label: '24h' },
+                  { id: '7d', label: '7j' },
+                  { id: '30d', label: '30j' },
+                ] as const
+              ).map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => setChartRange(r.id)}
+                  className={`rounded-md px-2 py-1 font-mono font-medium transition ${
+                    chartRange === r.id ? 'bg-brand-500 text-ink-950' : 'text-ink-400 hover:text-white'
+                  }`}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
-        {selectedDisk ? (
-          <>
-            <div className="flex flex-wrap gap-4 text-xs">
-              <span className="font-mono text-brand-300">↓ Lecture {selectedDisk.readMBps.toFixed(2)} MB/s</span>
-              <span className="font-mono text-accent-400">↑ Écriture {selectedDisk.writeMBps.toFixed(2)} MB/s</span>
-              <span className="text-ink-500">{selectedDisk.model} · {selectedDisk.mount}</span>
-            </div>
-            <div className="overflow-hidden rounded-xl border border-ink-700/60 bg-ink-950/60 p-2">
-              <svg
-                viewBox="0 0 800 210"
-                role="img"
-                aria-label={`Débits de lecture et d’écriture du disque ${selectedDisk.device}`}
-                className="h-52 w-full"
-                preserveAspectRatio="none"
-              >
-                {[20, 62.5, 105, 147.5, 190].map((y) => (
-                  <line key={y} x1="0" x2="800" y1={y} y2={y} stroke="#27334f" strokeDasharray="4 6" />
-                ))}
-                <polyline
-                  points={seriesPoints(ioHistory, 'read', maxIo)}
-                  fill="none"
-                  stroke="#34d399"
-                  strokeWidth="2.5"
-                  vectorEffect="non-scaling-stroke"
-                />
-                <polyline
-                  points={seriesPoints(ioHistory, 'write', maxIo)}
-                  fill="none"
-                  stroke="#38bdf8"
-                  strokeWidth="2.5"
-                  vectorEffect="non-scaling-stroke"
-                />
-              </svg>
-              <div className="flex justify-between px-2 text-[10px] text-ink-500">
-                <span>{ioHistory.length} échantillon(s)</span>
-                <span>Échelle max. {maxIo.toFixed(2)} MB/s</span>
-              </div>
-            </div>
-          </>
+        {chartRange === 'live' && selectedDisk && (
+          <div className="flex flex-wrap gap-4 text-xs">
+            <span className="font-mono text-brand-300">↓ Lecture {selectedDisk.readMBps.toFixed(2)} MB/s</span>
+            <span className="font-mono text-accent-400">↑ Écriture {selectedDisk.writeMBps.toFixed(2)} MB/s</span>
+            <span className="text-ink-500">{selectedDisk.model} · {selectedDisk.mount}</span>
+          </div>
+        )}
+
+        {loadingHistory && chartRange !== 'live' ? (
+          <div className="flex h-[192px] items-center justify-center gap-2 text-xs text-ink-400">
+            <Loader2 size={15} className="animate-spin text-brand-300" /> Chargement de l&apos;historique SQLite…
+          </div>
         ) : (
-          <p className="py-8 text-center text-xs text-ink-400">Aucun disque détecté.</p>
+          <InteractiveChart
+            key={`${chartRange}-${selectedDiskId}`}
+            labels={chartConfig.labels}
+            series={chartConfig.series}
+            max={chartConfig.max}
+            unit={chartConfig.unit}
+            height={192}
+          />
         )}
       </section>
 

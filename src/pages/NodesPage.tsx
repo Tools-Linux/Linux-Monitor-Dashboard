@@ -84,6 +84,16 @@ export function NodesPage({ navigate }: NodesPageProps) {
     void loadAll(true);
   }, [loadAll]);
 
+  // Rafraîchit régulièrement les connexions Master actives sur ce Node (toutes les 8s)
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      getNodeAgentConfig()
+        .then((cfg) => setAgent(cfg))
+        .catch(() => {});
+    }, 8000);
+    return () => window.clearInterval(id);
+  }, []);
+
   function openAddModal() {
     setEditingId(null);
     setFormName('');
@@ -230,6 +240,61 @@ export function NodesPage({ navigate }: NodesPageProps) {
           </button>
         </div>
       </div>
+
+      {agent?.enabled && agent.activeConnections && agent.activeConnections.length > 0 && (
+        <div className="rounded-2xl border border-warn-500/40 bg-warn-500/10 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-warn-500/20 text-warn-300 ring-1 ring-warn-500/40">
+                <Wifi size={18} />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-warn-400" />
+                  <h3 className="text-sm font-semibold text-white">
+                    Connexion Master active sur cet appareil ({agent.activeConnections.length})
+                  </h3>
+                </div>
+                <p className="mt-1 text-xs text-warn-200/90">
+                  Ce serveur est actuellement supervisé à distance par :
+                </p>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  {agent.activeConnections.map((conn) => (
+                    <div
+                      key={`${conn.masterIp}-${conn.masterHost}`}
+                      className="flex flex-wrap items-center gap-2 rounded-xl border border-warn-500/30 bg-ink-950/70 px-3 py-1.5 text-xs"
+                    >
+                      <span className="font-semibold text-white">{conn.masterHost}</span>
+                      <span className="font-mono text-[11px] text-ink-400">({conn.masterIp})</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          conn.permission === 'full'
+                            ? 'bg-err-500/20 text-err-300'
+                            : 'bg-brand-500/20 text-brand-300'
+                        }`}
+                      >
+                        {conn.permission === 'full' ? 'Contrôle complet' : 'Lecture seule'}
+                      </span>
+                      <span className="font-mono text-[10px] text-ink-500">
+                        vu il y a {conn.secondsAgo < 5 ? 'quelques s' : `${conn.secondsAgo}s`} · {conn.requestCount} req
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={rotatingKey}
+              onClick={() => void handleRotateKey()}
+              className="shrink-0 rounded-xl border border-err-500/40 bg-err-500/15 px-3 py-1.5 text-xs font-medium text-err-200 hover:bg-err-500/25"
+            >
+              Couper l&apos;accès (révoquer la clé)
+            </button>
+          </div>
+        </div>
+      )}
 
       {feedback && (
         <div
@@ -485,13 +550,13 @@ export function NodesPage({ navigate }: NodesPageProps) {
                   [
                     {
                       id: 'readonly',
-                      label: 'Lecture seule',
-                      desc: 'Métriques, logs, disques, audit uniquement (GET).',
+                      label: 'Lecture seule (strict)',
+                      desc: 'Métriques CPU/RAM/Disques/Réseau uniquement. Journaux, comptes, audit, fichiers, webhooks Discord et actions bloqués.',
                     },
                     {
                       id: 'full',
                       label: 'Contrôle complet',
-                      desc: 'Autorise aussi services, apt upgrade, modules et reboot.',
+                      desc: 'Accès complet : journaux, comptes, audit, dossiers, services, apt upgrade, modules et redémarrage.',
                     },
                   ] as const
                 ).map((opt) => (
