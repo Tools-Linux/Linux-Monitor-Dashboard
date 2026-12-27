@@ -7,7 +7,7 @@ set -euo pipefail
 # ==============================================================================
 
 API_BRANCH="main"
-DASHBOARD_BRANCH="master"     # ce script doit y exister sous le nom install-dev.sh
+DASHBOARD_BRANCH="main"     # ce script doit y exister sous le nom install-dev.sh
 NODE_MAJOR="26"
 DOTNET_CHANNEL="11.0"
 
