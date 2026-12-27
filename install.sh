@@ -2,12 +2,14 @@
 set -euo pipefail
 
 # ==============================================================================
-# Linux-Monitor — Installation DEV (branches dev de l'API et du Panel)
+# Linux-Monitor — Installation MASTER (API : branche main, Panel : branche master)
 # Organisation : https://github.com/Tools-Linux
 # ==============================================================================
 
-BRANCH="dev"
-NODE_MAJOR="20"
+BRANCH="master"
+API_BRANCH="main"          # le dépôt de l'API n'a pas de branche master
+DASHBOARD_BRANCH="master"
+NODE_MAJOR="26"
 DOTNET_CHANNEL="8.0"
 
 INSTALL_DIR="/opt/linux-monitor"
@@ -81,7 +83,7 @@ EOF
 
 usage() {
   cat <<EOF
-Usage: sudo bash install-dev.sh [action] [options]
+Usage: sudo bash install-master.sh [action] [options]
 
 Actions :
   --install          Installe l'API et le Panel depuis la branche ${BRANCH}
@@ -349,16 +351,16 @@ install_packages() {
 }
 
 sync_repo() {
-  local url="$1" dir="$2"
+  local url="$1" dir="$2" branch="$3"
   if [[ ! -d "$dir/.git" ]]; then
     rm -rf "$dir"
-    git clone --depth 1 --branch "$BRANCH" "$url" "$dir"
+    git clone --depth 1 --branch "$branch" "$url" "$dir"
   fi
-  git -C "$dir" fetch --depth 1 --force origin "$BRANCH"
-  git -C "$dir" checkout --force -B "$BRANCH" FETCH_HEAD
+  git -C "$dir" fetch --depth 1 --force origin "$branch"
+  git -C "$dir" checkout --force -B "$branch" FETCH_HEAD
 }
 
-repo_version() { echo "${BRANCH}-$(git -C "$1" rev-parse --short=7 HEAD)"; }
+repo_version() { echo "$2-$(git -C "$1" rev-parse --short=7 HEAD)"; }
 
 build_dashboard() {
   cd "$INSTALL_DIR/src/dashboard"
@@ -490,7 +492,7 @@ verifier_disque() {
 }
 
 do_install() {
-  local old_api old_dash tmp unit_old="" ancienne=false ip code=""
+  local old_api old_dash tmp script unit_old="" ancienne=false ip code=""
 
   if [[ "$ACTION" == "update" ]] && ! est_installe; then
     warn "Aucune installation dans ${INSTALL_DIR} : passage en mode installation."
@@ -503,17 +505,19 @@ do_install() {
   verifier_disque
 
   install_packages
-  etape "Téléchargement de l'API" sync_repo "$API_REPO" "$INSTALL_DIR/src/api"
-  etape "Téléchargement du Panel" sync_repo "$DASHBOARD_REPO" "$INSTALL_DIR/src/dashboard"
+  etape "Téléchargement de l'API" sync_repo "$API_REPO" "$INSTALL_DIR/src/api" "$API_BRANCH"
+  etape "Téléchargement du Panel" sync_repo "$DASHBOARD_REPO" "$INSTALL_DIR/src/dashboard" "$DASHBOARD_BRANCH"
 
-  API_VER="$(repo_version "$INSTALL_DIR/src/api")"
-  DASH_VER="$(repo_version "$INSTALL_DIR/src/dashboard")"
+  API_VER="$(repo_version "$INSTALL_DIR/src/api" "$API_BRANCH")"
+  DASH_VER="$(repo_version "$INSTALL_DIR/src/dashboard" "$DASHBOARD_BRANCH")"
   old_api="$(lire_version API_VERSION)"
   old_dash="$(lire_version DASHBOARD_VERSION)"
 
-  if [[ -f "$INSTALL_DIR/src/dashboard/install-dev.sh" ]]; then
+  script="$INSTALL_DIR/src/dashboard/install-master.sh"
+  if [[ ! -f "$script" ]]; then script="${BASH_SOURCE[0]:-}"; fi
+  if [[ -f "$script" ]]; then
     tmp="$(mktemp "${INSTALL_DIR}/install.sh.XXXXXX")"
-    cp "$INSTALL_DIR/src/dashboard/install-dev.sh" "$tmp"
+    cp "$script" "$tmp"
     chmod 755 "$tmp"
     mv -f "$tmp" "$INSTALL_DIR/install.sh"
   fi
@@ -606,7 +610,7 @@ main() {
   if [[ "$ACTION" == "version" ]]; then show_versions; exit 0; fi
 
   if [[ "$EUID" -ne 0 ]]; then
-    err "Ce script doit être exécuté en root (ex: sudo bash install-dev.sh${ACTION:+ --$ACTION})."
+    err "Ce script doit être exécuté en root (ex: sudo bash install-master.sh${ACTION:+ --$ACTION})."
   fi
 
   if [[ -z "$ACTION" ]]; then
