@@ -2,15 +2,14 @@
 set -euo pipefail
 
 # ==============================================================================
-# Linux-Monitor — Installation MASTER (API : branche main, Panel : branche master)
+# Linux-Monitor — Installation depuis les branches Git (voir API_BRANCH et DASHBOARD_BRANCH)
 # Organisation : https://github.com/Tools-Linux
 # ==============================================================================
 
-BRANCH="master"
 API_BRANCH="main"          # le dépôt de l'API n'a pas de branche master
-DASHBOARD_BRANCH="master"
+DASHBOARD_BRANCH="master"     # ce script doit y exister sous le nom install.sh
 NODE_MAJOR="26"
-DOTNET_CHANNEL="8.0"
+DOTNET_CHANNEL="11.0"
 
 INSTALL_DIR="/opt/linux-monitor"
 SERVICE_NAME="linux-monitor"
@@ -83,11 +82,11 @@ EOF
 
 usage() {
   cat <<EOF
-Usage: sudo bash install-master.sh [action] [options]
+Usage: sudo bash install.sh [action] [options]
 
 Actions :
-  --install          Installe l'API et le Panel depuis la branche ${BRANCH}
-  --update           Met à jour depuis la branche ${BRANCH}
+  --install          Installe l'API et le Panel depuis les branches ${API_BRANCH} (API) et ${DASHBOARD_BRANCH} (Panel)
+  --update           Met à jour depuis les branches ${API_BRANCH} (API) et ${DASHBOARD_BRANCH} (Panel)
   --remove           Supprime Linux-Monitor (alias: --uninstall)
   --version          Affiche les versions installées
 
@@ -261,8 +260,8 @@ menu_principal() {
     MENU_SEL=1
   fi
   titre "QUE VOULEZ-VOUS FAIRE ?"
-  choisir "Installer|Linux-Monitor, branche ${BRANCH}" \
-          "Mettre à jour|vers la dernière version de ${BRANCH}" \
+  choisir "Installer|API ${API_BRANCH}, Panel ${DASHBOARD_BRANCH}" \
+          "Mettre à jour|API ${API_BRANCH}, Panel ${DASHBOARD_BRANCH}" \
           "Supprimer|retire Linux-Monitor" \
           "Quitter|ne rien faire"
   case "$MENU_SEL" in
@@ -306,7 +305,7 @@ do_remove() {
 }
 
 node_ok()   { command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1 && [[ "$(node -p 'process.versions.node.split(".")[0]')" -ge 18 ]]; }
-dotnet_ok() { command -v dotnet >/dev/null 2>&1 && dotnet --list-sdks 2>/dev/null | grep -q "^${DOTNET_CHANNEL%%.*}\."; }
+dotnet_ok() { command -v dotnet >/dev/null 2>&1 && dotnet --list-sdks 2>/dev/null | grep "^${DOTNET_CHANNEL%%.*}\." >/dev/null; }
 outils_ok() { command -v git >/dev/null 2>&1 && command -v curl >/dev/null 2>&1; }
 
 installer_node_apt() {
@@ -318,29 +317,56 @@ installer_node_apt() {
   apt-get install -y -qq nodejs
 }
 
-installer_dotnet_apt() {
-  if apt-cache show "dotnet-sdk-${DOTNET_CHANNEL}" >/dev/null 2>&1; then
-    apt-get install -y -qq "dotnet-sdk-${DOTNET_CHANNEL}"
-    return
+installer_dotnet() {
+  local icu installer
+  if command -v apt-get >/dev/null 2>&1; then
+    if apt-cache show "dotnet-sdk-${DOTNET_CHANNEL}" >/dev/null 2>&1; then
+      apt-get install -y -qq "dotnet-sdk-${DOTNET_CHANNEL}" || true
+    fi
+  else
+    dnf install -y "dotnet-sdk-${DOTNET_CHANNEL}" || true
   fi
-  local installer
+  hash -r
+  if dotnet_ok; then return 0; fi
+
+  # Paquet absent des dépôts : script Microsoft, qui n'installe pas libicu (requis par .NET)
+  if command -v apt-get >/dev/null 2>&1; then
+    icu="$(apt-cache search --names-only '^libicu[0-9]+$' | awk '{print $1}' | sort -V | tail -n 1)"
+    if [[ -n "$icu" ]]; then apt-get install -y -qq "$icu"; fi
+  else
+    dnf install -y libicu
+  fi
   installer="$(mktemp)"
   curl -fsSL https://dot.net/v1/dotnet-install.sh -o "$installer"
   bash "$installer" --channel "$DOTNET_CHANNEL" --install-dir /usr/share/dotnet
   ln -sf /usr/share/dotnet/dotnet /usr/local/bin/dotnet
   rm -f "$installer"
+  hash -r
+  dotnet_ok
+}
+
+# .NET 11 ne démarre pas sur un CPU x86_64 antérieur à x86-64-v2 (VM Proxmox en type « kvm64 »)
+verifier_cpu() {
+  [[ "$(uname -m)" == "x86_64" ]] || return 0
+  local flag flags
+  flags=" $(sed -n '/^flags/{s/.*: //p;q}' /proc/cpuinfo) "
+  for flag in cx16 popcnt pni ssse3 sse4_1 sse4_2; do
+    [[ "$flags" == *" $flag "* ]] || err "CPU incompatible avec .NET ${DOTNET_CHANNEL} (${flag} absent). Sur Proxmox, choisissez le type « x86-64-v2-AES » ou « host »."
+  done
 }
 
 install_packages() {
+  verifier_cpu
   if ! { outils_ok && node_ok && dotnet_ok; }; then
     if command -v apt-get >/dev/null 2>&1; then
       export DEBIAN_FRONTEND=noninteractive
       etape "Mise à jour de la liste des paquets" apt-get update -qq
       etape "Installation des outils de base" apt-get install -y -qq curl git ca-certificates gnupg
       node_ok   || etape "Installation de Node.js ${NODE_MAJOR}" installer_node_apt
-      dotnet_ok || etape "Installation du SDK .NET ${DOTNET_CHANNEL}" installer_dotnet_apt
+      dotnet_ok || etape "Installation du SDK .NET ${DOTNET_CHANNEL}" installer_dotnet
     elif command -v dnf >/dev/null 2>&1; then
-      etape "Installation des dépendances (dnf)" dnf install -y git curl nodejs npm "dotnet-sdk-${DOTNET_CHANNEL}"
+      etape "Installation des dépendances (dnf)" dnf install -y git curl nodejs npm
+      dotnet_ok || etape "Installation du SDK .NET ${DOTNET_CHANNEL}" installer_dotnet
     fi
     hash -r
     outils_ok || err "git et curl sont requis."
@@ -418,9 +444,9 @@ case "\${1:-help}" in
     cat "\${INSTALL_DIR}/data/setup-code" 2>/dev/null || echo "Aucun code en attente : le mot de passe est déjà créé."
     ;;
   *)
-    echo "Linux-Monitor (branche ${BRANCH}) — Commandes disponibles :"
+    echo "Linux-Monitor (API ${API_BRANCH}, Panel ${DASHBOARD_BRANCH}) — Commandes disponibles :"
     echo "  linux-monitor version    Affiche les versions API & Panel"
-    echo "  linux-monitor update     Met à jour depuis la branche ${BRANCH}"
+    echo "  linux-monitor update     Met à jour l'API et le Panel"
     echo "  linux-monitor remove     Supprime Linux-Monitor du serveur"
     echo "  linux-monitor status     Statut du service systemd"
     echo "  linux-monitor start      Démarre le service"
@@ -513,7 +539,7 @@ do_install() {
   old_api="$(lire_version API_VERSION)"
   old_dash="$(lire_version DASHBOARD_VERSION)"
 
-  script="$INSTALL_DIR/src/dashboard/install-master.sh"
+  script="$INSTALL_DIR/src/dashboard/install.sh"
   if [[ ! -f "$script" ]]; then script="${BASH_SOURCE[0]:-}"; fi
   if [[ -f "$script" ]]; then
     tmp="$(mktemp "${INSTALL_DIR}/install.sh.XXXXXX")"
@@ -610,7 +636,7 @@ main() {
   if [[ "$ACTION" == "version" ]]; then show_versions; exit 0; fi
 
   if [[ "$EUID" -ne 0 ]]; then
-    err "Ce script doit être exécuté en root (ex: sudo bash install-master.sh${ACTION:+ --$ACTION})."
+    err "Ce script doit être exécuté en root (ex: sudo bash install.sh${ACTION:+ --$ACTION})."
   fi
 
   if [[ -z "$ACTION" ]]; then
