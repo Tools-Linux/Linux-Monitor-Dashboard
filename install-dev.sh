@@ -6,8 +6,8 @@ set -euo pipefail
 # Organisation : https://github.com/Tools-Linux
 # ==============================================================================
 
-API_BRANCH="main"          # le dépôt de l'API n'a pas de branche master
-DASHBOARD_BRANCH="dev"     # ce script doit y exister sous le nom install.sh
+API_BRANCH="dev"
+DASHBOARD_BRANCH="dev"     # ce script doit y exister sous le nom install-dev.sh
 NODE_MAJOR="26"
 DOTNET_CHANNEL="11.0"
 
