@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
+  ArrowUpCircle,
   Check,
   Copy,
+  Download,
   Edit3,
   KeyRound,
   Loader2,
@@ -21,12 +23,14 @@ import {
   deleteNode,
   getNodeAgentConfig,
   getNodes,
+  getSystemUpdates,
   rotateNodeAgentKey,
   testNode,
   updateNode,
   updateNodeAgentConfig,
   type NodeAgentConfig,
   type NodeSummary,
+  type SystemUpdatesSnapshot,
 } from '../lib/apiService';
 import { useMonitor } from '../lib/MonitorContext';
 import type { Route } from '../lib/router';
@@ -39,6 +43,7 @@ export function NodesPage({ navigate }: NodesPageProps) {
   const { cpu, memory, disk, versionInfo, activeNodeId, selectNode, refreshNodes } = useMonitor();
 
   const [nodes, setNodes] = useState<NodeSummary[]>([]);
+  const [masterUpdates, setMasterUpdates] = useState<SystemUpdatesSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [probingId, setProbingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -64,11 +69,13 @@ export function NodesPage({ navigate }: NodesPageProps) {
   const loadAll = useCallback(async (probe = true) => {
     setLoading(true);
     try {
-      const [list, agentCfg] = await Promise.all([
+      const [list, agentCfg, localUpd] = await Promise.all([
         getNodes(probe),
         getNodeAgentConfig().catch(() => null),
+        !activeNodeId ? getSystemUpdates().catch(() => null) : Promise.resolve(null),
       ]);
       setNodes(list);
+      if (localUpd) setMasterUpdates(localUpd);
       if (agentCfg) {
         setAgent(agentCfg);
         setAllowedIpsText((agentCfg.allowedMasterIps ?? []).join(', '));
@@ -227,6 +234,16 @@ export function NodesPage({ navigate }: NodesPageProps) {
   }
 
   const onlineCount = nodes.filter((n) => n.status === 'online').length;
+  const masterHasLmUpdate = Boolean(versionInfo?.api.updateAvailable || versionInfo?.dashboard.updateAvailable);
+  const totalAptPending =
+    (masterUpdates?.totalCount ?? 0) +
+    nodes.reduce((acc, n) => acc + (n.status === 'online' ? (n.aptPendingCount ?? 0) : 0), 0);
+  const totalAptSecurity =
+    (masterUpdates?.securityCount ?? 0) +
+    nodes.reduce((acc, n) => acc + (n.status === 'online' ? (n.aptSecurityCount ?? 0) : 0), 0);
+  const serversWithLmUpdate =
+    (masterHasLmUpdate ? 1 : 0) +
+    nodes.filter((n) => n.status === 'online' && (n.apiUpdateAvailable || n.dashboardUpdateAvailable)).length;
 
   return (
     <div className="space-y-6">
@@ -327,6 +344,39 @@ export function NodesPage({ navigate }: NodesPageProps) {
           </button>
         </div>
       )}
+
+      {/* Bilan des mises à jour Multi-Nodes */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="card flex items-center justify-between px-4 py-3">
+          <div>
+            <p className="text-[10px] uppercase tracking-wider text-ink-500">Paquets APT en attente (parc)</p>
+            <p className={`mt-0.5 font-mono text-lg font-bold ${totalAptPending > 0 ? 'text-warn-300' : 'text-brand-300'}`}>
+              {totalAptPending > 0 ? `${totalAptPending} paquet(s)` : 'Tout est à jour'}
+            </p>
+          </div>
+          <Download size={18} className={totalAptPending > 0 ? 'text-warn-400' : 'text-brand-400'} />
+        </div>
+
+        <div className="card flex items-center justify-between px-4 py-3">
+          <div>
+            <p className="text-[10px] uppercase tracking-wider text-ink-500">Correctifs de sécurité APT</p>
+            <p className={`mt-0.5 font-mono text-lg font-bold ${totalAptSecurity > 0 ? 'text-err-400' : 'text-brand-300'}`}>
+              {totalAptSecurity > 0 ? `${totalAptSecurity} critique(s)` : '0 en attente'}
+            </p>
+          </div>
+          <Shield size={18} className={totalAptSecurity > 0 ? 'text-err-400' : 'text-brand-400'} />
+        </div>
+
+        <div className="card flex items-center justify-between px-4 py-3">
+          <div>
+            <p className="text-[10px] uppercase tracking-wider text-ink-500">Mises à jour Linux-Monitor</p>
+            <p className={`mt-0.5 font-mono text-lg font-bold ${serversWithLmUpdate > 0 ? 'text-warn-300' : 'text-brand-300'}`}>
+              {serversWithLmUpdate > 0 ? `${serversWithLmUpdate} serveur(s)` : 'Tous à jour'}
+            </p>
+          </div>
+          <ArrowUpCircle size={18} className={serversWithLmUpdate > 0 ? 'text-warn-400' : 'text-brand-400'} />
+        </div>
+      </div>
 
       {/* Cluster grid: Local Master + Remote Nodes */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -473,6 +523,28 @@ export function NodesPage({ navigate }: NodesPageProps) {
                     <p className="truncate font-mono text-[10px] text-ink-500">
                       {node.hostname || node.name} · {node.os || 'Linux'} · API {node.apiVersion || '—'}
                     </p>
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {node.aptPendingCount != null && (
+                        <span
+                          className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-medium ${
+                            (node.aptSecurityCount ?? 0) > 0
+                              ? 'bg-err-500/15 text-err-300'
+                              : node.aptPendingCount > 0
+                                ? 'bg-warn-500/15 text-warn-300'
+                                : 'bg-brand-500/15 text-brand-300'
+                          }`}
+                        >
+                          {node.aptPendingCount > 0
+                            ? `APT : ${node.aptPendingCount} MAJ${(node.aptSecurityCount ?? 0) > 0 ? ` (${node.aptSecurityCount} sécu)` : ''}`
+                            : 'APT : À jour'}
+                        </span>
+                      )}
+                      {(node.apiUpdateAvailable || node.dashboardUpdateAvailable) && (
+                        <span className="rounded-full bg-warn-500/15 px-2 py-0.5 font-mono text-[10px] font-medium text-warn-300">
+                          MAJ Linux-Monitor ({node.apiLatestVersion || 'dispo'})
+                        </span>
+                      )}
+                    </div>
                   </div>
                 ) : (
                   <div className="mt-4 rounded-xl border border-err-500/20 bg-err-500/5 p-3 text-[11px] text-err-300">

@@ -1453,6 +1453,12 @@ export type NodeSummary = {
   hostname?: string | null;
   os?: string | null;
   apiVersion?: string | null;
+  apiLatestVersion?: string | null;
+  apiUpdateAvailable?: boolean;
+  dashboardVersion?: string | null;
+  dashboardUpdateAvailable?: boolean;
+  aptPendingCount?: number | null;
+  aptSecurityCount?: number | null;
   cpuUsage?: number | null;
   memoryUsage?: number | null;
   diskUsage?: number | null;
@@ -1792,4 +1798,83 @@ export function updateDockerMonitor() {
 }
 export function uninstallDockerMonitor() {
   return postDockerModuleAction('uninstall');
+}
+
+
+// --- Speedtest Module ---
+
+export type SpeedtestSample = {
+  timestamp: string;
+  downloadMbps: number;
+  uploadMbps: number;
+  pingMs: number;
+  jitterMs: number;
+  server: string;
+  trigger: 'manual' | 'scheduled' | string;
+};
+
+export type SpeedtestConfig = {
+  scheduleEnabled: boolean;
+  intervalHours: number;
+  lastRunAt?: string | null;
+};
+
+export type SpeedtestDetails = {
+  summary: ModuleSummary;
+  config: SpeedtestConfig;
+  testRunning: boolean;
+  lastError?: string | null;
+  latest?: SpeedtestSample | null;
+  avgDownloadMbps: number;
+  avgUploadMbps: number;
+  avgPingMs: number;
+  history: SpeedtestSample[];
+};
+
+export function getSpeedtestDetails(force = false, signal?: AbortSignal) {
+  return fetchJson<SpeedtestDetails>(`/modules/speedtest${force ? '?force=true' : ''}`, signal);
+}
+
+async function postSpeedtestAction(action: 'install' | 'update' | 'uninstall' | 'run') {
+  const response = await fetch(`${getApiBaseUrl()}/modules/speedtest/${action}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const raw = await response.text();
+  let data: { ok?: boolean; message?: string } = {};
+  if (raw.trim()) {
+    try { data = JSON.parse(raw) as { ok?: boolean; message?: string }; } catch {}
+  }
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'OK' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+export function installSpeedtest() { return postSpeedtestAction('install'); }
+export function updateSpeedtest() { return postSpeedtestAction('update'); }
+export function uninstallSpeedtest() { return postSpeedtestAction('uninstall'); }
+export function runSpeedtestNow() { return postSpeedtestAction('run'); }
+
+export async function updateSpeedtestConfig(payload: {
+  scheduleEnabled: boolean;
+  intervalHours: number;
+}): Promise<{ ok: boolean; message: string; config?: SpeedtestConfig }> {
+  const response = await fetch(`${getApiBaseUrl()}/modules/speedtest/config`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const raw = await response.text();
+  let data: { ok?: boolean; message?: string; config?: SpeedtestConfig } = {};
+  if (raw.trim()) {
+    try { data = JSON.parse(raw) as { ok?: boolean; message?: string; config?: SpeedtestConfig }; } catch {}
+  }
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Enregistré.' : `Erreur HTTP ${response.status}`),
+    config: data.config,
+  };
 }

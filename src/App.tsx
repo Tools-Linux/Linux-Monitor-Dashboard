@@ -8,6 +8,7 @@ import {
   CircuitBoard,
   Clock3,
   FileClock,
+  Gauge,
   HardDrive,
   ListTree,
   Loader2,
@@ -41,6 +42,7 @@ import { SshMonitorPage } from './pages/SshMonitorPage';
 import { BackupRestorePage } from './pages/BackupRestorePage';
 import { SystemUpdatesPage } from './pages/SystemUpdatesPage';
 import { DockerMonitorPage } from './pages/DockerMonitorPage';
+import { SpeedtestPage } from './pages/SpeedtestPage';
 import { AccountLogsPage } from './pages/AccountLogsPage';
 import { AuditPage } from './pages/AuditPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -67,6 +69,7 @@ const META: Record<Route, { title: string; subtitle: string }> = {
   'backup-restore': { title: 'Linux-Monitor Backup', subtitle: 'Sauvegardes planifiées et restauration des archives' },
   'system-updates': { title: 'System Updates', subtitle: 'Planification APT et redémarrages système' },
   'docker-monitor': { title: 'Linux-Monitor Docker', subtitle: 'Supervision des conteneurs Docker, CPU/RAM, contrôle et logs' },
+  speedtest: { title: 'Linux-Monitor Speedtest', subtitle: 'Mesure de débit Internet (Download, Upload, Ping, Jitter), planification et historique' },
   settings: { title: 'Paramètres', subtitle: 'Préférences, sécurité, alertes et versions' },
 };
 
@@ -170,6 +173,7 @@ function Shell() {
   const backupInstalled = modules.some((m) => m.id === 'backup-restore' && m.installed);
   const systemUpdatesInstalled = modules.some((m) => m.id === 'system-updates' && m.installed);
   const dockerInstalled = modules.some((m) => m.id === 'docker-monitor' && m.installed);
+  const speedtestInstalled = modules.some((m) => m.id === 'speedtest' && m.installed);
   const gpuMobileNav = gpu?.available
     ? BASE_MOBILE_NAV
     : BASE_MOBILE_NAV.filter((item) => item.id !== 'gpu');
@@ -178,6 +182,7 @@ function Shell() {
     ...(backupInstalled ? [{ id: 'backup-restore' as Route, icon: <HardDrive size={18} />, label: 'Backup' }] : []),
     ...(systemUpdatesInstalled ? [{ id: 'system-updates' as Route, icon: <Clock3 size={18} />, label: 'Updates' }] : []),
     ...(dockerInstalled ? [{ id: 'docker-monitor' as Route, icon: <Box size={18} />, label: 'Docker' }] : []),
+    ...(speedtestInstalled ? [{ id: 'speedtest' as Route, icon: <Gauge size={18} />, label: 'Speed' }] : []),
   ];
   const mobileNav = installedModuleNav.length > 0
     ? [
@@ -285,6 +290,7 @@ function Shell() {
             {route === 'backup-restore' && <BackupRestorePage />}
             {route === 'system-updates' && <SystemUpdatesPage navigate={navigate} />}
             {route === 'docker-monitor' && <DockerMonitorPage navigate={navigate} />}
+            {route === 'speedtest' && <SpeedtestPage navigate={navigate} />}
             {route === 'settings' && <SettingsPage />}
           </div>
         </main>

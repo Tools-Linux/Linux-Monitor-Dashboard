@@ -18,6 +18,7 @@ export type Route =
   | 'backup-restore'
   | 'system-updates'
   | 'docker-monitor'
+  | 'speedtest'
   | 'settings';
 
 const ROUTES: Route[] = [
@@ -38,6 +39,7 @@ const ROUTES: Route[] = [
   'backup-restore',
   'system-updates',
   'docker-monitor',
+  'speedtest',
   'settings',
 ];
 

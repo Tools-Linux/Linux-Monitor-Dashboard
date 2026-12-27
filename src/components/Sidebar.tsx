@@ -7,6 +7,7 @@ import {
   CircuitBoard,
   Clock3,
   FileClock,
+  Gauge,
   HardDrive,
   ListTree,
   MemoryStick,
@@ -65,6 +66,11 @@ const MODULE_NAV_META: Record<string, { route: Route; label: string; icon: React
     route: 'docker-monitor',
     label: 'Docker',
     icon: <Box size={18} />,
+  },
+  speedtest: {
+    route: 'speedtest',
+    label: 'Speedtest',
+    icon: <Gauge size={18} />,
   },
 };
 
