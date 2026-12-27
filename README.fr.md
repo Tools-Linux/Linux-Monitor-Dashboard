@@ -1,194 +1,238 @@
-# Linux-Monitor Dashboard
-
 > 🇬🇧 **English**: [Read the English documentation (README.md)](README.md)
 
-> **Panel web moderne, ultra-sécurisé et temps réel pour superviser et administrer vos serveurs Linux (Proxmox, VPS, Raspberry Pi, serveurs dédiés).**
+<div align="center">
 
-![Linux](https://img.shields.io/badge/OS-Linux%20(x64%20%7C%20ARM64)-FCC624?logo=linux&logoColor=black)
-![React](https://img.shields.io/badge/Frontend-React%2018%20%2B%20TypeScript%20%2B%20Tailwind-61DAFB?logo=react&logoColor=black)
-![.NET 11](https://img.shields.io/badge/Backend-ASP.NET%20Core%2011-512BD4?logo=dotnet&logoColor=white)
-![SQLite](https://img.shields.io/badge/Historique-SQLite%20(30j)-003B57?logo=sqlite&logoColor=white)
-![Org](https://img.shields.io/badge/Tools--Linux-Écosystème-10B981?logo=github&logoColor=white)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="public/logo-icon-dark.png">
+  <img src="public/logo-icon.png" alt="Logo Tools-Linux" width="96">
+</picture>
 
-**Linux-Monitor** combine une interface web fluide (**React / Vite / Tailwind**) et une API légère (**[Linux-Monitor-API](https://github.com/Tools-Linux/Linux-Monitor-API)** en .NET 11) fonctionnant **100 % en local** sur votre machine, sans aucun cloud externe ni télémétrie.
+# Linux-Monitor
 
----
+Un panel web pour surveiller et administrer vos serveurs Linux, hébergé chez vous.
 
-## Sommaire
+[![Dernière version](https://img.shields.io/github/v/release/Tools-Linux/Linux-Monitor-Dashboard?label=version)](https://github.com/Tools-Linux/Linux-Monitor-Dashboard/releases)
+![Linux x64 et ARM64](https://img.shields.io/badge/Linux-x64%20%7C%20ARM64-FCC624?logo=linux&logoColor=black)
+![React 18](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
+![.NET 11](https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet&logoColor=white)
 
-- [Aperçu](#aperçu)
-- [Fonctionnalités complètes](#fonctionnalités-complètes)
-- [Sécurité & Confidentialité](#sécurité--confidentialité)
-- [Compatibilité OS](#compatibilité-os)
-- [Installation, Mise à jour & Suppression (`install.sh`)](#installation-mise-à-jour--suppression-installsh)
-- [Première connexion & mot de passe](#première-connexion--mot-de-passe)
-- [Commandes SSH (`linux-monitor`)](#commandes-ssh-linux-monitor)
-- [Développement local](#développement-local)
-- [Contribuer](#contribuer)
-- [Contributeurs](#contributeurs)
+[Installation](#installation) · [Fonctions](#fonctions) · [Plusieurs serveurs](#plusieurs-serveurs) · [Sécurité](#sécurité) · [Développement](#développement)
 
----
+</div>
 
-## Aperçu
+![Vue d'ensemble du panel](asset/vue-d-ensemble.png)
 
-![Vue d'ensemble](asset/image.png)
+Linux-Monitor tourne directement sur la machine à surveiller : pas de compte à créer en ligne, pas de télémétrie. Ce dépôt contient l'interface web. Les mesures viennent de [Linux-Monitor-API](https://github.com/Tools-Linux/Linux-Monitor-API), installée en même temps.
 
-![Détails ressources](asset/image1.png)
-
-![Services & Journaux](asset/image2.png)
-
----
-
-## Fonctionnalités complètes
-
-### Supervision temps réel & Historique persistant SQLite
-- **Vue d'ensemble** : métriques temps réel par WebSocket (`/ws/dashboard`), synthèses circulaires, statut des capteurs, services actifs et résumé des modules installés.
-- **Historique persistant SQLite (`1h / 24h / 7j / 30j`)** : conservation des relevés CPU, RAM, Disque, Réseau, Load Average et Température même après un redémarrage du serveur (rétention 31 jours).
-- **Graphiques interactifs** : survol précis avec date/heure exacte, zoom avant/arrière/reset et **zoom par glisser-déposer** directement sur la courbe, avec calcul automatique des moyennes et pics.
-- **Multi-Nodes & Écran NOC dédié** : pilotez plusieurs serveurs Linux depuis un Master (lecture seule ou accès complet), consultez le bilan global des mises à jour et affichez un **écran NOC / TV** (vue serveur ou mur Multi-Nodes).
-
-### Catégories dédiées
-| Catégorie | Ce que vous y trouvez |
-| --- | --- |
-| **Processeur (CPU)** | Charge globale & par cœur, fréquences moy./max, governor, Load Average (`1m / 5m / 15m`) avec état, répartition **User / System / I/O Wait / Steal** (idéal Proxmox), température & consommation (W), Top 10 processus CPU et fiche matérielle (sockets, cœurs physiques/logiques, cache L2/L3, **VT-x / AMD-V**). |
-| **Mémoire RAM** | Barre multi-segments (Applications / Cache & Buffers / Libre brut), jauges RAM & Swap, historique SQLite, Top 10 processus RAM et détails noyau `/proc/meminfo` (Page Cache, Buffers, Slab, Shmem, Pages Dirty, Active/Inactive, `vm.swappiness`, HugePages). |
-| **Disques & Stockage** | **Tous les disques physiques** (même sans volume monté), partitions montées, débits lecture/écriture (MB/s), température, **santé disque (%)** via S.M.A.R.T. avec indicateur de fiabilité, **analyseur interactif des plus gros dossiers** et **espace disque prédictif SQLite**. |
-| **Réseau & Pare-feu** | Interfaces UP/DOWN, IP/MAC, débits instantanés & totaux transférés, **analyse des anomalies de trafic** avec alertes Discord, **ports ouverts en écoute** (`ss -tulpn` + repli natif `/proc/net` + PID/processus), **test Ping & Latence** en direct et gestion du **pare-feu UFW**. |
-| **Services `systemd`** | Statut temps réel des unités actives/inactives/en échec + actions `start`, `stop`, `restart`. |
-| **Processus** | Liste des processus actifs triables par CPU, RAM, PID, utilisateur et état. |
-| **Journaux & Logs comptes** | Flux en direct `journalctl` / syslog + historique des commandes exécutées par compte Linux (`bash`, `zsh`, `fish` et `sudo`) avec protection anti-symlink. |
-| **Journal d'audit** | Journal persistant en **lecture seule** enregistrant connexions réussies/échouées (+ IP + heure), blocages brute-force, actions services/modules, mises à jour, alimentation et commandes sensibles détectées. |
-| **Modules (`Tools-Linux`)** | Installation, mise à jour et suppression en 1 clic pour **[Linux-monitor-SSH](https://github.com/Tools-Linux/Linux-monitor-SSH)**, **[Linux-Monitor-Backup](https://github.com/Tools-Linux/Linux-Monitor-Backup)**, **[Linux-Monitor-System-Updates](https://github.com/Tools-Linux/Linux-Monitor-System-Updates)**, **[Linux-Monitor-Docker](https://github.com/Tools-Linux/Linux-Monitor-Docker)** et **[Linux-Monitor-Speedtest](https://github.com/Tools-Linux/Linux-Monitor-Speedtest)** — avec alertes Discord intégrées. |
-
-### Administration & Alertes Discord
-- **Mises à jour système Linux (`apt`)** : affiche le nombre de paquets en attente et les **correctifs de sécurité** sur le Dashboard, avec bouton sécurisé pour lancer `apt upgrade` en direct.
-- **Actions d'alimentation sécurisées & indicateur `reboot-required`** : détection automatique de `/var/run/reboot-required` + boutons **Redémarrer** / **Éteindre** protégés par mot de passe administrateur et confirmation explicite (`REBOOT` / `SHUTDOWN`).
-- **Alertes Discord (Webhook Embed)** : seuils ressources (CPU, RAM, Disque 1x par dépassement, Température, services, Nodes hors ligne/de retour), **commandes sensibles** (12 règles intégrées + Regex personnalisées), **alertes des modules** (System Updates, Speedtest, Backup) et **rapport quotidien (Daily Digest)** avec choix du fuseau horaire.
-- **Assistant de première configuration** : parcours guidé au premier démarrage, **verrouillé définitivement en `404`** une fois terminé.
-
----
-
-## Sécurité & Confidentialité
-
-| Protection | Détail |
-| --- | --- |
-| **100 % local & zéro télémétrie** | Aucune donnée système n'est envoyée vers un serveur tiers (seules requêtes sortantes : vérification des releases GitHub et votre propre Webhook Discord si activé). |
-| **Authentification obligatoire** | Hashage **PBKDF2-SHA256** (100 000 itérations + sel aléatoire), sessions signées **HMAC-SHA256** en cookie `HttpOnly` + `SameSite=Lax` + `Secure` (HTTPS), verrouillage **anti-brute-force** après 5 échecs. |
-| **Sessions actives & révocation instantanée** | Liste de tous les appareils/IP connectés + bouton **« Déconnecter TOUTES les sessions »** qui régénère immédiatement le secret HMAC côté serveur. |
-| **Setup initial protégé, à usage unique** | Exige un **code d'installation** lisible uniquement par root. Une fois configuré, `/setup` est supprimé et `/api/setup/*` renvoie **`404 Not Found`**. |
-| **Zéro injection & anti-ReDoS** | Exécution via `ArgumentList` (aucun shell intermédiaire), requêtes SQLite paramétrées, protection anti-ReDoS (`100 ms`), rejet des liens symboliques et masquage automatique des secrets (`[REDACTED]`). |
-| **Permissions restrictives** | Dossier de données en `chmod 700` ; fichiers sensibles et `monitor.db` en `chmod 600`. Journal d'audit en **lecture seule**. |
-
----
-
-## Compatibilité OS
-
-| Environnement | Support | Remarques |
-| --- | --- | --- |
-| **Debian 11/12/13, Ubuntu 20.04/22.04/24.04+, Proxmox VE, Raspberry Pi OS (64-bit)** | **Complet (100 %)** | `install.sh` automatique + `systemd` + `apt upgrade` + `/var/run/reboot-required` + S.M.A.R.T. |
-| **Fedora, Rocky Linux, AlmaLinux, RHEL** | **Partiel** | `dnf` supporté par `install.sh` ; la carte `apt` se masque automatiquement. |
-| **Arch Linux, Manjaro, openSUSE** | **Partiel** | Fonctionne si `git`, `curl`, `jq`, `Node.js 18+` et `.NET 11 SDK` sont installés. |
-| **Conteneurs Docker / LXC (sans `systemd`)** | **Partiel** | Métriques `/proc` & `/sys`, ports via `/proc/net`, ping, SQLite, audit et Discord fonctionnent. |
-| **Navigateurs clients** | **Tous OS** | Accessible depuis Windows, macOS, Linux, iOS et Android. |
-
----
-
-## Installation, Mise à jour & Suppression (`install.sh`)
-
-Le script `install.sh` déploie automatiquement **[Linux-Monitor-API](https://github.com/Tools-Linux/Linux-Monitor-API)** (.NET 11) et **Linux-Monitor-Dashboard** (React) depuis la **dernière release GitHub** de chaque dépôt.
-
-### Menu interactif
+## Installation
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard/master/install.sh | sudo bash
 ```
 
-### Commandes directes
+Un menu propose d'installer, de mettre à jour ou de supprimer Linux-Monitor. Le script installe aussi ce qui manque (git, Node.js, SDK .NET 11).
+
+À la fin, il affiche l'adresse du panel (`http://IP-DU-SERVEUR:5000`) et un **code d'installation**. Ouvrez l'adresse, entrez le code, puis laissez-vous guider : l'assistant crée votre compte et règle les alertes.
+
+Pour revoir le code :
 
 ```bash
-# Installer depuis les dernières releases GitHub
-curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard/master/install.sh | sudo bash -s -- --install
-
-# Mettre à jour vers les dernières releases (conserve /opt/linux-monitor/data et SQLite)
-curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard/master/install.sh | sudo bash -s -- --update
-
-# Supprimer complètement Linux-Monitor du serveur
-curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard/master/install.sh | sudo bash -s -- --remove
+sudo linux-monitor code
 ```
 
-Option de port personnalisé (défaut `5000`) :
+### Systèmes compatibles
+
+| Système | Compatibilité |
+| --- | --- |
+| Debian, Ubuntu, Proxmox VE, Raspberry Pi OS 64 bits | Complète |
+| Fedora, Rocky Linux, AlmaLinux, RHEL | Partielle : pas de gestion des mises à jour système |
+| Arch Linux, openSUSE et autres | Partielle : installez d'abord git, curl, Node.js 18 ou plus et le SDK .NET 11 |
+| Conteneur sans systemd | Partielle : pas de contrôle des services, et l'API se lance à la main |
+
+> [!IMPORTANT]
+> .NET 11 demande un processeur x86-64-v2 ou ARM64. Sur une VM Proxmox, choisissez le type de processeur `x86-64-v2-AES` ou `host`. Le type `kvm64` ne fonctionne pas.
+
+### Installer sans menu
+
+Ajoutez une action et vos options à la fin de la commande :
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard/master/install.sh | sudo bash -s -- --install --port 8080
 ```
 
----
+| Option | Effet |
+| --- | --- |
+| `--install` | Installe l'API et le panel |
+| `--update` | Met à jour en gardant vos données |
+| `--remove` | Supprime Linux-Monitor. Ajoutez `--keep-data` pour garder vos données |
+| `--port <port>` | Change le port (5000 par défaut) |
+| `--dir <dossier>` | Change le dossier d'installation (`/opt/linux-monitor` par défaut) |
+| `--force` | Recompile même si tout est à jour |
+| `--yes` | Ne pose aucune question |
 
-## Première connexion & mot de passe
+### Essayer la bêta
 
-Le panel reste bloqué tant qu'aucun mot de passe n'existe. À la fin de l'installation, le script affiche un **code d'installation**. Pour le réafficher :
+La bêta suit la branche `dev` du panel et de l'API. Évitez-la sur un serveur important.
 
 ```bash
-sudo cat /opt/linux-monitor/data/setup-code
+curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard/dev/install-dev.sh | sudo bash -s -- --update
 ```
 
-Mot de passe oublié :
+Remplacez `--update` par `--install` pour une première installation. Pour revenir à la version stable :
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard/master/install.sh | sudo bash -s -- --update
+```
+
+## Fonctions
+
+### Surveiller
+
+- **Vue d'ensemble** en temps réel : processeur, mémoire, disques, réseau et état du serveur.
+- **Historique** sur 1 heure, 24 heures, 7 jours ou 30 jours, conservé après un redémarrage.
+- **Processeur et mémoire** : charge par cœur, fréquences, température, répartition de la RAM, processus les plus gourmands.
+- **Carte graphique** : charge, mémoire vidéo et température, si le pilote les fournit.
+- **Disques** : occupation, débits, santé S.M.A.R.T., plus gros dossiers et estimation de la date où le disque sera plein.
+- **Réseau & Pare-feu** : débits par interface, ports ouverts, test de ping, détection de trafic anormal et règles UFW.
+- **Journaux** : journaux système en direct et commandes tapées par chaque compte Linux.
+
+### Agir
+
+- Démarrer, arrêter ou redémarrer un service systemd.
+- Installer les mises à jour APT et repérer les correctifs de sécurité.
+- Redémarrer ou éteindre le serveur, après confirmation et mot de passe.
+- Gérer les **comptes et grades du panel** (Administrateur, Opérateur, Lecteur — séparés des comptes Linux) et tenir un **Journal d'interventions** d'équipe.
+- Mettre à jour Linux-Monitor depuis le panel.
+
+### Être prévenu sur Discord
+
+- Seuil dépassé (processeur, mémoire, disque, température) ou service en échec.
+- Commande sensible lancée sur le serveur, comme `rm -rf` ou `useradd`. Vous pouvez ajouter vos propres règles.
+- Serveur distant hors ligne, puis de retour.
+- Rapport quotidien, à l'heure de votre choix.
+- Alertes optionnelles depuis **System Updates**, **Speedtest**, **Backup** et le **Journal d'interventions**.
+
+### Ajouter des modules
+
+Ils s'installent depuis la page **Modules** du panel.
+
+| Module | Rôle |
+| --- | --- |
+| [SSH Monitor](https://github.com/Tools-Linux/Linux-monitor-SSH) | Surveille les connexions SSH et alerte si l'adresse IP n'est pas autorisée |
+| [Backup](https://github.com/Tools-Linux/Linux-Monitor-Backup) | Sauvegardes planifiées et restauration |
+| [System Updates](https://github.com/Tools-Linux/Linux-Monitor-System-Updates) | Mises à jour APT planifiées, avec redémarrage si nécessaire |
+| [Docker](https://github.com/Tools-Linux/Linux-Monitor-Docker) | État, consommation, logs et contrôle des conteneurs |
+| [Speedtest](https://github.com/Tools-Linux/Linux-Monitor-Speedtest) | Tests de débit, à la demande ou planifiés |
+
+## Plusieurs serveurs
+
+Un seul panel, le **Master**, peut surveiller et piloter d'autres machines, les **nodes**.
+
+![Page Serveurs](asset/serveurs.png)
+
+1. Installez Linux-Monitor sur la machine à ajouter.
+2. Sur cette machine, ouvrez **Serveurs**, activez le **mode Node Agent** et copiez la clé affichée.
+3. Sur le Master, ouvrez **Serveurs**, cliquez sur **Ajouter un node**, puis entrez l'adresse et la clé.
+
+Chaque node choisit ce que le Master peut faire : **lecture seule** ou **contrôle complet**. Vous pouvez aussi limiter l'accès à certaines adresses IP.
+
+### Écran de supervision
+
+L'icône d'écran, en haut du panel, ouvre une vue plein écran pour une télévision ou un second moniteur. Elle affiche un serveur en détail ou tous vos serveurs côte à côte, avec une cadence d'actualisation réglable.
+
+![Écran de supervision](asset/ecran-noc.png)
+
+## Sur téléphone
+
+Toutes les pages s'adaptent aux petits écrans.
+
+<p align="center">
+  <img src="asset/telephone-accueil.png" alt="Vue d'ensemble sur téléphone" width="30%">
+  <img src="asset/telephone-disques.png" alt="Disques sur téléphone" width="30%">
+  <img src="asset/telephone-services.png" alt="Services sur téléphone" width="30%">
+</p>
+
+## Commandes
+
+```bash
+linux-monitor version                # versions installées
+linux-monitor status                 # état du service
+sudo linux-monitor logs              # logs en direct
+sudo linux-monitor restart           # redémarre (start et stop existent aussi)
+sudo linux-monitor update            # met à jour
+sudo linux-monitor maintenance on    # affiche la page de maintenance (off pour l'enlever)
+sudo linux-monitor code              # réaffiche le code d'installation
+sudo linux-monitor remove            # supprime Linux-Monitor
+```
+
+### Mot de passe oublié
 
 ```bash
 sudo rm /opt/linux-monitor/data/auth.json
 sudo linux-monitor restart
+sudo linux-monitor code
 ```
 
----
+Le panel demande ce nouveau code, puis un nouveau mot de passe. Vos autres réglages sont conservés.
 
-## Commandes SSH (`linux-monitor`)
+## Sécurité
+
+- **Connexion obligatoire.** Le panel reste bloqué tant qu'aucun mot de passe n'existe. Après 5 échecs, l'accès est suspendu 5 minutes.
+- **Mot de passe jamais stocké en clair** (PBKDF2-SHA256), et session gardée dans un cookie que JavaScript ne peut pas lire.
+- **Sessions visibles et révocables** depuis les paramètres, une par une ou toutes à la fois.
+- **Journal d'audit** des connexions et des actions. Le panel ne permet pas de l'effacer.
+- **Secrets masqués** : les mots de passe et jetons repérés dans une commande sont cachés avant d'être enregistrés ou envoyés sur Discord.
+
+Vos données restent sur vos serveurs. Vers l'extérieur, Linux-Monitor contacte GitHub (nouvelles versions et modules), les dépôts APT (mises à jour du système), Discord si vous l'activez, Cloudflare si vous utilisez Speedtest, et les adresses que vous testez avec le ping.
+
+> [!WARNING]
+> Le panel écoute en HTTP sur toutes les interfaces du serveur. Pour y accéder depuis Internet, passez par un VPN ou un reverse proxy en HTTPS. Si ce proxy est sur une autre machine, déclarez-le avec `TRUSTED_PROXIES`, comme expliqué dans la [documentation de l'API](https://github.com/Tools-Linux/Linux-Monitor-API#variables-denvironnement--stockage).
+
+## Développement
+
+Il faut Node.js 18 ou plus et le SDK .NET 11.
+
+Lancez l'API :
 
 ```bash
-linux-monitor version              # Affiche la version de l'API & du Panel
-sudo linux-monitor update          # Met à jour vers la dernière release (active la maintenance)
-sudo linux-monitor maintenance on  # Affiche la page de maintenance et notifie Discord
-sudo linux-monitor maintenance off # Réactive le panel et notifie Discord
-sudo linux-monitor remove          # Désinstalle Linux-Monitor
-linux-monitor status               # Statut du service systemd
-linux-monitor logs                 # Logs en direct du service
-```
-
----
-
-## Développement local
-
-```bash
-# 1. Cloner et lancer l'API (.NET 11)
 git clone https://github.com/Tools-Linux/Linux-Monitor-API.git
 cd Linux-Monitor-API
 PORT=5000 dotnet run --project Linux-Monitor-API/Linux-Monitor-API.csproj
+```
 
-# 2. Cloner et lancer le Dashboard (Node.js 18+)
+Puis, dans un autre terminal, le panel :
+
+```bash
 git clone https://github.com/Tools-Linux/Linux-Monitor-Dashboard.git
 cd Linux-Monitor-Dashboard
 npm install
 npm run dev
 ```
 
-Build de production :
+Ouvrez `http://localhost:5173`. Le code d'installation se trouve dans `Linux-Monitor-API/bin/Debug/net11.0/data/setup-code`, à partir du dossier de l'API.
+
+Avant d'envoyer une modification :
 
 ```bash
-npm run typecheck && npm run build
+npm run typecheck
+npm run build
 ```
 
----
+L'interface est en React, TypeScript et Tailwind CSS. Les pages sont dans `src/pages`, les composants communs dans `src/components` et les appels à l'API dans `src/lib/apiService.ts`.
 
 ## Contribuer
 
-Les contributions sont les bienvenues ! Consultez :
-- [CONTRIBUTING.md](CONTRIBUTING.md) — Guide de contribution, branche cible (`dev`) et checklist PR
-- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — Code de conduite
-- [SECURITY.md](SECURITY.md) — Signalement privé de vulnérabilité
+Un bug ou une idée ? [Ouvrez une issue](https://github.com/Tools-Linux/Linux-Monitor-Dashboard/issues) en précisant votre système, votre version de Linux-Monitor et, si possible, une capture d'écran. Les pull requests se font sur la branche `dev`.
 
----
-
-## Contributeurs
+Consultez également [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) et [SECURITY.md](SECURITY.md).
 
 <a href="https://github.com/Tools-Linux/Linux-Monitor-Dashboard/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=Tools-Linux/Linux-Monitor-Dashboard" />
+  <img src="https://contrib.rocks/image?repo=Tools-Linux/Linux-Monitor-Dashboard" alt="Contributeurs">
+</a>
+
+<a href="https://www.star-history.com/?repos=tools-linux%2Flinux-monitor-dashboard&type=date&legend=top-left">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=tools-linux/linux-monitor-dashboard&type=date&theme=dark&legend=top-left">
+    <img src="https://api.star-history.com/chart?repos=tools-linux/linux-monitor-dashboard&type=date&legend=top-left" alt="Évolution des étoiles">
+  </picture>
 </a>
