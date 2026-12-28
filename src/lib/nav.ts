@@ -18,6 +18,7 @@ import {
   ScrollText,
   Server,
   Settings,
+  Sparkles,
   UserSearch,
   Users,
   type LucideIcon,
@@ -180,6 +181,13 @@ export const NAV: Record<Route, NavEntry> = {
     subtitle: 'Débit, latence, planification et historique',
     icon: Gauge,
   },
+  'disk-cleaner': {
+    id: 'disk-cleaner',
+    label: 'Nettoyage',
+    title: 'Linux-Monitor Cleaner',
+    subtitle: 'Libérer de l’espace disque sans risque et comprendre ce qui est utile',
+    icon: Sparkles,
+  },
 };
 
 export const NAV_GROUPS: Array<{ label: string | null; items: Route[] }> = [
@@ -195,6 +203,7 @@ export const MODULE_ROUTES: Route[] = [
   'system-updates',
   'docker-monitor',
   'speedtest',
+  'disk-cleaner',
 ];
 
 export const MOBILE_SHORTCUTS: Array<{ id: Route; label: string }> = [

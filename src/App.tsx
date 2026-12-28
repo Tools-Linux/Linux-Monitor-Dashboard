@@ -26,6 +26,7 @@ import { BackupRestorePage } from './pages/BackupRestorePage';
 import { SystemUpdatesPage } from './pages/SystemUpdatesPage';
 import { DockerMonitorPage } from './pages/DockerMonitorPage';
 import { SpeedtestPage } from './pages/SpeedtestPage';
+import { DiskCleanerPage } from './pages/DiskCleanerPage';
 import { AccountLogsPage } from './pages/AccountLogsPage';
 import { AdminPage } from './pages/AdminPage';
 import { AuditPage } from './pages/AuditPage';
@@ -197,6 +198,7 @@ function Shell() {
                 {route === 'system-updates' && <SystemUpdatesPage navigate={navigate} />}
                 {route === 'docker-monitor' && <DockerMonitorPage navigate={navigate} />}
                 {route === 'speedtest' && <SpeedtestPage navigate={navigate} />}
+                {route === 'disk-cleaner' && <DiskCleanerPage navigate={navigate} />}
                 {route === 'admin' && <AdminPage />}
                 {route === 'settings' && <SettingsPage />}
               </div>

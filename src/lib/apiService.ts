@@ -2123,3 +2123,91 @@ export function deleteFirewallRule(id: string, acceptLockout: boolean) {
 export function setFirewallActive(active: boolean, acceptLockout: boolean) {
   return sendFirewall('POST', active ? '/enable' : '/disable', { acceptLockout });
 }
+
+
+export type CleanerItem = {
+  id: string;
+  name: string;
+  path: string;
+  riskLevel: 'safe' | 'caution' | 'keep';
+  canClean: boolean;
+  available: boolean;
+  sizeBytes: number;
+  whatIsIt: string;
+  whySafeOrNot: string;
+  commandPreview: string;
+};
+
+export type CleanerRunResult = {
+  timestamp: string;
+  freedBytes: number;
+  cleanedIds: string[];
+  logs: string[];
+};
+
+export type DiskCleanerDetails = {
+  summary: ModuleSummary;
+  totalReclaimableSafeBytes: number;
+  totalReclaimableCautionBytes: number;
+  rootFreeBytes: number;
+  rootTotalBytes: number;
+  cleaning: boolean;
+  items: CleanerItem[];
+  lastRun?: CleanerRunResult | null;
+};
+
+export function getDiskCleanerDetails(force = false) {
+  return fetchJson<DiskCleanerDetails>(`/modules/disk-cleaner${force ? '?force=true' : ''}`);
+}
+
+export async function installDiskCleaner(): Promise<{ ok: boolean; message: string }> {
+  const r = await fetch(`${getApiBaseUrl()}/modules/disk-cleaner/install`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const d = (await r.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+  return { ok: r.ok && Boolean(d.ok), message: d.message ?? `Erreur HTTP ${r.status}` };
+}
+
+export async function updateDiskCleaner(): Promise<{ ok: boolean; message: string }> {
+  const r = await fetch(`${getApiBaseUrl()}/modules/disk-cleaner/update`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const d = (await r.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+  return { ok: r.ok && Boolean(d.ok), message: d.message ?? `Erreur HTTP ${r.status}` };
+}
+
+export async function uninstallDiskCleaner(): Promise<{ ok: boolean; message: string }> {
+  const r = await fetch(`${getApiBaseUrl()}/modules/disk-cleaner/uninstall`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const d = (await r.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+  return { ok: r.ok && Boolean(d.ok), message: d.message ?? `Erreur HTTP ${r.status}` };
+}
+
+export async function runDiskCleaner(
+  targetIds: string[],
+  notifyDiscord = false
+): Promise<{ ok: boolean; message: string; result?: CleanerRunResult }> {
+  const r = await fetch(`${getApiBaseUrl()}/modules/disk-cleaner/clean`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ targetIds, notifyDiscord }),
+  });
+  const d = (await r.json().catch(() => ({}))) as {
+    ok?: boolean;
+    message?: string;
+    result?: CleanerRunResult;
+  };
+  return {
+    ok: r.ok && Boolean(d.ok),
+    message: d.message ?? (r.ok ? 'Nettoyage terminé.' : `Erreur HTTP ${r.status}`),
+    result: d.result,
+  };
+}

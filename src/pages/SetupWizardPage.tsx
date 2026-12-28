@@ -157,6 +157,15 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
         repo: 'Tools-Linux/Linux-Monitor-Speedtest',
         installed: false,
       },
+      {
+        id: 'disk-cleaner',
+        name: 'Linux-Monitor Cleaner',
+        description:
+          'Analyse votre disque, explique ce qui est utile ou supprimable sans risque (caches APT, journaux, /tmp, Docker) et libère de la place en 1 clic.',
+        category: 'Stockage',
+        repo: 'Tools-Linux/Linux-Monitor-Cleaner',
+        installed: false,
+      },
     ];
   }, [setupInfo]);
 
