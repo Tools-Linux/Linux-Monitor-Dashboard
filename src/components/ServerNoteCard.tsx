@@ -218,7 +218,9 @@ export function ServerNoteCard({ onClose, onHasNoteChange }: ServerNotePopoverPr
                       <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs">
                         <span className="font-mono text-fg-3">{fmtEntryTime(entry.timestamp)}</span>
                         <span className="font-semibold text-fg">{entry.author}</span>
-                        <span className="text-fg-3">({ROLE_LABEL[entry.authorRole] ? t(ROLE_LABEL[entry.authorRole]) : entry.authorRole})</span>
+                        <span className="text-fg-3">
+                          ({ROLE_LABEL[entry.authorRole] ? t(ROLE_LABEL[entry.authorRole]) : entry.authorRole})
+                        </span>
                         <Tag tone={meta.tone}>{t(meta.label)}</Tag>
                         {entry.syncedDiscord && <Tag tone="ok">Discord</Tag>}
                       </div>
