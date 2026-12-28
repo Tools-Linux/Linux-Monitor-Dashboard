@@ -1,28 +1,44 @@
-name: Feature Request
-description: Suggest a new feature or improvement
-title: "[Feature]: "
+name: Proposer une idée / Feature Request
+description: Suggérer une nouvelle fonctionnalité, un module ou une amélioration
+title: "[Idée]: "
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Have an idea to make Tools-Linux even better? Share it below!
-  - type: textarea
-    id: problem
+        Vous avez une idée pour améliorer ce projet ? Partagez-la ci-dessous !
+  - type: dropdown
+    id: category
     attributes:
-      label: Problem / Use Case
-      description: What problem would this feature solve?
+      label: Catégorie
+      description: Quelle partie du projet concerne votre idée ?
+      options:
+        - Interface / Dashboard
+        - API / Performances
+        - Nouveau module
+        - Sécurité
+        - Alertes / Notifications
+        - Documentation
+        - Autre
     validations:
       required: true
   - type: textarea
-    id: solution
+    id: idea
     attributes:
-      label: Proposed Solution
-      description: Describe how you envision this feature working.
+      label: Votre idée
+      description: Décrivez la fonctionnalité ou l'amélioration que vous aimeriez voir ajoutée.
+      placeholder: "Ex. Ajouter une alerte avant l'expiration des certificats SSL..."
     validations:
       required: true
   - type: textarea
-    id: alternatives
+    id: benefit
     attributes:
-      label: Alternatives Considered
-      description: Any alternative solutions or workarounds you've thought of.
+      label: À quoi cela vous servirait-il ?
+      description: Expliquez le besoin concret ou le gain de temps au quotidien.
+    validations:
+      required: true
+  - type: textarea
+    id: examples
+    attributes:
+      label: Exemples, inspirations ou maquettes (optionnel)
+      description: Liens, captures d'écran ou précisions sur le fonctionnement souhaité.

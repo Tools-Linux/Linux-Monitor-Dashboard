@@ -1,5 +1,8 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
-  - name: Security Vulnerability
+  - name: Poser une question / Entraide (Discussions)
+    url: https://github.com/Tools-Linux/Linux-Monitor-Dashboard/discussions
+    about: Utilisez l'espace Discussions pour vos questions, demandes d'aide ou échanges avec la communauté.
+  - name: Signaler une faille de sécurité (Privé)
     url: https://github.com/Tools-Linux/Linux-Monitor-Dashboard/security/advisories/new
-    about: Please report security vulnerabilities privately instead of opening a public issue.
+    about: Signalez toute vulnérabilité en privé plutôt que dans une Issue publique.
