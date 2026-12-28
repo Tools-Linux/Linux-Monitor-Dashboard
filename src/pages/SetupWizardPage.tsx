@@ -170,7 +170,7 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
         id: 'fail2ban',
         name: 'Linux-Monitor Fail2ban',
         description:
-          'Surveillez Fail2ban en temps réel, débannissez une IP en 1 clic, consultez vos règles UFW et recevez des alertes multi-canaux lors d’un ban.',
+          'Surveillez Fail2ban en temps réel, débannissez une IP en 1 clic et recevez des alertes multi-canaux lors d’un ban.',
         category: 'Sécurité',
         repo: 'Tools-Linux/Linux-Monitor-Fail2ban',
         installed: false,

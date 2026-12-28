@@ -3,10 +3,10 @@ import {
   Ban,
   Bell,
   CheckCircle2,
+  ExternalLink,
   RefreshCw,
   Save,
   ShieldAlert,
-  ShieldCheck,
   Unlock,
 } from 'lucide-react';
 import {
@@ -106,20 +106,31 @@ export function Fail2banPage() {
   return (
     <>
       <Band
-        title="Fail2ban & Pare-feu UFW"
+        title="Fail2ban"
         hint="Surveillance temps réel des IP bannies, débannissement en 1 clic et alertes multi-canaux."
         actions={
-          <Button
-            small
-            icon={RefreshCw}
-            loading={refreshing}
-            onClick={() => {
-              setRefreshing(true);
-              void load(true);
-            }}
-          >
-            Actualiser
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href="https://github.com/fail2ban/fail2ban"
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-secondary btn-sm"
+            >
+              Dépôt officiel Fail2ban
+              <ExternalLink size={13} />
+            </a>
+            <Button
+              small
+              icon={RefreshCw}
+              loading={refreshing}
+              onClick={() => {
+                setRefreshing(true);
+                void load(true);
+              }}
+            >
+              Actualiser
+            </Button>
+          </div>
         }
       >
         {error && (
@@ -148,7 +159,7 @@ export function Fail2banPage() {
           </Notice>
         )}
 
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-6 sm:grid-cols-3">
           <Figure
             label="Service Fail2ban"
             value={loading ? '…' : details?.fail2banActive ? 'Actif' : 'Inactif'}
@@ -167,11 +178,6 @@ export function Fail2banPage() {
             label="IP actuellement bannies"
             value={loading ? '…' : String(details?.totalBanned ?? 0)}
             sub="Toutes jails confondues"
-          />
-          <Figure
-            label="Pare-feu UFW"
-            value={loading ? '…' : details?.ufwActive ? 'Actif' : details?.ufwInstalled ? 'Inactif' : 'Absent'}
-            sub={`${details?.ufwRules.length ?? 0} règle(s) listée(s)`}
           />
         </div>
       </Band>
@@ -294,35 +300,6 @@ export function Fail2banPage() {
             </span>
           </Field>
         </div>
-      </Section>
-
-      <Section
-        title="Règles UFW actives"
-        hint="Aperçu rapide de votre pare-feu UFW (gestion complète dans l'onglet Pare-feu)."
-        actions={
-          <a href="#/firewall" className="btn btn-secondary btn-sm">
-            Ouvrir Pare-feu
-          </a>
-        }
-      >
-        {details?.ufwRules && details.ufwRules.length > 0 ? (
-          <ul className="space-y-1.5 font-mono text-xs text-fg-2">
-            {details.ufwRules.map((rule, i) => (
-              <li key={i} className="rounded-lg border border-line bg-surface px-3 py-2">
-                {rule}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="flex items-center gap-2 text-sm text-fg-2">
-            <ShieldCheck size={16} className="text-fg-3" />
-            {details?.ufwInstalled
-              ? details.ufwActive
-                ? 'UFW est actif sans règle numérotée.'
-                : 'UFW est installé mais actuellement inactif.'
-              : 'UFW n’est pas installé sur ce serveur.'}
-          </p>
-        )}
       </Section>
 
       <Section

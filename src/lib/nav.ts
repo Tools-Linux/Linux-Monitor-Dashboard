@@ -192,7 +192,7 @@ export const NAV: Record<Route, NavEntry> = {
   fail2ban: {
     id: 'fail2ban',
     label: 'Fail2ban',
-    title: 'Fail2ban & UFW',
+    title: 'Fail2ban',
     subtitle: 'IP bannies en temps réel, débannissement en 1 clic et alertes',
     icon: ShieldBan,
   },

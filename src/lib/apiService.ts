@@ -2283,9 +2283,6 @@ export type Fail2banDetails = {
   fail2banActive: boolean;
   totalBanned: number;
   jails: Fail2banJailInfo[];
-  ufwInstalled: boolean;
-  ufwActive: boolean;
-  ufwRules: string[];
   lastError?: string | null;
 };
 
