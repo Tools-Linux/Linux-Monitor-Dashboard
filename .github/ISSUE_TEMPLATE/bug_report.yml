@@ -1,56 +1,56 @@
-name: Bug Report
-description: Report a bug or unexpected behavior
+name: Signaler un bug / Bug Report
+description: Signaler un dysfonctionnement, une erreur ou un comportement inattendu
 title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report a bug! Please fill in the details below so we can reproduce and fix it quickly.
+        Merci de signaler ce bug. Remplissez les champs ci-dessous afin que nous puissions le reproduire et le corriger rapidement.
   - type: textarea
     id: description
     attributes:
-      label: Description
-      description: A clear and concise description of what the bug is.
+      label: Description du bug
+      description: Expliquez clairement le problème rencontré.
     validations:
       required: true
   - type: textarea
     id: reproduction
     attributes:
-      label: Steps to Reproduce
-      description: Exact steps or commands to reproduce the behavior.
+      label: Étapes pour reproduire
+      description: Indiquez les étapes exactes qui déclenchent le bug.
       placeholder: |
-        1. Go to '...'
-        2. Click on '...'
-        3. See error '...'
+        1. Aller dans '...'
+        2. Cliquer sur '...'
+        3. Observer l'erreur '...'
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
-      label: Expected Behavior
-      description: What did you expect to happen?
+      label: Comportement attendu
+      description: Que devait-il se passer normalement ?
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: Version
-      description: Output of `linux-monitor version` or installed release tag.
-      placeholder: "e.g. API v1.2.4, Panel v1.3.0"
+      label: Version installée
+      description: Version de l'API, du Dashboard ou du module concerné.
+      placeholder: "Ex. API v1.2.7, Dashboard v1.3.3"
     validations:
       required: true
   - type: input
     id: os
     attributes:
-      label: Operating System & Architecture
-      description: Linux distribution, version, and CPU architecture.
-      placeholder: "e.g. Debian 12 (x86_64) on Proxmox VE"
+      label: Système d'exploitation & architecture
+      description: Distribution Linux, version et architecture CPU.
+      placeholder: "Ex. Debian 12 (x86_64) sur Proxmox VE"
     validations:
       required: true
   - type: textarea
     id: logs
     attributes:
-      label: Relevant Logs / Screenshots
-      description: Paste any relevant logs (`linux-monitor logs` or browser console). Remember to redact secrets/webhooks!
+      label: Journaux / captures d'écran (optionnel)
+      description: Collez les logs utiles (pensez à masquer vos mots de passe, tokens et webhooks).
       render: shell
