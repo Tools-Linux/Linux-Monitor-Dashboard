@@ -1,3 +1,6 @@
+import { apiText } from './apiText';
+import { t } from './i18n';
+
 export const PANEL_VERSION: string = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v1.0.0';
 
 export type DiskItem = {
@@ -290,6 +293,8 @@ export type NotificationChannelsConfig = {
 
 export type AlertConfig = {
   enabled: boolean;
+  /** Absent avec une API qui n'envoie ses alertes qu'en français. */
+  language?: string;
   discordWebhookUrl: string;
   cooldownMinutes: number;
   thresholds: AlertThresholdsConfig;
@@ -656,6 +661,7 @@ export type SetupCompletePayload = {
   };
   discord?: {
     enabled: boolean;
+    language: string;
     webhookUrl?: string;
     cooldownMinutes: number;
     thresholds: AlertThresholdsConfig;
@@ -827,7 +833,7 @@ export async function login(
   }
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'Connecté.' : 'Identifiants invalides.'),
+    message: apiText(data, 'message') ?? (response.ok ? t('requests.loggedIn') : t('requests.invalidCredentials')),
     username: data.username,
     token: data.token,
   };
@@ -871,7 +877,9 @@ export async function updateAuthConfig(payload: {
   }
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'Enregistré.' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.savedDot') : t('requests.httpError', { status: response.status })),
     enabled: data.enabled,
     hasPassword: data.hasPassword,
     username: data.username,
@@ -926,7 +934,9 @@ export async function triggerWebUpdate(): Promise<{
   };
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'Mise à jour lancée.' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.updateStarted') : t('requests.httpError', { status: response.status })),
     status: data.status,
   };
 }
@@ -958,7 +968,7 @@ export async function controlService(
   const data = (await response.json()) as { ok?: boolean; message?: string };
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'OK' : `Erreur HTTP ${response.status}`),
+    message: apiText(data, 'message') ?? (response.ok ? 'OK' : t('requests.httpError', { status: response.status })),
   };
 }
 
@@ -1017,24 +1027,29 @@ export async function saveAlertConfig(
   const data = (await response.json()) as { ok?: boolean; message?: string; config?: AlertConfig };
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'Enregistré.' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.savedDot') : t('requests.httpError', { status: response.status })),
     config: data.config,
   };
 }
 
 export async function testDiscordWebhook(
-  discordWebhookUrl?: string
+  discordWebhookUrl?: string,
+  language?: string
 ): Promise<{ ok: boolean; message: string }> {
   const response = await fetch(`${getApiBaseUrl()}/alerts/test`, {
     method: 'POST',
     credentials: 'include',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ discordWebhookUrl }),
+    body: JSON.stringify({ discordWebhookUrl, language }),
   });
   const data = (await response.json()) as { ok?: boolean; message?: string };
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'Test envoyé !' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.testSent') : t('requests.httpError', { status: response.status })),
   };
 }
 
@@ -1081,7 +1096,7 @@ async function postModuleAction(path: string, body?: unknown): Promise<{ ok: boo
   const data = (await response.json()) as { ok?: boolean; message?: string };
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'OK' : `Erreur HTTP ${response.status}`),
+    message: apiText(data, 'message') ?? (response.ok ? 'OK' : t('requests.httpError', { status: response.status })),
   };
 }
 
@@ -1141,7 +1156,9 @@ export async function saveUpdateSchedulerConfig(
   };
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'Enregistré.' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.savedDot') : t('requests.httpError', { status: response.status })),
     config: data.config,
   };
 }
@@ -1163,7 +1180,7 @@ export async function exportBackup(backupId: string): Promise<void> {
     }
   );
   if (!response.ok) {
-    throw new Error(`Échec de l’export de l’archive (HTTP ${response.status}).`);
+    throw new Error(t('requests.failedToExportTheArchive', { status: response.status }));
   }
 
   const objectUrl = URL.createObjectURL(await response.blob());
@@ -1192,7 +1209,9 @@ export async function saveBackupRestoreConfig(
   };
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'Enregistré.' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.savedDot') : t('requests.httpError', { status: response.status })),
     config: data.config,
   };
 }
@@ -1214,7 +1233,9 @@ export async function updateSshMonitorConfig(payload: {
   const data = (await response.json()) as { ok?: boolean; message?: string; config?: SshMonitorConfig };
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'Enregistré.' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.savedDot') : t('requests.httpError', { status: response.status })),
     config: data.config,
   };
 }
@@ -1231,7 +1252,9 @@ export async function addSshWhitelistIp(
   const data = (await response.json()) as { ok?: boolean; message?: string; config?: SshMonitorConfig };
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'IP ajoutée.' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.ipAdded') : t('requests.httpError', { status: response.status })),
     config: data.config,
   };
 }
@@ -1250,7 +1273,9 @@ export async function removeSshWhitelistIp(
   const data = (await response.json()) as { ok?: boolean; message?: string; config?: SshMonitorConfig };
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'IP retirée.' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.ipRemoved') : t('requests.httpError', { status: response.status })),
     config: data.config,
   };
 }
@@ -1297,7 +1322,9 @@ export async function triggerSystemUpgrade(): Promise<{
   };
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'Mise à jour lancée.' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.updateStarted') : t('requests.httpError', { status: response.status })),
     status: data.status,
   };
 }
@@ -1335,7 +1362,9 @@ export async function sendDailyDigestNow(
   const data = (await response.json()) as { ok?: boolean; message?: string };
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'Rapport quotidien envoyé !' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.dailyReportSent') : t('requests.httpError', { status: response.status })),
   };
 }
 
@@ -1370,8 +1399,8 @@ export async function testSensitiveCommand(payload: {
     matched: data.matched,
     rule: data.rule,
     redactedCommand: data.redactedCommand,
-    discordStatus: data.discordStatus,
-    message: data.message ?? (response.ok ? 'OK' : `Erreur HTTP ${response.status}`),
+    discordStatus: apiText(data, 'discordStatus'),
+    message: apiText(data, 'message') ?? (response.ok ? 'OK' : t('requests.httpError', { status: response.status })),
   };
 }
 
@@ -1396,7 +1425,7 @@ export async function completeSetup(
     body: JSON.stringify(payload),
   });
   if (response.status === 404) {
-    return { ok: false, message: 'Ce panel est déjà configuré : rechargez la page pour vous connecter.' };
+    return { ok: false, message: t('requests.thisPanelIsAlreadySet') };
   }
   const data = (await response.json()) as {
     ok?: boolean;
@@ -1411,7 +1440,9 @@ export async function completeSetup(
   }
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'Configuration terminée !' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.setupComplete') : t('requests.httpError', { status: response.status })),
     token: data.token,
     authEnabled: data.authEnabled,
     username: data.username,
@@ -1420,18 +1451,21 @@ export async function completeSetup(
 }
 
 export async function testSetupDiscordWebhook(
-  discordWebhookUrl: string
+  discordWebhookUrl: string,
+  language: string
 ): Promise<{ ok: boolean; message: string }> {
   const response = await fetch(`${getApiBaseUrl()}/setup/test-webhook`, {
     method: 'POST',
     credentials: 'include',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ discordWebhookUrl }),
+    body: JSON.stringify({ discordWebhookUrl, language }),
   });
   const data = (await response.json()) as { ok?: boolean; message?: string };
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'Embed envoyé !' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.embedSent') : t('requests.httpError', { status: response.status })),
   };
 }
 
@@ -1448,7 +1482,9 @@ export async function revokeSession(sid: string): Promise<{ ok: boolean; message
   const data = (await response.json()) as { ok?: boolean; message?: string };
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'Session révoquée.' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.sessionRevoked') : t('requests.httpError', { status: response.status })),
   };
 }
 
@@ -1480,7 +1516,9 @@ export async function revokeAllSessions(keepCurrent = false): Promise<{
     revokedCount: data.revokedCount,
     keepCurrent: data.keepCurrent,
     token: data.token,
-    message: data.message ?? (response.ok ? 'Sessions révoquées.' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.sessionsRevoked') : t('requests.httpError', { status: response.status })),
   };
 }
 
@@ -1506,7 +1544,9 @@ export async function triggerPowerAction(
   const data = (await response.json()) as { ok?: boolean; message?: string };
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'Action déclenchée.' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.actionTriggered') : t('requests.httpError', { status: response.status })),
   };
 }
 
@@ -1593,7 +1633,9 @@ export async function createNode(payload: {
   const data = (await response.json()) as { ok?: boolean; message?: string; node?: NodeSummary };
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'Node ajouté.' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.nodeAdded') : t('requests.httpError', { status: response.status })),
     node: data.node,
   };
 }
@@ -1617,7 +1659,9 @@ export async function updateNode(
   const data = (await response.json()) as { ok?: boolean; message?: string; node?: NodeSummary };
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'Node mis à jour.' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.nodeUpdated') : t('requests.httpError', { status: response.status })),
     node: data.node,
   };
 }
@@ -1631,7 +1675,9 @@ export async function deleteNode(id: string): Promise<{ ok: boolean; message: st
   const data = (await response.json()) as { ok?: boolean; message?: string };
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'Node supprimé.' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.nodeDeleted') : t('requests.httpError', { status: response.status })),
   };
 }
 
@@ -1644,7 +1690,9 @@ export async function testNode(id: string): Promise<{ ok: boolean; message: stri
   const data = (await response.json()) as { ok?: boolean; message?: string; node?: NodeSummary };
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'Test terminé.' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.testComplete') : t('requests.httpError', { status: response.status })),
     node: data.node,
   };
 }
@@ -1677,7 +1725,9 @@ export async function updateNodeAgentConfig(payload: {
   };
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'Configuration enregistrée.' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.configurationSaved') : t('requests.httpError', { status: response.status })),
     generatedKey: data.generatedKey,
     agent: data.agent,
   };
@@ -1702,7 +1752,9 @@ export async function rotateNodeAgentKey(): Promise<{
   };
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'Clé régénérée.' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.keyRegenerated') : t('requests.httpError', { status: response.status })),
     apiKey: data.apiKey,
     agent: data.agent,
   };
@@ -1857,13 +1909,15 @@ export async function saveServerNote(
   if (response.status === 404) {
     return {
       ok: false,
-      message: "Route /api/system/note absente : mettez à jour l'API sur ce serveur.",
+      message: t('requests.routeApiSystemNoteIs'),
     };
   }
 
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'Note enregistrée.' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.noteSaved') : t('requests.httpError', { status: response.status })),
     note: data.note,
   };
 }
@@ -1923,7 +1977,9 @@ export async function controlDockerContainer(
   }
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'Action exécutée.' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.actionExecuted') : t('requests.httpError', { status: response.status })),
   };
 }
 
@@ -1950,7 +2006,7 @@ export async function getDockerContainerLogs(
   return {
     ok: response.ok && Boolean(data.ok),
     logs: data.logs ?? '',
-    message: data.message,
+    message: apiText(data, 'message'),
   };
 }
 
@@ -1971,7 +2027,9 @@ async function postDockerModuleAction(action: 'install' | 'update' | 'uninstall'
   }
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'Opération lancée.' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.operationStarted') : t('requests.httpError', { status: response.status })),
   };
 }
 
@@ -2035,7 +2093,7 @@ async function postSpeedtestAction(action: 'install' | 'update' | 'uninstall' | 
   }
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'OK' : `Erreur HTTP ${response.status}`),
+    message: apiText(data, 'message') ?? (response.ok ? 'OK' : t('requests.httpError', { status: response.status })),
   };
 }
 
@@ -2065,7 +2123,9 @@ export async function updateSpeedtestConfig(payload: {
   }
   return {
     ok: response.ok && Boolean(data.ok),
-    message: data.message ?? (response.ok ? 'Enregistré.' : `Erreur HTTP ${response.status}`),
+    message:
+      apiText(data, 'message') ??
+      (response.ok ? t('requests.savedDot') : t('requests.httpError', { status: response.status })),
     config: data.config,
   };
 }
@@ -2128,10 +2188,10 @@ export type FirewallResult = {
 async function readFirewallResponse(response: Response) {
   const data = (await response.json().catch(() => null)) as (Partial<FirewallResult> & Partial<FirewallSnapshot>) | null;
   const message =
-    data?.message ??
+    apiText(data, 'message') ??
     (response.status === 404
-      ? "L'API de ce serveur ne sait pas encore gérer le pare-feu : mettez-la à jour."
-      : `Erreur HTTP ${response.status}`);
+      ? t('requests.thisServersApiCannotManage')
+      : t('requests.httpError', { status: response.status }));
   return { data, message };
 }
 
@@ -2152,9 +2212,13 @@ async function sendFirewall(method: 'POST' | 'PUT' | 'DELETE', path: string, bod
     });
     const { data, message } = await readFirewallResponse(response);
     const ok = response.ok && Boolean(data?.ok);
-    return { ok, message: ok ? (data?.message ?? 'Pare-feu mis à jour.') : message, lockout: Boolean(data?.lockout) };
+    return {
+      ok,
+      message: ok ? (apiText(data, 'message') ?? t('requests.firewallUpdated')) : message,
+      lockout: Boolean(data?.lockout),
+    };
   } catch {
-    return { ok: false, message: "Le serveur n'a pas répondu. Vérifiez l'état du pare-feu avant de recommencer.", lockout: false };
+    return { ok: false, message: t('requests.theServerDidNotRespond'), lockout: false };
   }
 }
 

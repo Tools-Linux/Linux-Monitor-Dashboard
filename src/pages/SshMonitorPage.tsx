@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpCircle, Blocks, Play, Plus, RefreshCw, RotateCw, Save, Shield, Square, X } from 'lucide-react';
-import { count } from '../lib/format';
+import { t } from '../lib/i18n';
 import { useMonitor } from '../lib/MonitorContext';
 import {
   addSshWhitelistIp,
@@ -132,10 +132,10 @@ export function SshMonitorPage({ navigate }: { navigate: (r: Route) => void }) {
 
   if (!installed) {
     return (
-      <Empty icon={Shield} title="SSH Monitor n'est pas installé">
-        <p>Installez-le en un clic depuis le catalogue des modules.</p>
+      <Empty icon={Shield} title={t('ssh.sshMonitorIsNotInstalled')}>
+        <p>{t('ssh.installItInOneClick')}</p>
         <Button variant="primary" icon={Blocks} className="mt-5" onClick={() => navigate('modules')}>
-          Ouvrir les modules
+          {t('common.openModules')}
         </Button>
       </Empty>
     );
@@ -146,13 +146,13 @@ export function SshMonitorPage({ navigate }: { navigate: (r: Route) => void }) {
       <Band
         title={
           <>
-            Service SSH Monitor
+            {t('ssh.sshMonitorService')}
             <Status tone={running ? 'ok' : 'off'} className="text-base font-medium tracking-normal">
-              {running ? 'Actif' : 'Arrêté'}
+              {running ? t('common.active') : t('common.stopped')}
             </Status>
             {updateAvailable && (
               <Tag tone="warn">
-                <ArrowUpCircle size={12} /> MAJ {summary?.latestVersion}
+                <ArrowUpCircle size={12} /> {t('ssh.update', { latestVersion: summary?.latestVersion })}
               </Tag>
             )}
           </>
@@ -161,11 +161,13 @@ export function SshMonitorPage({ navigate }: { navigate: (r: Route) => void }) {
           <>
             {summary?.installedVersion && (
               <>
-                Version {summary.installedVersion}
-                {upToDate && ' (à jour)'}.{' '}
+                {t('ssh.version', {
+                  installedVersion: summary.installedVersion,
+                  upToDate: upToDate ? ` ${t('ssh.upToDate')}` : '',
+                })}{' '}
               </>
             )}
-            Configuration dans <code className="code">/opt/ssh-monitor/config.json</code>
+            {t('ssh.configurationIn')} <code className="code">/opt/ssh-monitor/config.json</code>
           </>
         }
         actions={
@@ -177,7 +179,7 @@ export function SshMonitorPage({ navigate }: { navigate: (r: Route) => void }) {
                 disabled={isBusy || serviceBusy}
                 onClick={() => void handleServiceAction('start')}
               >
-                Démarrer
+                {t('common.start')}
               </Button>
             ) : (
               <>
@@ -186,14 +188,14 @@ export function SshMonitorPage({ navigate }: { navigate: (r: Route) => void }) {
                   disabled={isBusy || serviceBusy}
                   onClick={() => void handleServiceAction('restart')}
                 >
-                  Redémarrer
+                  {t('ssh.restart')}
                 </Button>
                 <Button
                   icon={Square}
                   disabled={isBusy || serviceBusy}
                   onClick={() => void handleServiceAction('stop')}
                 >
-                  Arrêter
+                  {t('common.stop')}
                 </Button>
               </>
             )}
@@ -205,12 +207,12 @@ export function SshMonitorPage({ navigate }: { navigate: (r: Route) => void }) {
                 disabled={isBusy}
                 onClick={() => void handleUpdate()}
               >
-                {updating ? 'Mise à jour…' : 'Mettre à jour'}
+                {updating ? t('common.updating') : t('common.update')}
               </Button>
             )}
             <IconButton
               icon={RefreshCw}
-              label="Actualiser"
+              label={t('common.refresh')}
               loading={refreshing}
               onClick={() => void handleRefresh(true)}
             />
@@ -227,35 +229,32 @@ export function SshMonitorPage({ navigate }: { navigate: (r: Route) => void }) {
       {sshMonitor ? (
         <>
           <div className="cells grid-cols-2 xl:grid-cols-4">
-            <Figure label="Sessions SSH actives" value={String(sshMonitor.stats.activeSessionsCount)} />
+            <Figure label={t('ssh.activeSshSessions')} value={String(sshMonitor.stats.activeSessionsCount)} />
             <Figure
-              label="Alertes récentes"
+              label={t('common.recentAlerts')}
               value={String(sshMonitor.stats.recentAlertsCount ?? 0)}
               tone={(sshMonitor.stats.recentAlertsCount ?? 0) > 0 ? 'warn' : 'ok'}
             />
-            <Figure label="IP autorisées" value={String(sshMonitor.stats.whitelistCount)} />
+            <Figure label={t('ssh.allowedIps')} value={String(sshMonitor.stats.whitelistCount)} />
             <Figure
-              label="Webhook Discord"
-              value={sshMonitor.stats.webhookConfigured ? 'Configuré' : 'À configurer'}
+              label={t('common.discordWebhook')}
+              value={sshMonitor.stats.webhookConfigured ? t('common.configured') : t('ssh.toConfigure')}
               tone={sshMonitor.stats.webhookConfigured ? 'ok' : 'warn'}
             />
           </div>
 
           <div className="cells lg:grid-cols-2">
-            <Band
-              title="Adresses IP autorisées"
-              hint="Une connexion depuis une autre adresse déclenche une alerte Discord."
-            >
+            <Band title={t('ssh.allowedIpAddresses')} hint={t('ssh.aConnectionFromAnotherAddress')}>
               <form onSubmit={(e) => void handleAddIp(e)} className="flex gap-2">
                 <input
                   value={newIp}
                   onChange={(e) => setNewIp(e.target.value)}
                   placeholder="192.168.1.50"
-                  aria-label="Adresse IP à autoriser"
+                  aria-label={t('ssh.ipAddressToAllow')}
                   className="input min-w-0 font-mono"
                 />
                 <Button type="submit" icon={Plus} disabled={whitelistBusy || !newIp.trim()}>
-                  Ajouter
+                  {t('ssh.add')}
                 </Button>
               </form>
 
@@ -271,8 +270,8 @@ export function SshMonitorPage({ navigate }: { navigate: (r: Route) => void }) {
                         type="button"
                         onClick={() => void handleRemoveIp(ip)}
                         disabled={whitelistBusy}
-                        aria-label={`Retirer ${ip}`}
-                        title={`Retirer ${ip}`}
+                        aria-label={t('ssh.remove', { ip })}
+                        title={t('ssh.remove', { ip })}
                         className="grid h-6 w-6 place-items-center rounded-md text-fg-3 transition-colors hover:bg-crit/15 hover:text-crit-ink disabled:opacity-45"
                       >
                         <X size={13} />
@@ -281,16 +280,11 @@ export function SshMonitorPage({ navigate }: { navigate: (r: Route) => void }) {
                   ))}
                 </ul>
               ) : (
-                <p className="mt-4 text-fg-2">
-                  Aucune adresse autorisée : toute connexion SSH déclenchera une alerte Discord.
-                </p>
+                <p className="mt-4 text-fg-2">{t('ssh.noAllowedAddressAnySsh')}</p>
               )}
             </Band>
 
-            <Band
-              title="Webhook Discord"
-              hint="Reçoit l'alerte dès qu'une connexion SSH vient d'une adresse non autorisée. Une modification est prise en compte en une seconde."
-            >
+            <Band title={t('common.discordWebhook')} hint={t('ssh.receivesAnAlertAsSoon')}>
               <input
                 type="url"
                 value={webhookInput}
@@ -299,7 +293,7 @@ export function SshMonitorPage({ navigate }: { navigate: (r: Route) => void }) {
                   setWebhookDirty(true);
                 }}
                 placeholder="https://discord.com/api/webhooks/…"
-                aria-label="Adresse du webhook Discord"
+                aria-label={t('ssh.discordWebhookAddress')}
                 className="input font-mono"
               />
               <Button
@@ -309,21 +303,25 @@ export function SshMonitorPage({ navigate }: { navigate: (r: Route) => void }) {
                 loading={savingWebhook}
                 onClick={() => void handleSaveWebhook()}
               >
-                Enregistrer le webhook
+                {t('ssh.saveTheWebhook')}
               </Button>
             </Band>
           </div>
 
           <div className="cells lg:grid-cols-2">
-            <Band title="Sessions en cours" hint={count(sshMonitor.connectedUsers.length, 'session')} flush>
+            <Band
+              title={t('ssh.currentSessions')}
+              hint={t('ssh.session', { count: sshMonitor.connectedUsers.length })}
+              flush
+            >
               <div className="tbl-fit">
                 <table className="tbl tbl-stack">
                   <thead>
                     <tr>
-                      <th>Utilisateur</th>
-                      <th>Adresse</th>
-                      <th>Depuis</th>
-                      <th className="num">Durée</th>
+                      <th>{t('common.user')}</th>
+                      <th>{t('ssh.address')}</th>
+                      <th>{t('ssh.since')}</th>
+                      <th className="num">{t('ssh.duration')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -332,7 +330,7 @@ export function SshMonitorPage({ navigate }: { navigate: (r: Route) => void }) {
                         <td className="cell-main font-medium">{u.user}</td>
                         <td className="font-mono text-sm">{u.ip}</td>
                         <td className="whitespace-nowrap text-fg-2 narrow:text-sm">
-                          <span className="hidden narrow:inline">Depuis </span>
+                          <span className="hidden narrow:inline">{t('ssh.since')} </span>
                           {u.since}
                         </td>
                         <td className="cell-end num text-fg-2">{u.duration}</td>
@@ -341,7 +339,7 @@ export function SshMonitorPage({ navigate }: { navigate: (r: Route) => void }) {
                     {sshMonitor.connectedUsers.length === 0 && (
                       <tr>
                         <td colSpan={4} className="py-10 text-center text-fg-2">
-                          Aucune session SSH en ce moment.
+                          {t('ssh.noSshSessionsRightNow')}
                         </td>
                       </tr>
                     )}
@@ -350,9 +348,9 @@ export function SshMonitorPage({ navigate }: { navigate: (r: Route) => void }) {
               </div>
             </Band>
 
-            <Band title="Journal récent" hint={count(sshMonitor.recentLogs.length, 'ligne')}>
+            <Band title={t('ssh.recentLog')} hint={t('ssh.line', { count: sshMonitor.recentLogs.length })}>
               {sshMonitor.recentLogs.length > 0 ? (
-                <div className="log max-h-72" tabIndex={0} aria-label="Journal de SSH Monitor">
+                <div className="log max-h-72" tabIndex={0} aria-label={t('ssh.sshMonitorLog')}>
                   {sshMonitor.recentLogs.map((line, i) => (
                     <p key={i} className={`[overflow-wrap:anywhere] ${logInk(line)}`}>
                       {line}
@@ -360,7 +358,7 @@ export function SshMonitorPage({ navigate }: { navigate: (r: Route) => void }) {
                   ))}
                 </div>
               ) : (
-                <p className="py-6 text-center text-fg-2">Rien dans le journal pour le moment.</p>
+                <p className="py-6 text-center text-fg-2">{t('ssh.nothingInTheLogYet')}</p>
               )}
             </Band>
           </div>

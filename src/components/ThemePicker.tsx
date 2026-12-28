@@ -1,16 +1,17 @@
+import { t } from '../lib/i18n';
 import { ChoiceCard } from './ui';
 
 type Theme = 'dark' | 'midnight';
 
-const THEMES: Array<{ id: Theme; name: string; hint: string }> = [
-  { id: 'dark', name: 'Sombre', hint: 'Gris neutre' },
-  { id: 'midnight', name: 'Minuit', hint: 'Bleu nuit' },
+const getThemes = (): Array<{ id: Theme; name: string; hint: string }> => [
+  { id: 'dark', name: t('common.dark'), hint: t('theme.neutralGrey') },
+  { id: 'midnight', name: t('common.midnight'), hint: t('theme.midnightBlue') },
 ];
 
 export function ThemePicker({ value, onChange }: { value: Theme; onChange: (theme: Theme) => void }) {
   return (
-    <div role="group" aria-label="Thème" className="grid max-w-md grid-cols-2 gap-3">
-      {THEMES.map((theme) => (
+    <div role="group" aria-label={t('theme.theme')} className="grid max-w-md grid-cols-2 gap-3">
+      {getThemes().map((theme) => (
         <ChoiceCard
           key={theme.id}
           active={theme.id === value}

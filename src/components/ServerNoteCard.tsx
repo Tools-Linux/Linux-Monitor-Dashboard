@@ -8,6 +8,7 @@ import {
   type OpsLogEntry,
   type PanelRole,
 } from '../lib/apiService';
+import { locale, t, type MessageKey } from '../lib/i18n';
 import { useMonitor } from '../lib/MonitorContext';
 import { Button, IconButton, Loading, Tag } from './ui';
 
@@ -16,23 +17,23 @@ interface ServerNotePopoverProps {
   onHasNoteChange?: (hasNote: boolean) => void;
 }
 
-const CATEGORY_META: Record<OpsLogCategory, { label: string; tone: 'neutral' | 'warn' | 'crit' | 'ok' }> = {
-  note: { label: 'Note', tone: 'neutral' },
-  maintenance: { label: 'Maintenance', tone: 'warn' },
-  incident: { label: 'Incident', tone: 'crit' },
-  deployment: { label: 'Déploiement', tone: 'ok' },
+const CATEGORY_META: Record<OpsLogCategory, { label: MessageKey; tone: 'neutral' | 'warn' | 'crit' | 'ok' }> = {
+  note: { label: 'note.categoryNote', tone: 'neutral' },
+  maintenance: { label: 'common.maintenance', tone: 'warn' },
+  incident: { label: 'note.categoryIncident', tone: 'crit' },
+  deployment: { label: 'note.categoryDeployment', tone: 'ok' },
 };
 
-const ROLE_LABEL: Record<PanelRole, string> = {
-  admin: 'Admin',
-  operator: 'Opérateur',
-  viewer: 'Lecteur',
+const ROLE_LABEL: Record<PanelRole, MessageKey> = {
+  admin: 'note.roleAdmin',
+  operator: 'note.roleOperator',
+  viewer: 'note.roleViewer',
 };
 
 function fmtEntryTime(iso: string) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString('fr-FR', {
+  return d.toLocaleString(locale(), {
     day: '2-digit',
     month: '2-digit',
     hour: '2-digit',
@@ -95,7 +96,7 @@ export function ServerNoteCard({ onClose, onHasNoteChange }: ServerNotePopoverPr
     } catch (err) {
       setStatusMsg({
         ok: false,
-        text: err instanceof Error ? err.message : "Erreur lors de l'enregistrement.",
+        text: err instanceof Error ? err.message : t('common.errorWhileSaving'),
       });
     } finally {
       setSubmitting(false);
@@ -115,20 +116,20 @@ export function ServerNoteCard({ onClose, onHasNoteChange }: ServerNotePopoverPr
     }
   }
 
-  const serverLabel = activeNode?.name || cpu?.host || 'Serveur local';
+  const serverLabel = activeNode?.name || cpu?.host || t('note.localServer');
 
   return (
     <div>
       <div className="flex items-start justify-between gap-3 border-b border-line-strong py-2.5 pl-4 pr-2">
         <div className="min-w-0 py-0.5">
-          <p className="truncate font-semibold">Journal d&apos;interventions — {serverLabel}</p>
+          <p className="truncate font-semibold">{t('note.opsLogFor', { serverLabel })}</p>
           <p className="text-xs text-fg-2">
             {entries.length > 0
-              ? `${entries.length} note${entries.length > 1 ? 's' : ''} horodatée${entries.length > 1 ? 's' : ''}`
-              : 'Aucune intervention enregistrée'}
+              ? t('note.timestampedNotes', { count: entries.length })
+              : t('note.noEntry')}
           </p>
         </div>
-        {onClose && <IconButton icon={X} label="Fermer" small onClick={onClose} />}
+        {onClose && <IconButton icon={X} label={t('common.close')} small onClick={onClose} />}
       </div>
 
       {loading ? (
@@ -149,7 +150,7 @@ export function ServerNoteCard({ onClose, onHasNoteChange }: ServerNotePopoverPr
                         : 'bg-fg/[0.06] text-fg-2 hover:bg-fg/[0.12] hover:text-fg'
                     }`}
                   >
-                    {CATEGORY_META[cat].label}
+                    {t(CATEGORY_META[cat].label)}
                   </button>
                 ))}
               </div>
@@ -158,8 +159,8 @@ export function ServerNoteCard({ onClose, onHasNoteChange }: ServerNotePopoverPr
                 maxLength={1500}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                aria-label="Nouvelle note d'intervention"
-                placeholder="Ex : MAJ noyau faite, reboot prévu dimanche à 03h…"
+                aria-label={t('note.newEntry')}
+                placeholder={t('note.placeholder')}
                 className="input resize-none text-sm"
               />
               <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -171,7 +172,7 @@ export function ServerNoteCard({ onClose, onHasNoteChange }: ServerNotePopoverPr
                     className="h-3.5 w-3.5 accent-cpu"
                   />
                   <BellRing size={12} />
-                  Embed Discord
+                  {t('note.discordEmbed')}
                 </label>
                 <Button
                   variant="primary"
@@ -181,7 +182,7 @@ export function ServerNoteCard({ onClose, onHasNoteChange }: ServerNotePopoverPr
                   disabled={!message.trim()}
                   onClick={() => void handlePublish()}
                 >
-                  Publier
+                  {t('note.publish')}
                 </Button>
               </div>
               {statusMsg && (
@@ -201,7 +202,7 @@ export function ServerNoteCard({ onClose, onHasNoteChange }: ServerNotePopoverPr
           <div className="max-h-72 overflow-y-auto divide-y divide-line">
             {entries.length === 0 ? (
               <p className="px-4 py-6 text-center text-sm text-fg-2">
-                Consignez ici les maintenances, mises à jour ou incidents sur ce serveur.
+                {t('note.emptyHint')}
               </p>
             ) : (
               entries.map((entry) => {
@@ -217,15 +218,17 @@ export function ServerNoteCard({ onClose, onHasNoteChange }: ServerNotePopoverPr
                       <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs">
                         <span className="font-mono text-fg-3">{fmtEntryTime(entry.timestamp)}</span>
                         <span className="font-semibold text-fg">{entry.author}</span>
-                        <span className="text-fg-3">({ROLE_LABEL[entry.authorRole] ?? entry.authorRole})</span>
-                        <Tag tone={meta.tone}>{meta.label}</Tag>
+                        <span className="text-fg-3">
+                          ({ROLE_LABEL[entry.authorRole] ? t(ROLE_LABEL[entry.authorRole]) : entry.authorRole})
+                        </span>
+                        <Tag tone={meta.tone}>{t(meta.label)}</Tag>
                         {entry.syncedDiscord && <Tag tone="ok">Discord</Tag>}
                       </div>
                       {canDelete && (
                         <button
                           type="button"
                           onClick={() => void handleDelete(entry.id)}
-                          title="Supprimer cette note"
+                          title={t('note.deleteEntry')}
                           className="shrink-0 rounded p-1 text-fg-3 hover:bg-fg/[0.08] hover:text-crit-ink"
                         >
                           <Trash2 size={13} />

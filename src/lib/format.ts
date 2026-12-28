@@ -1,3 +1,5 @@
+import { t } from './i18n';
+
 export function fmtBytes(gb: number): string {
   if (gb < 1) return `${(gb * 1024).toFixed(0)} MB`;
   if (gb < 1024) return `${gb.toFixed(1)} GB`;
@@ -18,7 +20,7 @@ export function fmtUptime(seconds: number): string {
   const days = Math.floor(seconds / 86400);
   const hours = Math.floor((seconds % 86400) / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
-  if (days > 0) return `${days} j ${hours} h`;
+  if (days > 0) return t('units.dH', { days, hours });
   if (hours > 0) return `${hours} h ${minutes} min`;
   return `${minutes} min`;
 }
@@ -34,8 +36,4 @@ export function usageLevel(p: number): Level {
 export function splitUnit(text: string): [string, string] {
   const match = /^([-+]?[\d\s.,]+)\s*(.*)$/.exec(text);
   return match && match[2] ? [match[1].trim(), match[2]] : [text, ''];
-}
-
-export function count(n: number, one: string, many = `${one}s`): string {
-  return `${n} ${n > 1 ? many : one}`;
 }

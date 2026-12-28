@@ -6,8 +6,9 @@ import { Sidebar } from './components/Sidebar';
 import { StatusLine } from './components/StatusLine';
 import { TopBar } from './components/TopBar';
 import { Button, Notice } from './components/ui';
+import { t, useLanguage } from './lib/i18n';
 import { MonitorProvider, useMonitor } from './lib/MonitorContext';
-import { NAV } from './lib/nav';
+import { navSubtitle, navTitle } from './lib/nav';
 import { useRouter } from './lib/router';
 import { DashboardPage } from './pages/DashboardPage';
 import { NocScreenPage } from './pages/NocScreenPage';
@@ -47,11 +48,11 @@ function RemoteNodeBanner() {
       icon={Server}
       actions={
         <Button small onClick={() => selectNode(null)}>
-          Revenir au serveur local (Master)
+          {t('app.backToTheLocalServer')}
         </Button>
       }
     >
-      Vous pilotez le node distant <strong className="font-semibold">{activeNode?.name ?? activeNodeId}</strong>
+      {t('app.youAreManagingTheRemote')} <strong className="font-semibold">{activeNode?.name ?? activeNodeId}</strong>
       {activeNode?.url && <span className="ml-2 break-all font-mono text-sm text-fg-2">{activeNode.url}</span>}
     </Notice>
   );
@@ -78,12 +79,12 @@ function UpdateBanner() {
         <div className="flex flex-wrap gap-2">
           {outdatedModules.length > 0 && (
             <a href="#/modules" className="btn btn-secondary btn-sm">
-              Mettre à jour les modules
+              {t('app.updateModules')}
             </a>
           )}
           {outdatedCore.length > 0 && (
             <a href="#/settings/updates" className="btn btn-secondary btn-sm">
-              {versionInfo?.canWebUpdate ? 'Mettre à jour' : 'Détails'}
+              {versionInfo?.canWebUpdate ? t('common.update') : t('app.details')}
             </a>
           )}
         </div>
@@ -91,8 +92,8 @@ function UpdateBanner() {
       onDismiss={() => setDismissed(true)}
       title={
         outdatedCore.length === 0
-          ? `Mise à jour de module disponible (${outdatedModules.length})`
-          : 'Mise à jour disponible'
+          ? t('app.moduleUpdateAvailable', { count: outdatedModules.length })
+          : t('common.updateAvailable')
       }
     >
       {outdatedCore.map((c) => (
@@ -107,7 +108,7 @@ function UpdateBanner() {
       ))}
       {outdatedCore.length > 0 && (
         <span className="hidden whitespace-nowrap lg:inline">
-          En SSH : <code className="code">sudo linux-monitor update</code>
+          {t('app.overSsh')} <code className="code">sudo linux-monitor update</code>
         </span>
       )}
     </Notice>
@@ -165,7 +166,7 @@ function Shell() {
     return (
       <div className="flex h-dvh items-center justify-center gap-2.5 text-fg-2">
         <Loader2 size={18} className="animate-spin" />
-        Chargement de Linux-Monitor…
+        {t('app.loadingLinuxMonitor')}
       </div>
     );
   }
@@ -190,15 +191,18 @@ function Shell() {
     return <NocScreenPage onExit={toggleNocMode} />;
   }
 
-  const { title, subtitle } = NAV[route];
-
   return (
     <div className="flex h-dvh overflow-hidden">
       <Sidebar route={route} />
 
       <div className="flex min-w-0 flex-1 flex-col md:pr-2.5 md:pt-2.5">
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-sheet md:rounded-2xl md:border md:border-line">
-          <TopBar title={title} subtitle={subtitle} navigate={navigate} onOpenNocMode={toggleNocMode} />
+          <TopBar
+            title={navTitle(route)}
+            subtitle={navSubtitle(route)}
+            navigate={navigate}
+            onOpenNocMode={toggleNocMode}
+          />
           <main ref={mainRef} className="min-h-0 flex-1 overflow-y-auto pb-16 md:pb-0">
             <div className="bands mx-auto max-w-[1800px]">
               <RemoteNodeBanner />
@@ -241,6 +245,8 @@ function Shell() {
 }
 
 function App() {
+  // Changer de langue redessine toute la page : `t` lit la langue courante à chaque rendu
+  useLanguage();
   return (
     <MonitorProvider>
       <Shell />

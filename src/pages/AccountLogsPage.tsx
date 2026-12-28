@@ -6,7 +6,7 @@ import {
   getWsUrl,
   type AccountItem,
 } from '../lib/apiService';
-import { count } from '../lib/format';
+import { t } from '../lib/i18n';
 import { filterLogs, toLogLines, type LogFilter, type LogLine } from '../lib/logs';
 import { useMonitor } from '../lib/MonitorContext';
 import { LogRows, LogToolbar } from '../components/LogList';
@@ -149,21 +149,20 @@ export function AccountLogsPage() {
 
   const visibleAccounts = accounts.filter((a) => showSystem || !a.isSystem);
   const lines = filterLogs(logs, filter, query);
-  const noAccount = accountsError ? 'Impossible de charger les comptes.' : 'Chargement des comptes…';
+  const noAccount = accountsError ? t('accountLogs.couldNotLoadTheAccounts') : t('accountLogs.loadingAccounts');
 
   const systemToggle = (
     <label className="flex shrink-0 cursor-pointer items-center gap-2.5 text-sm text-fg-2">
-      Système
-      <Switch checked={showSystem} onChange={setShowSystem} label="Afficher les comptes système" />
+      {t('common.system')}
+      <Switch checked={showSystem} onChange={setShowSystem} label={t('accountLogs.showSystemAccounts')} />
     </label>
   );
 
   return (
     <>
       {accessDenied && (
-        <Notice band tone="warn" icon={ShieldAlert} title="Accès aux comptes bloqué">
-          Ce node distant est en mode Lecture seule strict : ses comptes et l&apos;historique de leurs commandes ne
-          sont pas consultables.
+        <Notice band tone="warn" icon={ShieldAlert} title={t('accountLogs.accessToAccountsBlocked')}>
+          {t('accountLogs.thisRemoteNodeIsIn')}
         </Notice>
       )}
 
@@ -171,7 +170,7 @@ export function AccountLogsPage() {
         <div className="gutter flex items-center gap-4 border-b border-line py-3.5 lg:hidden">
           <Select
             className="min-w-0 flex-1"
-            aria-label="Compte affiché"
+            aria-label={t('accountLogs.displayedAccount')}
             value={selected}
             onChange={(e) => setSelected(e.target.value)}
           >
@@ -188,7 +187,9 @@ export function AccountLogsPage() {
           <div className="sticky top-0 max-h-[calc(100dvh-6.5rem)] overflow-y-auto">
             <div className="flex h-[4rem] items-center justify-between gap-3 border-b border-line pl-7 pr-4">
               <span className="text-sm font-medium">
-                {visibleAccounts.length > 0 ? count(visibleAccounts.length, 'compte') : 'Comptes'}
+                {visibleAccounts.length > 0
+                  ? t('accountLogs.account', { count: visibleAccounts.length })
+                  : t('accountLogs.accounts')}
               </span>
               {systemToggle}
             </div>
@@ -227,22 +228,23 @@ export function AccountLogsPage() {
             summary={
               selected ? (
                 <>
-                  <span className="font-semibold text-fg">{selected}</span> : {count(lines.length, 'entrée')},{' '}
-                  {paused ? 'flux en pause' : 'flux en direct'}
-                  {source && ` · source : ${source}`}
+                  <span className="font-semibold text-fg">{selected}</span> :{' '}
+                  {t('common.entry', { count: lines.length })},{' '}
+                  {paused ? t('common.streamPaused') : t('common.liveStream')}
+                  {source && ` ${t('common.source', { source })}`}
                 </>
               ) : (
-                'Aucun compte sélectionné'
+                t('accountLogs.noAccountSelected')
               )
             }
             actions={
               <>
                 <Button icon={paused ? Play : Pause} aria-pressed={paused} onClick={() => setPaused((p) => !p)}>
-                  {paused ? 'Reprendre' : 'Pause'}
+                  {paused ? t('common.resume') : t('common.pause')}
                 </Button>
                 <IconButton
                   icon={RefreshCw}
-                  label="Rafraîchir"
+                  label={t('accountLogs.refresh')}
                   loading={loading}
                   disabled={!selected}
                   onClick={() => setRefreshKey((k) => k + 1)}
@@ -254,12 +256,12 @@ export function AccountLogsPage() {
             lines={lines}
             empty={
               logsError
-                ? 'Connexion au flux perdue, nouvelle tentative…'
+                ? t('accountLogs.streamConnectionLostRetrying')
                 : loading
-                  ? 'Chargement des commandes…'
+                  ? t('accountLogs.loadingCommands')
                   : logs.length === 0
-                    ? 'Aucune commande pour ce compte.'
-                    : 'Aucune entrée ne correspond.'
+                    ? t('accountLogs.noCommandsForThisAccount')
+                    : t('common.noMatchingEntries')
             }
           />
         </div>

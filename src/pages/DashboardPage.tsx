@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Download, HardDrive, Lock, Power, RefreshCw } from 'lucide-react';
+import { apiText } from '../lib/apiText';
+import { locale, t, useT } from '../lib/i18n';
 import { useMonitor } from '../lib/MonitorContext';
 import {
   getDiskPrediction,
@@ -11,12 +13,13 @@ import {
   type PowerStatusSnapshot,
   type SystemUpdatesSnapshot,
 } from '../lib/apiService';
-import { count, fmtBytes, fmtMbps, pct, type Level, usageLevel } from '../lib/format';
-import { historyLabel, liveLabels, RANGE_OPTIONS, useMetricsHistory, type HistoryRange } from '../lib/history';
+import { fmtBytes, fmtMbps, fmtUptime, pct, type Level, usageLevel } from '../lib/format';
+import { historyLabel, liveLabels, getRangeOptions, useMetricsHistory, type HistoryRange } from '../lib/history';
 import { LEVEL_INK, hue } from '../lib/palette';
 import type { Route } from '../lib/router';
 import { InteractiveChart, Sparkline } from '../components/Charts';
 import { CoreBars, TickMeter } from '../components/Meters';
+import { Trans } from '../components/Trans';
 import {
   Band,
   Button,
@@ -33,11 +36,11 @@ import {
   Tag,
 } from '../components/ui';
 
-const DISK_HEALTH: Record<string, { tone: Level; text: string }> = {
-  ok: { tone: 'ok', text: 'Sain' },
-  warn: { tone: 'warn', text: 'Attention' },
-  critical: { tone: 'crit', text: 'Critique' },
-};
+const getDiskHealth = (): Record<string, { tone: Level; text: string }> => ({
+  ok: { tone: 'ok', text: t('common.healthy') },
+  warn: { tone: 'warn', text: t('common.warning') },
+  critical: { tone: 'crit', text: t('common.critical') },
+});
 
 type HistoryMetric = 'cpumem' | 'disk' | 'network';
 
@@ -58,6 +61,7 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
     totalTxMbps,
     status,
   } = useMonitor();
+  const t = useT();
 
   const [range, setRange] = useState<HistoryRange>('live');
   const [metricView, setMetricView] = useState<HistoryMetric>('cpumem');
@@ -103,7 +107,7 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
         if (!snap.busy) {
           setUpgradeFeedback({
             ok: snap.status === 'success',
-            text: snap.message || 'Opération terminée.',
+            text: snap.message || t('dashboard.operationComplete'),
           });
         }
       } catch {
@@ -111,7 +115,7 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
       }
     }, 2500);
     return () => window.clearInterval(id);
-  }, [updates?.busy]);
+  }, [t, updates?.busy]);
 
   async function handleStartUpgrade() {
     setConfirmUpgrade(false);
@@ -123,13 +127,13 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
     } catch (err) {
       setUpgradeFeedback({
         ok: false,
-        text: err instanceof Error ? err.message : 'Erreur lors du lancement de apt upgrade.',
+        text: err instanceof Error ? err.message : t('dashboard.errorWhileStartingAptUpgrade'),
       });
     }
   }
 
   const cpuPct = cpu?.usage ?? 0;
-  const cpuName = cpu?.name ?? 'Processeur inconnu';
+  const cpuName = cpu?.name ?? t('dashboard.unknownProcessor');
   const cpuCore = cpu?.core ?? 0;
   const cpuTemp = cpu?.tempCpu ?? null;
   const powerWatts = cpu?.powerWatts ?? null;
@@ -157,7 +161,7 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
     const live = range === 'live';
     const pts = historyData?.points ?? [];
     const labels = live
-      ? liveLabels(metricView === 'network' ? netRxHistory.length : cpuHistory.length)
+      ? liveLabels(t, metricView === 'network' ? netRxHistory.length : cpuHistory.length)
       : pts.map((p) => historyLabel(p.timestamp, range));
 
     if (metricView === 'network') {
@@ -166,10 +170,15 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
         unit: ' Mbps',
         max: undefined as number | undefined,
         series: [
-          { id: 'rx', label: 'Reçu', color: hue('net'), values: live ? netRxHistory : pts.map((p) => p.netRx) },
+          {
+            id: 'rx',
+            label: t('common.received'),
+            color: hue('net'),
+            values: live ? netRxHistory : pts.map((p) => p.netRx),
+          },
           {
             id: 'tx',
-            label: 'Émis',
+            label: t('common.sent'),
             color: hue('alt'),
             fill: false,
             values: live ? netTxHistory : pts.map((p) => p.netTx),
@@ -186,7 +195,7 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
         series: [
           {
             id: 'disk',
-            label: 'Espace occupé',
+            label: t('dashboard.spaceUsed'),
             color: hue('disk'),
             values: live ? labels.map(() => now) : pts.map((p) => p.disk),
           },
@@ -202,7 +211,7 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
         { id: 'cpu', label: 'CPU', color: hue('cpu'), values: live ? cpuHistory : pts.map((p) => p.cpu) },
       ],
     };
-  }, [range, metricView, cpuHistory, memHistory, netRxHistory, netTxHistory, disk?.usage, historyData]);
+  }, [t, range, metricView, cpuHistory, memHistory, netRxHistory, netTxHistory, disk?.usage, historyData]);
 
   const coreFreqs = cpuCharge.flatMap((c) => (c.freqGHz != null ? [c.freqGHz] : []));
   const busiest = cpuCharge.reduce((best, c, i) => (c.usage > (cpuCharge[best]?.usage ?? -1) ? i : best), 0);
@@ -216,14 +225,14 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
           band
           tone="warn"
           icon={Power}
-          title="Redémarrage du serveur requis"
+          title={t('dashboard.serverRebootRequired')}
           actions={
             <a href="#/settings/security" className="btn btn-secondary btn-sm">
-              Redémarrer
+              {t('common.reboot')}
             </a>
           }
         >
-          Des mises à jour système ou noyau attendent un redémarrage
+          {t('dashboard.systemOrKernelUpdatesAre')}
           {powerStatus.packages.length > 0 && (
             <>
               {' : '}
@@ -242,29 +251,29 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
           band
           tone="crit"
           icon={HardDrive}
-          title="Le disque sera bientôt plein"
+          title={t('dashboard.theDiskWillBeFull')}
           actions={
             navigate && (
               <Button small onClick={() => navigate('disks')}>
-                Analyser les dossiers
+                {t('dashboard.analyzeFolders')}
               </Button>
             )
           }
         >
-          {diskPred.summary}
+          {apiText(diskPred, 'summary')}
         </Notice>
       )}
 
       <div className="cells grid-cols-2 xl:grid-cols-4">
         <Figure
           large
-          label="Processeur"
+          label={t('common.processor')}
           ready={cpu != null}
           value={`${cpuPct.toFixed(1)}%`}
           tone={usageLevel(cpuPct)}
           sub={
             <p className="truncate" title={cpuName}>
-              {count(cpuCore, 'cœur')} · {cpuName}
+              {t('common.core', { count: cpuCore })} · {cpuName}
             </p>
           }
         >
@@ -272,15 +281,13 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
         </Figure>
         <Figure
           large
-          label="Mémoire RAM"
+          label={t('common.ram')}
           ready={memory != null}
           value={`${memPct.toFixed(1)}%`}
           tone={usageLevel(memPct)}
           sub={
             <p className="flex flex-wrap gap-x-3">
-              <span>
-                {memFree.toFixed(1)} GB libres sur {memTotal.toFixed(1)}
-              </span>
+              <span>{t('dashboard.gbFreeOf', { memFree: memFree.toFixed(1), memTotal: memTotal.toFixed(1) })}</span>
               <span className={LEVEL_INK[usageLevel(swapPct)]}>swap {swapPct.toFixed(1)}%</span>
             </p>
           }
@@ -289,15 +296,11 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
         </Figure>
         <Figure
           large
-          label="Stockage"
+          label={t('common.storage')}
           ready={disk != null}
           value={fmtBytes(diskUsed)}
           tone={usageLevel(diskPct)}
-          sub={
-            <p>
-              {fmtBytes(diskFree)} libres sur {fmtBytes(diskTotal)}
-            </p>
-          }
+          sub={<p>{t('dashboard.freeOf', { diskFree: fmtBytes(diskFree), diskTotal: fmtBytes(diskTotal) })}</p>}
         >
           <div className="gutter flex h-[72px] items-end gap-3 pb-5">
             <TickMeter value={diskPct} hue="disk" className="h-8" />
@@ -306,7 +309,7 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
         </Figure>
         <Figure
           large
-          label="Réseau"
+          label={t('common.network')}
           ready={primaryNet != null || status === 'connected'}
           value={fmtMbps(totalRxMbps)}
           sub={
@@ -314,11 +317,11 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
               <p className="flex flex-wrap gap-x-3">
                 <Rate dir="out">{fmtMbps(totalTxMbps)}</Rate>
                 <span title={`${primaryNet.rxTotalGB.toFixed(2)} GB`}>
-                  {primaryNet.name} : {fmtBytes(primaryNet.rxTotalGB)} reçus
+                  {t('dashboard.received', { name: primaryNet.name, rxTotalGB: fmtBytes(primaryNet.rxTotalGB) })}
                 </span>
               </p>
             ) : (
-              'Aucune interface active'
+              t('dashboard.noActiveInterface')
             )
           }
         >
@@ -334,26 +337,26 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
       <div className="cells lg:grid-cols-3">
         <Band
           className="lg:col-span-2"
-          title="Activité"
+          title={t('dashboard.activity')}
           hint={
             range === 'live'
-              ? 'En direct. Glissez pour zoomer.'
-              : `${historyData?.stats.sampleCount ?? 0} relevés enregistrés`
+              ? t('common.liveDragToZoom')
+              : t('common.readingsRecorded', { sampleCount: historyData?.stats.sampleCount ?? 0 })
           }
           flush
           actions={
             <>
               <Segmented
-                label="Mesure affichée"
+                label={t('common.displayedMetric')}
                 value={metricView}
                 onChange={setMetricView}
                 options={[
                   { value: 'cpumem', label: 'CPU / RAM' },
-                  { value: 'disk', label: 'Disque' },
-                  { value: 'network', label: 'Réseau' },
+                  { value: 'disk', label: t('common.disk') },
+                  { value: 'network', label: t('common.network') },
                 ]}
               />
-              <Segmented label="Période" value={range} onChange={setRange} options={RANGE_OPTIONS} />
+              <Segmented label={t('common.period')} value={range} onChange={setRange} options={getRangeOptions()} />
             </>
           }
         >
@@ -366,26 +369,22 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
             height={300}
             bleed
             loading={loadingHistory}
-            emptyText={
-              range === 'live'
-                ? 'En attente des mesures…'
-                : 'Un relevé est enregistré toutes les 60 secondes. La courbe arrive dans quelques instants.'
-            }
+            emptyText={range === 'live' ? t('common.waitingForReadings') : t('dashboard.aReadingIsRecordedEvery')}
           />
 
           {range !== 'live' && historyData && historyData.stats.sampleCount > 0 && (
             <Stats
               className="gutter mt-5"
               items={[
-                { label: 'CPU moyen', value: `${historyData.stats.avgCpu.toFixed(1)}%` },
+                { label: t('common.averageCpu'), value: `${historyData.stats.avgCpu.toFixed(1)}%` },
                 {
-                  label: 'Pic CPU',
+                  label: t('common.peakCpu'),
                   value: `${historyData.stats.maxCpu.toFixed(1)}%`,
                   tone: usageLevel(historyData.stats.maxCpu),
                 },
-                { label: 'RAM moyenne', value: `${historyData.stats.avgMem.toFixed(1)}%` },
+                { label: t('common.averageRam'), value: `${historyData.stats.avgMem.toFixed(1)}%` },
                 {
-                  label: 'Pic RAM',
+                  label: t('common.peakRam'),
                   value: `${historyData.stats.maxMem.toFixed(1)}%`,
                   tone: usageLevel(historyData.stats.maxMem),
                 },
@@ -394,9 +393,9 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
           )}
         </Band>
 
-        <Band fill title="Charge par cœur" hint={cpu && count(cpuCore, 'cœur logique', 'cœurs logiques')}>
+        <Band fill title={t('common.loadPerCore')} hint={cpu && t('common.logicalCore', { count: cpuCore })}>
           {cpuCharge.length === 0 ? (
-            <Loading>En attente des mesures du processeur…</Loading>
+            <Loading>{t('dashboard.waitingForProcessorReadings')}</Loading>
           ) : (
             <>
               <CoreBars cores={cpuCharge} className="min-h-60 flex-1" />
@@ -404,14 +403,17 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
                 <Facts
                   rows={[
                     {
-                      label: 'Cœur le plus chargé',
-                      value: `n° ${busiest}, ${(cpuCharge[busiest]?.usage ?? 0).toFixed(0)}%`,
+                      label: t('dashboard.busiestCore'),
+                      value: t('dashboard.no', { busiest, usage: (cpuCharge[busiest]?.usage ?? 0).toFixed(0) }),
                     },
                     ...(coreFreqs.length > 0
                       ? [
                           {
-                            label: 'Fréquences',
-                            value: `${Math.min(...coreFreqs).toFixed(2)} à ${Math.max(...coreFreqs).toFixed(2)} GHz`,
+                            label: t('dashboard.frequencies'),
+                            value: t('dashboard.toGhz', {
+                              coreFreqs: Math.min(...coreFreqs).toFixed(2),
+                              coreFreqs2: Math.max(...coreFreqs).toFixed(2),
+                            }),
                           },
                         ]
                       : []),
@@ -423,14 +425,14 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
         </Band>
       </div>
 
-      <Band title="Disques" hint="Occupation, santé et débits en direct" flush>
+      <Band title={t('dashboard.disks')} hint={t('dashboard.usageHealthAndLiveThroughput')} flush>
         {diskList.length === 0 ? (
-          <Loading>En attente des données de stockage…</Loading>
+          <Loading>{t('dashboard.waitingForStorageData')}</Loading>
         ) : (
           <ul>
             {diskList.map((d) => {
               const p = d.usage ?? pct(d.usedGB, d.sizeGB);
-              const health = DISK_HEALTH[d.health] ?? { tone: 'warn' as Level, text: d.health };
+              const health = getDiskHealth()[d.health] ?? { tone: 'warn' as Level, text: d.health };
               return (
                 <li
                   key={`${d.device}-${d.mount}`}
@@ -449,7 +451,7 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
                     </p>
                   </div>
                   <div className="flex items-center gap-4">
-                    <TickMeter value={p} hue="disk" className="h-4" label={`Occupation de ${d.mount}`} />
+                    <TickMeter value={p} hue="disk" className="h-4" label={t('common.usageOf', { mount: d.mount })} />
                     <span className={`figure w-14 shrink-0 text-right text-lg ${LEVEL_INK[usageLevel(p)]}`}>
                       {p.toFixed(1)}%
                     </span>
@@ -458,10 +460,10 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
                     <span className="whitespace-nowrap">
                       {d.usedGB.toFixed(1)} / {d.sizeGB.toFixed(1)} GB
                     </span>
-                    <span title="Lecture">
+                    <span title={t('common.read')}>
                       <Rate dir="in">{d.readMBps.toFixed(2)}</Rate>
                     </span>
-                    <span title="Écriture">
+                    <span title={t('common.write')}>
                       <Rate dir="out">{d.writeMBps.toFixed(2)} MB/s</Rate>
                     </span>
                     <span>{d.tempC != null && `${d.tempC}°C`}</span>
@@ -477,14 +479,14 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
         <Band
           title={
             <>
-              Mises à jour système (apt)
+              {t('dashboard.systemUpdatesApt')}
               {updates.totalCount === 0 ? (
-                <Tag tone="ok">Système à jour</Tag>
+                <Tag tone="ok">{t('dashboard.systemUpToDate')}</Tag>
               ) : (
                 <>
-                  <Tag tone="warn">{count(updates.totalCount, 'paquet en attente', 'paquets en attente')}</Tag>
+                  <Tag tone="warn">{t('dashboard.pendingPackage', { count: updates.totalCount })}</Tag>
                   {updates.securityCount > 0 && (
-                    <Tag tone="crit">{count(updates.securityCount, 'correctif de sécurité', 'correctifs de sécurité')}</Tag>
+                    <Tag tone="crit">{t('dashboard.securityFix', { count: updates.securityCount })}</Tag>
                   )}
                 </>
               )}
@@ -492,14 +494,14 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
           }
           hint={
             updates.checkedAt
-              ? `Dernière vérification le ${new Date(updates.checkedAt).toLocaleString('fr-FR')}`
-              : 'Paquets Debian / Ubuntu'
+              ? t('dashboard.lastCheckedOn', { checkedAt: new Date(updates.checkedAt).toLocaleString(locale()) })
+              : t('dashboard.debianUbuntuPackages')
           }
           actions={
             confirmUpgrade ? (
               <Confirm
-                question="Lancer apt upgrade sur ce serveur ?"
-                confirmLabel="Lancer"
+                question={t('dashboard.runAptUpgradeOnThis')}
+                confirmLabel={t('dashboard.run')}
                 onConfirm={() => void handleStartUpgrade()}
                 onCancel={() => setConfirmUpgrade(false)}
               />
@@ -513,7 +515,7 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
                   disabled={updates.busy}
                   onClick={() => void loadUpdates(true)}
                 >
-                  Vérifier
+                  {t('common.check')}
                 </Button>
                 {updates.totalCount > 0 && (
                   <>
@@ -523,7 +525,7 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
                       aria-expanded={showPackages}
                       onClick={() => setShowPackages((v) => !v)}
                     >
-                      Paquets
+                      {t('dashboard.packages')}
                     </Button>
                     <Button
                       small
@@ -533,12 +535,10 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
                       disabled={!updates.upgradeAllowed}
                       onClick={() => setConfirmUpgrade(true)}
                       title={
-                        updates.upgradeAllowed
-                          ? 'Lancer apt-get upgrade en mode non-interactif'
-                          : 'Définissez d’abord un mot de passe dans Paramètres pour autoriser apt upgrade'
+                        updates.upgradeAllowed ? t('dashboard.runAptGetUpgradeIn') : t('dashboard.firstSetAPasswordIn')
                       }
                     >
-                      {updates.busy ? 'Mise à jour en cours…' : 'Lancer apt upgrade'}
+                      {updates.busy ? t('dashboard.updating') : t('dashboard.runAptUpgrade')}
                     </Button>
                   </>
                 )}
@@ -555,8 +555,13 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
               {!updates.upgradeAllowed && updates.totalCount > 0 && (
                 <div className="gutter">
                   <Notice icon={Lock}>
-                    Définissez un mot de passe dans <strong className="font-semibold">Paramètres</strong> pour pouvoir
-                    lancer <code className="code">apt upgrade</code> d&apos;ici.
+                    <Trans
+                      id="dashboard.setAPasswordInSettings"
+                      tags={{
+                        b: (text) => <strong className="font-semibold">{text}</strong>,
+                        code: (text) => <code className="code">{text}</code>,
+                      }}
+                    />
                   </Notice>
                 </div>
               )}
@@ -570,10 +575,10 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
                   <table className="tbl">
                     <thead>
                       <tr>
-                        <th>Paquet</th>
-                        <th>Version actuelle</th>
-                        <th>Nouvelle version</th>
-                        <th className="text-right">Type</th>
+                        <th>{t('dashboard.package')}</th>
+                        <th>{t('dashboard.currentVersion')}</th>
+                        <th>{t('dashboard.newVersion')}</th>
+                        <th className="text-right">{t('dashboard.type')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -584,9 +589,9 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
                           <td className="font-mono text-sm">{pkg.newVersion}</td>
                           <td className="text-right">
                             {pkg.isSecurity ? (
-                              <Tag tone="crit">Sécurité</Tag>
+                              <Tag tone="crit">{t('common.security')}</Tag>
                             ) : (
-                              <span className="text-sm text-fg-2">Standard</span>
+                              <span className="text-sm text-fg-2">{t('dashboard.standard')}</span>
                             )}
                           </td>
                         </tr>
@@ -606,44 +611,53 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
       )}
 
       <div className="cells lg:grid-cols-3">
-        <Band ready={cpu != null} title="Système" className="lg:col-span-2">
+        <Band ready={cpu != null} title={t('common.system')} className="lg:col-span-2">
           <FactGrid
             rows={[
-              { label: 'Hôte', value: cpu?.host || info?.hostname || '—' },
-              { label: 'Système', value: cpu?.os || info?.os || '—' },
-              { label: 'Noyau', value: cpu?.kernel || info?.kernel || '—' },
-              { label: 'Architecture', value: cpu?.arch ?? '—' },
-              { label: 'Allumé depuis', value: info?.time ?? '—' },
-              { label: 'Processus', value: `${cpu?.processes ?? 0} (${cpu?.threads ?? 0} threads)` },
-              { label: 'Processeur', value: cpuName, wide: true },
-              { label: 'Cœurs logiques', value: cpuCore },
+              { label: t('dashboard.host'), value: cpu?.host || info?.hostname || '—' },
+              { label: t('common.system'), value: cpu?.os || info?.os || '—' },
+              { label: t('common.kernel'), value: cpu?.kernel || info?.kernel || '—' },
+              { label: t('common.architecture'), value: cpu?.arch ?? '—' },
+              {
+                label: t('common.upFor2'),
+                value: info?.uptimeSeconds != null ? fmtUptime(info.uptimeSeconds) : (info?.time ?? '—'),
+              },
+              {
+                label: t('common.processesCount'),
+                value: t('dashboard.threads', { processes: cpu?.processes ?? 0, threads: cpu?.threads ?? 0 }),
+              },
+              { label: t('common.processor'), value: cpuName, wide: true },
+              { label: t('dashboard.logicalCores'), value: cpuCore },
             ]}
           />
         </Band>
-        <Band ready={cpu != null} title="Capteurs et état">
+        <Band ready={cpu != null} title={t('dashboard.sensorsAndStatus')}>
           <Facts
             rows={[
               {
-                label: 'Température CPU',
+                label: t('dashboard.cpuTemperature'),
                 value: (
                   <span className={LEVEL_INK[tempLevel]}>{cpuTemp == null ? 'N/A' : `${cpuTemp.toFixed(1)}°C`}</span>
                 ),
               },
-              { label: 'Consommation', value: powerWatts == null ? 'N/A' : `${powerWatts.toFixed(1)} W` },
+              { label: t('common.powerDraw'), value: powerWatts == null ? 'N/A' : `${powerWatts.toFixed(1)} W` },
               {
-                label: 'Disques sains',
+                label: t('dashboard.healthyDisks'),
                 value: (
                   <span className={healthyDisks === diskList.length ? '' : 'text-warn-ink'}>
-                    {healthyDisks} sur {diskList.length}
+                    {t('dashboard.of', { healthyDisks, diskList: diskList.length })}
                   </span>
                 ),
               },
               {
-                label: 'Services actifs',
+                label: t('dashboard.activeServices'),
                 value: (
                   <span className={svcFailed > 0 ? 'text-crit-ink' : ''}>
-                    {svcActive} sur {svcTotal}
-                    {svcFailed > 0 && `, ${svcFailed} en échec`}
+                    {t('dashboard.of2', {
+                      svcActive,
+                      svcTotal,
+                      svcFailed: svcFailed > 0 ? t('dashboard.failed', { svcFailed }) : '',
+                    })}
                   </span>
                 ),
               },
@@ -661,36 +675,38 @@ export function DashboardPage({ navigate }: { navigate?: (r: Route) => void }) {
                 tone={sshMonitor.summary.running ? 'ok' : 'off'}
                 className="text-sm font-medium tracking-normal text-fg-2"
               >
-                {sshMonitor.summary.running ? 'Actif' : 'Arrêté'}
+                {sshMonitor.summary.running ? t('common.active') : t('common.stopped')}
               </Status>
               {sshMonitor.summary.updateAvailable && (
-                <Tag tone="warn">Mise à jour {sshMonitor.summary.latestVersion}</Tag>
+                <Tag tone="warn">{t('dashboard.updateTo', { latestVersion: sshMonitor.summary.latestVersion })}</Tag>
               )}
             </>
           }
-          hint={`Connexions SSH surveillées en temps réel${
-            sshMonitor.summary.installedVersion ? `, version ${sshMonitor.summary.installedVersion}` : ''
-          }`}
+          hint={t('dashboard.sshConnectionsMonitoredInReal', {
+            installedVersion: sshMonitor.summary.installedVersion
+              ? t('dashboard.version', { installedVersion: sshMonitor.summary.installedVersion })
+              : '',
+          })}
           actions={
             navigate && (
               <Button small onClick={() => navigate('ssh-monitor')}>
-                Ouvrir SSH Monitor
+                {t('dashboard.openSshMonitor')}
               </Button>
             )
           }
         >
           <Stats
             items={[
-              { label: 'Sessions SSH', value: String(sshMonitor.stats.activeSessionsCount) },
-              { label: 'IP en liste blanche', value: String(sshMonitor.stats.whitelistCount) },
+              { label: t('dashboard.sshSessions'), value: String(sshMonitor.stats.activeSessionsCount) },
+              { label: t('dashboard.allowlistedIps'), value: String(sshMonitor.stats.whitelistCount) },
               {
-                label: 'Alertes récentes',
+                label: t('common.recentAlerts'),
                 value: String(sshMonitor.stats.recentAlertsCount),
                 tone: sshMonitor.stats.recentAlertsCount > 0 ? 'warn' : 'ok',
               },
               {
-                label: 'Webhook Discord',
-                value: sshMonitor.stats.webhookConfigured ? 'Configuré' : 'Non configuré',
+                label: t('common.discordWebhook'),
+                value: sshMonitor.stats.webhookConfigured ? t('common.configured') : t('dashboard.notConfigured'),
                 tone: sshMonitor.stats.webhookConfigured ? 'ok' : 'warn',
               },
             ]}

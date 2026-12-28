@@ -7,6 +7,7 @@ import {
   updateSpeedtestConfig,
   type SpeedtestDetails,
 } from '../lib/apiService';
+import { locale, useT } from '../lib/i18n';
 import { useMonitor } from '../lib/MonitorContext';
 import { hue } from '../lib/palette';
 import type { Route } from '../lib/router';
@@ -30,6 +31,7 @@ interface SpeedtestPageProps {
 }
 
 export function SpeedtestPage({ navigate }: SpeedtestPageProps) {
+  const t = useT();
   const { activeNodeId } = useMonitor();
   const [data, setData] = useState<SpeedtestDetails | null>(null);
   const [loading, setLoading] = useState(true);
@@ -60,12 +62,12 @@ export function SpeedtestPage({ navigate }: SpeedtestPageProps) {
     } catch (err) {
       setFeedback({
         ok: false,
-        text: err instanceof Error ? err.message : 'Erreur lors du chargement de Speedtest.',
+        text: err instanceof Error ? err.message : t('speedtest.errorWhileLoadingSpeedtest'),
       });
     } finally {
       setLoading(false);
     }
-  }, [cfgSynced]);
+  }, [t, cfgSynced]);
 
   useEffect(() => {
     setLoading(true);
@@ -110,7 +112,7 @@ export function SpeedtestPage({ navigate }: SpeedtestPageProps) {
     const maxVal = Math.max(10, ...hist.flatMap((h) => [h.downloadMbps, h.uploadMbps])) * 1.15;
     return {
       labels: hist.map((h) =>
-        new Date(h.timestamp).toLocaleString('fr-FR', {
+        new Date(h.timestamp).toLocaleString(locale(), {
           day: '2-digit',
           month: '2-digit',
           hour: '2-digit',
@@ -118,21 +120,21 @@ export function SpeedtestPage({ navigate }: SpeedtestPageProps) {
         })
       ),
       series: [
-        { id: 'dl', label: 'Download', color: hue('net'), values: hist.map((h) => h.downloadMbps) },
-        { id: 'ul', label: 'Upload', color: hue('alt'), values: hist.map((h) => h.uploadMbps) },
+        { id: 'dl', label: t('speedtest.download'), color: hue('net'), values: hist.map((h) => h.downloadMbps) },
+        { id: 'ul', label: t('speedtest.upload'), color: hue('alt'), values: hist.map((h) => h.uploadMbps) },
       ],
       max: Number(maxVal.toFixed(1)),
     };
-  }, [data?.history]);
+  }, [t, data?.history]);
 
-  if (loading && !data) return <Loading>Chargement des mesures de débit…</Loading>;
+  if (loading && !data) return <Loading>{t('speedtest.loadingSpeedReadings')}</Loading>;
 
   if (data && !data.summary.installed) {
     return (
-      <Empty icon={Gauge} title="Le module Speedtest n'est pas installé">
-        <p>Installez Linux-Monitor Speedtest depuis le catalogue pour mesurer votre bande passante.</p>
+      <Empty icon={Gauge} title={t('speedtest.theSpeedtestModuleIsNot')}>
+        <p>{t('speedtest.installLinuxMonitorSpeedtestFrom')}</p>
         <Button variant="primary" icon={Blocks} className="mt-5" onClick={() => navigate('modules')}>
-          Ouvrir les modules
+          {t('common.openModules')}
         </Button>
       </Empty>
     );
@@ -144,13 +146,14 @@ export function SpeedtestPage({ navigate }: SpeedtestPageProps) {
   return (
     <>
       <Band
-        title={data?.testRunning ? 'Test en cours, environ 12 secondes…' : 'Dernier test'}
+        title={data?.testRunning ? t('speedtest.testInProgressAbout12') : t('speedtest.lastTest')}
         hint={
           latest
-            ? `${new Date(latest.timestamp).toLocaleString('fr-FR')}, ${
-                latest.trigger === 'scheduled' ? 'planifié' : 'lancé à la main'
-              }. Mesure faite avec le réseau de Cloudflare.`
-            : 'Aucune mesure pour le moment. Le test utilise le réseau de Cloudflare.'
+            ? t('speedtest.measuredWithTheCloudflareNetwork', {
+                timestamp: new Date(latest.timestamp).toLocaleString(locale()),
+                trigger: latest.trigger === 'scheduled' ? t('speedtest.scheduledLower') : t('speedtest.startedManually'),
+              })
+            : t('speedtest.noReadingsYetTheTest')
         }
         actions={
           <>
@@ -160,9 +163,9 @@ export function SpeedtestPage({ navigate }: SpeedtestPageProps) {
               loading={Boolean(data?.testRunning)}
               onClick={() => void handleRun()}
             >
-              {data?.testRunning ? 'Test en cours…' : 'Lancer un test'}
+              {data?.testRunning ? t('speedtest.testInProgress') : t('speedtest.runATest')}
             </Button>
-            <IconButton icon={RefreshCw} label="Actualiser" onClick={() => void load(true)} />
+            <IconButton icon={RefreshCw} label={t('common.refresh')} onClick={() => void load(true)} />
           </>
         }
       />
@@ -174,7 +177,7 @@ export function SpeedtestPage({ navigate }: SpeedtestPageProps) {
       )}
 
       {data?.lastError && (
-        <Notice band tone="crit" title="Le dernier test a échoué">
+        <Notice band tone="crit" title={t('speedtest.theLastTestFailed')}>
           {data.lastError}
         </Notice>
       )}
@@ -184,39 +187,39 @@ export function SpeedtestPage({ navigate }: SpeedtestPageProps) {
           large
           label={
             <span className="inline-flex items-center gap-1.5">
-              <ArrowDown size={14} className="text-fg-3" /> Download
+              <ArrowDown size={14} className="text-fg-3" />{' '}{t('speedtest.download')}
             </span>
           }
           value={latest ? `${latest.downloadMbps.toFixed(1)} Mbps` : '—'}
-          sub={`Moyenne ${data?.avgDownloadMbps.toFixed(1) ?? 0} Mbps`}
+          sub={t('speedtest.averageMbps', { avg: data?.avgDownloadMbps.toFixed(1) ?? 0 })}
         />
         <Figure
           large
           label={
             <span className="inline-flex items-center gap-1.5">
-              <ArrowUp size={14} className="text-fg-3" /> Upload
+              <ArrowUp size={14} className="text-fg-3" />{' '}{t('speedtest.upload')}
             </span>
           }
           value={latest ? `${latest.uploadMbps.toFixed(1)} Mbps` : '—'}
-          sub={`Moyenne ${data?.avgUploadMbps.toFixed(1) ?? 0} Mbps`}
+          sub={t('speedtest.averageMbps', { avg: data?.avgUploadMbps.toFixed(1) ?? 0 })}
         />
         <Figure
           large
           label="Ping"
           value={latest ? `${latest.pingMs.toFixed(1)} ms` : '—'}
-          sub={`Moyenne ${data?.avgPingMs.toFixed(1) ?? 0} ms`}
+          sub={t('speedtest.averageMs', { avgPingMs: data?.avgPingMs.toFixed(1) ?? 0 })}
         />
         <Figure
           large
           label="Jitter"
           value={latest ? `${latest.jitterMs.toFixed(1)} ms` : '—'}
-          sub={`${history.length} mesures enregistrées`}
+          sub={t('speedtest.readingsRecorded', { history: history.length })}
         />
       </div>
 
       <Band
-        title="Évolution du débit"
-        hint="30 dernières mesures"
+        title={t('speedtest.speedOverTime')}
+        hint={t('speedtest.last30Readings')}
         flush
         className="pb-2"
       >
@@ -227,42 +230,42 @@ export function SpeedtestPage({ navigate }: SpeedtestPageProps) {
           max={chartData.max}
           unit=" Mbps"
           height={240}
-          emptyText="Lancez un premier test pour afficher la courbe."
+          emptyText={t('speedtest.runAFirstTestTo')}
         />
       </Band>
 
       <Section
-        title="Planification & Alertes Discord"
-        hint="Un test régulier montre si le débit fourni par votre hébergeur reste stable et vous alerte en cas de chute."
+        title={t('speedtest.scheduleDiscordAlerts')}
+        hint={t('speedtest.regularTestsShowWhetherThe')}
       >
-        <SettingRow title="Tests automatiques" hint="Lance un test de débit à intervalle régulier.">
+        <SettingRow title={t('speedtest.automaticTests')} hint={t('speedtest.runsASpeedTestAt')}>
           <Select
             className="w-56"
-            aria-label="Intervalle entre deux tests"
+            aria-label={t('speedtest.intervalBetweenTwoTests')}
             disabled={savingCfg}
             value={intervalHours}
             onChange={(e) => setIntervalHours(Number(e.target.value))}
           >
-            <option value={6}>Toutes les 6 heures</option>
-            <option value={12}>Toutes les 12 heures</option>
-            <option value={24}>Une fois par jour</option>
+            <option value={6}>{t('speedtest.every6Hours')}</option>
+            <option value={12}>{t('speedtest.every12Hours')}</option>
+            <option value={24}>{t('speedtest.onceADay')}</option>
           </Select>
           <Switch
             checked={scheduleEnabled}
             onChange={setScheduleEnabled}
-            label="Activer les tests automatiques"
+            label={t('speedtest.turnOnAutomaticTests')}
             disabled={savingCfg}
           />
         </SettingRow>
 
         <SettingRow
-          title="Alertes Discord"
-          hint="Envoie les résultats (Download, Upload, Ping, Jitter) ou les erreurs sur Discord."
+          title={t('common.discordAlerts')}
+          hint={t('speedtest.sendsTheResultsDownloadUpload')}
         >
           <Switch
             checked={notifyDiscord}
             onChange={setNotifyDiscord}
-            label="Activer les alertes Discord Speedtest"
+            label={t('speedtest.turnOnSpeedtestDiscordAlerts')}
             disabled={savingCfg}
           />
         </SettingRow>
@@ -270,15 +273,15 @@ export function SpeedtestPage({ navigate }: SpeedtestPageProps) {
         {notifyDiscord && (
           <>
             <SettingRow
-              title="Uniquement si le débit chute"
-              hint="N'envoie l'embed Discord que si le Download passe sous le seuil défini."
+              title={t('speedtest.onlyIfTheSpeedDrops')}
+              hint={t('speedtest.sendsTheDiscordEmbedOnly')}
             >
               <div className="flex items-center gap-2">
                 <input
                   type="number"
                   min={1}
                   max={100000}
-                  aria-label="Seuil minimum en Mbps"
+                  aria-label={t('speedtest.minimumThresholdInMbps')}
                   disabled={savingCfg}
                   value={minDownloadMbps}
                   onChange={(e) => setMinDownloadMbps(Number(e.target.value))}
@@ -289,15 +292,15 @@ export function SpeedtestPage({ navigate }: SpeedtestPageProps) {
               <Switch
                 checked={notifyOnlyIfSlow}
                 onChange={setNotifyOnlyIfSlow}
-                label="Notifier uniquement si le débit Download passe sous le seuil"
+                label={t('speedtest.notifyOnlyIfTheDownload')}
                 disabled={savingCfg}
               />
             </SettingRow>
 
             <div className="border-t border-line pt-4">
               <Field
-                label="Webhook Discord spécifique (optionnel)"
-                hint="Laissez vide pour utiliser le webhook global configuré dans les Paramètres."
+                label={t('common.specificDiscordWebhookOptional')}
+                hint={t('common.leaveEmptyToUseThe')}
               >
                 <input
                   type="url"
@@ -320,36 +323,36 @@ export function SpeedtestPage({ navigate }: SpeedtestPageProps) {
           disabled={savingCfg}
           onClick={() => void handleSaveConfig()}
         >
-          Enregistrer la configuration
+          {t('speedtest.saveTheConfiguration')}
         </Button>
       </Section>
 
       {history.length > 0 && (
-        <Band title="Historique" hint="15 dernières mesures" flush className="pb-0">
+        <Band title={t('common.history')} hint={t('speedtest.last15Readings')} flush className="pb-0">
           <div className="tbl-fit">
             <table className="tbl tbl-stack">
               <thead>
                 <tr>
-                  <th>Date</th>
-                  <th className="num">Download</th>
-                  <th className="num">Upload</th>
+                  <th>{t('common.date')}</th>
+                  <th className="num">{t('speedtest.download')}</th>
+                  <th className="num">{t('speedtest.upload')}</th>
                   <th className="num">Ping</th>
                   <th className="num">Jitter</th>
-                  <th className="num">Lancement</th>
+                  <th className="num">{t('speedtest.startedBy')}</th>
                 </tr>
               </thead>
               <tbody>
                 {[...history].reverse().slice(0, 15).map((h) => (
                   <tr key={h.timestamp}>
                     <td className="cell-main whitespace-nowrap text-fg-2">
-                      {new Date(h.timestamp).toLocaleString('fr-FR')}
+                      {new Date(h.timestamp).toLocaleString(locale())}
                     </td>
                     <td className="num font-semibold">
-                      <span className="hidden font-normal text-fg-2 narrow:inline">Download </span>
+                      <span className="hidden font-normal text-fg-2 narrow:inline">{t('speedtest.download')}{' '}</span>
                       {h.downloadMbps.toFixed(1)} Mbps
                     </td>
                     <td className="num font-semibold">
-                      <span className="hidden font-normal text-fg-2 narrow:inline">Upload </span>
+                      <span className="hidden font-normal text-fg-2 narrow:inline">{t('speedtest.upload')}{' '}</span>
                       {h.uploadMbps.toFixed(1)} Mbps
                     </td>
                     <td className="num text-fg-2">
@@ -360,7 +363,7 @@ export function SpeedtestPage({ navigate }: SpeedtestPageProps) {
                       <span className="hidden font-normal text-fg-2 narrow:inline">Jitter </span>
                       {h.jitterMs.toFixed(1)} ms
                     </td>
-                    <td className="cell-end num text-fg-2">{h.trigger === 'scheduled' ? 'Planifié' : 'Manuel'}</td>
+                    <td className="cell-end num text-fg-2">{h.trigger === 'scheduled' ? t('speedtest.scheduled') : t('speedtest.manualTrigger')}</td>
                   </tr>
                 ))}
               </tbody>

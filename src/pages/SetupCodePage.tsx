@@ -2,9 +2,10 @@ import type { InputHTMLAttributes } from 'react';
 import { AccessCard } from '../components/AccessCard';
 import { Button, Field } from '../components/ui';
 import { getConfiguredOrigin } from '../lib/apiService';
+import { t } from '../lib/i18n';
 
 const SHOW_CODE_COMMAND = import.meta.env.DEV
-  ? 'cat Linux-Monitor-API/bin/Debug/net8.0/data/setup-code' // API lancée avec « dotnet run »
+  ? 'cat Linux-Monitor-API/bin/Debug/net11.0/data/setup-code' // API lancée avec « dotnet run »
   : 'sudo cat /opt/linux-monitor/data/setup-code';
 
 interface SetupCodePageProps {
@@ -18,19 +19,17 @@ interface SetupCodePageProps {
  * origine API personnalisée, ou quand l'onglet était déjà ouvert pendant la mise à jour.
  */
 export function SetupCodePage({ createAccount }: SetupCodePageProps) {
-  const title = createAccount ? 'Créez votre mot de passe' : "Code d'installation";
-  const subtitle = createAccount
-    ? 'La connexion au panel est maintenant obligatoire. Vos réglages sont conservés.'
-    : "Ce panel n'a pas encore de mot de passe.";
+  const title = createAccount ? t('setupCode.createYourPassword') : t('setupCode.setupCode');
+  const subtitle = createAccount ? t('setupCode.loggingInToThePanel') : t('setupCode.thisPanelDoesNotHave');
 
   // Le code ouvre l'assistant avec un cookie, valable uniquement à l'adresse de l'API
   const origin = getConfiguredOrigin();
   if (origin) {
     return (
       <AccessCard title={title} subtitle={subtitle}>
-        <p>Terminez l&apos;installation directement sur ce serveur :</p>
+        <p>{t('setupCode.finishTheSetupDirectlyOn')}</p>
         <a href={origin} className="btn btn-primary mt-4 h-auto min-h-10 w-full whitespace-normal break-all py-2">
-          Ouvrir {origin}
+          {t('setupCode.open', { origin })}
         </a>
       </AccessCard>
     );
@@ -38,13 +37,13 @@ export function SetupCodePage({ createAccount }: SetupCodePageProps) {
 
   return (
     <AccessCard title={title} subtitle={subtitle}>
-      <p>Lancez cette commande sur le serveur, puis recopiez le code affiché :</p>
+      <p>{t('setupCode.runThisCommandOnThe')}</p>
       <code className="log mt-2.5 block select-all break-all px-3.5 py-3 text-fg">{SHOW_CODE_COMMAND}</code>
 
       {/* Formulaire classique : l'API répond par une redirection, ou par sa propre page s'il y a une erreur */}
       <form method="post" action="/api/setup/unlock" className="mt-6 space-y-5">
         <TextField
-          label="Code d'installation"
+          label={t('setupCode.setupCode')}
           name="code"
           placeholder="XXXX-XXXX-XXXX"
           autoComplete="off"
@@ -55,7 +54,7 @@ export function SetupCodePage({ createAccount }: SetupCodePageProps) {
         {createAccount && (
           <>
             <TextField
-              label="Nom d'utilisateur"
+              label={t('common.username')}
               name="username"
               defaultValue="admin"
               minLength={2}
@@ -63,15 +62,15 @@ export function SetupCodePage({ createAccount }: SetupCodePageProps) {
               autoComplete="username"
             />
             <TextField
-              label="Mot de passe"
-              hint="8 caractères au minimum"
+              label={t('common.password')}
+              hint={t('common.atLeast8Characters')}
               name="password"
               type="password"
               minLength={8}
               autoComplete="new-password"
             />
             <TextField
-              label="Confirmez le mot de passe"
+              label={t('setupCode.confirmThePassword')}
               name="passwordConfirm"
               type="password"
               minLength={8}
@@ -81,7 +80,7 @@ export function SetupCodePage({ createAccount }: SetupCodePageProps) {
         )}
 
         <Button type="submit" variant="primary" className="h-10 w-full">
-          {createAccount ? 'Créer le mot de passe' : "Ouvrir l'assistant"}
+          {createAccount ? t('setupCode.createThePassword') : t('setupCode.openTheAssistant')}
         </Button>
       </form>
     </AccessCard>

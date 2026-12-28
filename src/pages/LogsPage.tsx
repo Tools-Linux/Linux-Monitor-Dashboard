@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, ShieldAlert, Trash2 } from 'lucide-react';
-import { count } from '../lib/format';
 import { getLogsSnapshot, getWsUrl } from '../lib/apiService';
+import { t } from '../lib/i18n';
 import { filterLogs, toLogLines, type LogFilter, type LogLine } from '../lib/logs';
 import { useMonitor } from '../lib/MonitorContext';
 import { LogRows, LogToolbar } from '../components/LogList';
@@ -105,8 +105,8 @@ export function LogsPage() {
   return (
     <>
       {accessDenied && (
-        <Notice band tone="warn" icon={ShieldAlert} title="Accès aux journaux bloqué">
-          Ce node distant est en mode Lecture seule strict. Passez-le en Contrôle complet pour consulter ses journaux.
+        <Notice band tone="warn" icon={ShieldAlert} title={t('logs.accessToLogsBlocked')}>
+          {t('logs.thisRemoteNodeIsIn')}
         </Notice>
       )}
       <div>
@@ -117,22 +117,22 @@ export function LogsPage() {
           onQuery={setQuery}
           summary={
             <>
-              {count(lines.length, 'entrée')}, {paused ? 'flux en pause' : 'flux en direct'}
-              {source && ` · source : ${source}`}
+              {t('common.entry', { count: lines.length })}, {paused ? t('common.streamPaused') : t('common.liveStream')}
+              {source && ` ${t('common.source', { source })}`}
             </>
           }
           actions={
             <>
               <Button icon={paused ? Play : Pause} aria-pressed={paused} onClick={() => setPaused((p) => !p)}>
-                {paused ? 'Reprendre' : 'Pause'}
+                {paused ? t('common.resume') : t('common.pause')}
               </Button>
-              <IconButton icon={Trash2} label="Vider la vue" onClick={() => setLogs([])} />
+              <IconButton icon={Trash2} label={t('logs.clearTheView')} onClick={() => setLogs([])} />
             </>
           }
         />
         <LogRows
           lines={lines}
-          empty={logs.length === 0 ? 'En attente des journaux système…' : 'Aucune entrée ne correspond.'}
+          empty={logs.length === 0 ? t('logs.waitingForSystemLogs') : t('common.noMatchingEntries')}
         />
       </div>
     </>

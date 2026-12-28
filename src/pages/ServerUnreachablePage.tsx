@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Loader2 } from 'lucide-react';
 import { AccessCard } from '../components/AccessCard';
+import { t } from '../lib/i18n';
 import { useMonitor } from '../lib/MonitorContext';
 
 const RETRY_MS = 3000;
@@ -25,14 +26,10 @@ export function ServerUnreachablePage() {
   }, [refreshAuth]);
 
   return (
-    <AccessCard
-      down
-      title="Serveur injoignable"
-      subtitle="L'API de Linux-Monitor ne répond pas. Elle redémarre peut-être, ou est en maintenance."
-    >
+    <AccessCard down title={t('login.serverUnreachable')} subtitle={t('login.theLinuxMonitorApiIs')}>
       <p className="flex items-center gap-2.5" role="status">
         <Loader2 size={16} className="animate-spin text-fg-2" />
-        Nouvelle tentative automatique…
+        {t('login.retryingAutomatically')}
       </p>
     </AccessCard>
   );

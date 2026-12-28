@@ -172,34 +172,80 @@
 
       <div id="status-badge" class="badge" role="status">
         <span class="dot"></span>
-        <span id="badge-text">Maintenance en cours</span>
+        <span id="badge-text" data-text="badge">Maintenance en cours</span>
       </div>
 
-      <h1 id="headline">On revient très vite</h1>
-      <p>
+      <h1 id="headline" data-text="headline">On revient très vite</h1>
+      <p data-text="description">
         Linux-Monitor est arrêté le temps d'une maintenance ou d'une mise à jour. Vos données, vos réglages et vos
         historiques ne sont pas touchés.
       </p>
 
       <div class="status-row">
-        <span id="check-label">Vérification automatique active</span>
+        <span id="check-label" data-text="autoCheck">Vérification automatique active</span>
         <span id="countdown">8s</span>
       </div>
       <div class="bar-track">
         <div id="bar-fill" class="bar-fill"></div>
       </div>
 
-      <button id="retry-btn" class="btn" type="button">Vérifier maintenant</button>
+      <button id="retry-btn" class="btn" type="button" data-text="retry">Vérifier maintenant</button>
     </div>
 
     <div class="footer">
-      <span>Tools-Linux, supervision de serveurs</span>
-      <span id="ver-info">HTTP 503 · Mode maintenance</span>
+      <span data-text="footer">Tools-Linux, supervision de serveurs</span>
+      <span id="ver-info" data-text="mode">HTTP 503 · Mode maintenance</span>
     </div>
   </main>
 
   <script>
     (function () {
+      const TEXTS = {
+        fr: {
+          badge: 'Maintenance en cours',
+          headline: 'On revient très vite',
+          description: "Linux-Monitor est arrêté le temps d'une maintenance ou d'une mise à jour. Vos données, vos réglages et vos historiques ne sont pas touchés.",
+          autoCheck: 'Vérification automatique active',
+          retry: 'Vérifier maintenant',
+          footer: 'Tools-Linux, supervision de serveurs',
+          mode: 'HTTP 503 · Mode maintenance',
+          checking: 'Vérification du serveur…',
+          online: 'Serveur de retour en ligne',
+          redirecting: 'Redirection en cours…',
+          done: 'Maintenance terminée ! Rechargement du panel…',
+        },
+        en: {
+          badge: 'Maintenance in progress',
+          headline: 'Back very soon',
+          description: 'Linux-Monitor is stopped for maintenance or an update. Your data, settings and history are not affected.',
+          autoCheck: 'Automatic check is on',
+          retry: 'Check now',
+          footer: 'Tools-Linux, server monitoring',
+          mode: 'HTTP 503 · Maintenance mode',
+          checking: 'Checking the server…',
+          online: 'Server back online',
+          redirecting: 'Redirecting…',
+          done: 'Maintenance finished! Reloading the panel…',
+        },
+      };
+
+      let saved = null;
+      try {
+        saved = localStorage.getItem('linux-monitor-language');
+      } catch (_) {
+        // ignore
+      }
+      const language =
+        [saved || ''].concat(navigator.languages)
+          .map(function (tag) { return tag.split('-')[0]; })
+          .find(function (id) { return Object.hasOwn(TEXTS, id); }) || 'en';
+      const text = TEXTS[language];
+      document.documentElement.lang = language;
+      document.title = text.badge + ' — Linux-Monitor';
+      document.querySelectorAll('[data-text]').forEach(function (element) {
+        element.textContent = text[element.dataset.text];
+      });
+
       const INTERVAL = 8;
       let remaining = INTERVAL;
       let checking = false;
@@ -226,14 +272,14 @@
         if (checking) return;
         checking = true;
         retryBtn.disabled = true;
-        checkLabel.textContent = 'Vérification du serveur…';
+        checkLabel.textContent = text.checking;
         try {
           const res = await fetch('/api/auth/status', { cache: 'no-store', credentials: 'same-origin' });
           if (res.status !== 503) {
             badge.classList.add('online');
-            badgeText.textContent = 'Serveur de retour en ligne';
-            headline.textContent = 'Redirection en cours…';
-            checkLabel.textContent = 'Maintenance terminée ! Rechargement du panel…';
+            badgeText.textContent = text.online;
+            headline.textContent = text.redirecting;
+            checkLabel.textContent = text.done;
             countdown.textContent = 'OK';
             barFill.style.width = '100%';
             setTimeout(function () { window.location.reload(); }, 900);
@@ -245,7 +291,7 @@
         checking = false;
         retryBtn.disabled = false;
         remaining = INTERVAL;
-        checkLabel.textContent = 'Vérification automatique active';
+        checkLabel.textContent = text.autoCheck;
       }
 
       retryBtn.addEventListener('click', function () {

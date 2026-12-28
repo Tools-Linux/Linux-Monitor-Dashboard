@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { t } from '../lib/i18n';
 import { HUE_BG, usageHue, type Hue } from '../lib/palette';
 
 const clampPct = (value: number) => (Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0);
@@ -81,7 +82,7 @@ export function CoreBars({
     <div className={`flex items-stretch ${cores.length > 32 ? 'gap-px' : 'gap-1 sm:gap-1.5'} ${className}`}>
       {cores.map((c, i) => {
         const v = clampPct(c.usage);
-        const text = `Cœur ${i} : ${v.toFixed(1)}%${c.freqGHz ? `, ${c.freqGHz.toFixed(2)} GHz` : ''}`;
+        const text = t('cpu.core', { i, v: v.toFixed(1), freqGHz: c.freqGHz ? `, ${c.freqGHz.toFixed(2)} GHz` : '' });
         return (
           <div key={c.core} title={text} className="flex min-w-0 max-w-11 flex-1 flex-col gap-1.5">
             <div

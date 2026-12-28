@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { PANEL_VERSION } from '../lib/apiService';
+import { t } from '../lib/i18n';
 import { useMonitor } from '../lib/MonitorContext';
+import { LanguageSelect } from './LanguageSelect';
 
 interface AccessCardProps {
   title: string;
@@ -18,7 +20,10 @@ export function AccessCard({ title, subtitle, down, children }: AccessCardProps)
 
       <main className="w-full max-w-[25rem] animate-enter rounded-2xl border border-line-strong bg-sheet shadow-pop">
         <div className="p-6 sm:p-8">
-          <img src="/logo-icon-dark.png" alt="Tools-Linux" className="-ml-2 h-14 w-14" />
+          <div className="flex items-start justify-between">
+            <img src="/logo-icon-dark.png" alt="Tools-Linux" className="-ml-2 h-14 w-14" />
+            <LanguageSelect className="w-32" />
+          </div>
           <h1 className="mt-5 text-2xl font-semibold">{title}</h1>
           <p className="mt-1 text-fg-2">{subtitle}</p>
           <div className="mt-7">{children}</div>
@@ -43,9 +48,9 @@ export function AccessCard({ title, subtitle, down, children }: AccessCardProps)
           {/* Origine API personnalisée : montrer à quel serveur part le mot de passe, et pouvoir en sortir */}
           {settings.apiOrigin && (
             <p className="mt-1.5">
-              Serveur : <span className="break-all font-mono text-fg">{settings.apiOrigin}</span>
+              {t('login.server')} <span className="break-all font-mono text-fg">{settings.apiOrigin}</span>
               <button type="button" onClick={() => updateSettings({ apiOrigin: '' })} className="link mt-0.5 block">
-                Revenir à l&apos;adresse par défaut
+                {t('login.backToTheDefaultAddress')}
               </button>
             </p>
           )}

@@ -1,4 +1,5 @@
 import type { Level } from './format';
+import { t } from './i18n';
 import { useMonitor } from './MonitorContext';
 
 export function useServerStatus(): {
@@ -10,9 +11,9 @@ export function useServerStatus(): {
   const load = cpu?.load ?? [0, 0, 0];
   const cores = cpu?.core || 4;
 
-  if (status === 'connecting') return { tone: 'off', label: 'Connexion…', load };
-  if (status !== 'connected') return { tone: 'crit', label: 'Hors ligne', load };
-  if (load[0] > cores * 1.2) return { tone: 'crit', label: 'Critique', load };
-  if (load[0] > cores * 0.75) return { tone: 'warn', label: 'Charge élevée', load };
-  return { tone: 'ok', label: 'Opérationnel', load };
+  if (status === 'connecting') return { tone: 'off', label: t('common.connecting'), load };
+  if (status !== 'connected') return { tone: 'crit', label: t('common.offline'), load };
+  if (load[0] > cores * 1.2) return { tone: 'crit', label: t('common.critical'), load };
+  if (load[0] > cores * 0.75) return { tone: 'warn', label: t('shell.highLoad'), load };
+  return { tone: 'ok', label: t('shell.operational'), load };
 }

@@ -6,8 +6,10 @@ import { OsLogo } from '../components/OsLogo';
 import { ServerGauges } from '../components/ServerGauges';
 import { Button, Rate, Segmented, Select, Status, Tag } from '../components/ui';
 import { getNodes, type NodeSummary } from '../lib/apiService';
-import { count, fmtBytes, fmtMbps, fmtUptime, splitUnit, type Level, usageLevel } from '../lib/format';
+import { fmtBytes, fmtMbps, fmtUptime, splitUnit, type Level, usageLevel } from '../lib/format';
 import { liveLabels } from '../lib/history';
+import { apiText } from '../lib/apiText';
+import { locale, t, useT } from '../lib/i18n';
 import { useMonitor } from '../lib/MonitorContext';
 import { nodeState } from '../lib/nodes';
 import { hue, LEVEL_INK, type Hue } from '../lib/palette';
@@ -112,13 +114,13 @@ export function NocScreenPage({ onExit }: NocScreenPageProps) {
             </div>
             <p className="mt-0.5 flex flex-wrap gap-x-5 text-sm text-fg-2">
               <span>
-                {headerSnap.cpu?.os || 'Linux'}, noyau {headerSnap.cpu?.kernel || '—'}
+                {t('noc.kernel', { os: headerSnap.cpu?.os || 'Linux', kernel: headerSnap.cpu?.kernel || '—' })}
               </span>
-              <span title="Charge moyenne sur 1, 5 et 15 minutes">
-                Charge {headerSnap.load.map((value) => value.toFixed(2)).join('  ')}
+              <span title={t('common.loadAverageOver15')}>
+                {t('noc.load', { load: headerSnap.load.map((value) => value.toFixed(2)).join('  ') })}
               </span>
               {headerSnap.info?.uptimeSeconds !== undefined && (
-                <span>Allumé depuis {fmtUptime(headerSnap.info.uptimeSeconds)}</span>
+                <span>{t('common.upFor', { uptimeSeconds: fmtUptime(headerSnap.info.uptimeSeconds) })}</span>
               )}
             </p>
           </div>
@@ -126,25 +128,25 @@ export function NocScreenPage({ onExit }: NocScreenPageProps) {
 
         <div className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-3 sm:w-auto">
           <Select
-            aria-label="Fréquence d'actualisation"
+            aria-label={t('noc.refreshRate')}
             className="w-36"
             value={refreshSec}
             onChange={(e) => setRefreshSec(Number(e.target.value) as RefreshRateSec)}
           >
-            <option value={2}>Actu : 2 s</option>
-            <option value={5}>Actu : 5 s</option>
-            <option value={10}>Actu : 10 s</option>
-            <option value={30}>Actu : 30 s</option>
-            <option value={0}>En pause</option>
+            <option value={2}>{t('noc.refreshEvery', { seconds: 2 })}</option>
+            <option value={5}>{t('noc.refreshEvery', { seconds: 5 })}</option>
+            <option value={10}>{t('noc.refreshEvery', { seconds: 10 })}</option>
+            <option value={30}>{t('noc.refreshEvery', { seconds: 30 })}</option>
+            <option value={0}>{t('noc.paused')}</option>
           </Select>
           {nocView === 'single' && probedNodes.length > 0 && (
             <Select
-              aria-label="Serveur affiché"
+              aria-label={t('common.displayedServer')}
               className="w-full sm:w-52"
               value={activeNodeId ?? 'local'}
               onChange={(e) => selectNode(e.target.value === 'local' ? null : e.target.value)}
             >
-              <option value="local">Serveur local (Master)</option>
+              <option value="local">{t('common.localServerMaster')}</option>
               {probedNodes.map((n) => (
                 <option key={n.id} value={n.id}>
                   {n.name} ({n.group})
@@ -153,7 +155,7 @@ export function NocScreenPage({ onExit }: NocScreenPageProps) {
             </Select>
           )}
           <Segmented<NocView>
-            label="Vue de l'écran"
+            label={t('noc.screenView')}
             value={nocView}
             onChange={setNocView}
             options={[
@@ -161,7 +163,7 @@ export function NocScreenPage({ onExit }: NocScreenPageProps) {
                 value: 'single',
                 label: (
                   <>
-                    <Monitor size={14} /> Un serveur
+                    <Monitor size={14} /> {t('noc.oneServer')}
                   </>
                 ),
               },
@@ -169,7 +171,7 @@ export function NocScreenPage({ onExit }: NocScreenPageProps) {
                 value: 'wall',
                 label: (
                   <>
-                    <LayoutGrid size={14} /> Tous
+                    <LayoutGrid size={14} /> {t('common.all')}
                   </>
                 ),
                 count: probedNodes.length + 1,
@@ -177,8 +179,8 @@ export function NocScreenPage({ onExit }: NocScreenPageProps) {
             ]}
           />
           <Clock />
-          <Button icon={Minimize2} onClick={onExit} title="Quitter l'écran mural (Échap)">
-            Quitter
+          <Button icon={Minimize2} onClick={onExit} title={t('noc.leaveTheWallScreenEsc')}>
+            {t('noc.exit')}
           </Button>
         </div>
       </header>
@@ -201,10 +203,10 @@ function Clock() {
   return (
     <div className="whitespace-nowrap sm:text-right">
       <p className="figure text-2xl">
-        {now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+        {now.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
       </p>
       <p className="text-sm text-fg-2">
-        {now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
+        {now.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })}
       </p>
     </div>
   );
@@ -274,42 +276,57 @@ function SingleView({
 
   const failedServices = useMemo(() => (services?.list ?? []).filter((s) => s.state === 'failed'), [services]);
   const topProcs = useMemo(() => (processes?.processes ?? []).slice(0, 5), [processes]);
-  const perfLabels = useMemo(() => liveLabels(cpuHistory.length), [cpuHistory.length]);
-  const netLabels = useMemo(() => liveLabels(netRxHistory.length), [netRxHistory.length]);
+  const t = useT();
+  const perfLabels = useMemo(() => liveLabels(t, cpuHistory.length), [t, cpuHistory.length]);
+  const netLabels = useMemo(() => liveLabels(t, netRxHistory.length), [t, netRxHistory.length]);
   const onlineNodes = nodes.filter((n) => n.status === 'online').length;
 
   return (
     <>
       <div className="cells sm:grid-cols-2 xl:grid-cols-4">
         <WallFigure
-          label="Processeur"
+          label={t('common.processor')}
           note={cpu?.tempCpu != null && `${cpu.tempCpu.toFixed(0)}°C`}
           percent={cpu?.usage}
           hue="cpu"
-          sub={`${count(cpu?.core ?? 0, 'cœur')}, ${cpu?.processes ?? 0} processus, ${cpu?.name || 'CPU'}`}
+          sub={t('noc.processes', {
+            core: t('common.core', { count: cpu?.core ?? 0 }),
+            processes: cpu?.processes ?? 0,
+            name: cpu?.name || 'CPU',
+          })}
         />
         <WallFigure
-          label="Mémoire RAM"
+          label={t('common.ram')}
           note={memory && `Swap ${(memory.swapUsage ?? 0).toFixed(0)}%`}
           percent={memory?.usage}
           hue="mem"
           sub={
             memory
-              ? `${fmtBytes(memory.usedGb)} sur ${fmtBytes(memory.totalGb)}, ${fmtBytes(memory.freeGb)} libres`
+              ? t('noc.ofFree', {
+                  usedGb: fmtBytes(memory.usedGb),
+                  totalGb: fmtBytes(memory.totalGb),
+                  freeGb: fmtBytes(memory.freeGb),
+                })
               : '—'
           }
         />
         <WallFigure
-          label="Stockage"
-          note={count(disk?.disks.length ?? 0, 'volume')}
+          label={t('common.storage')}
+          note={t('noc.volume', { count: disk?.disks.length ?? 0 })}
           percent={disk?.usage}
           hue="disk"
           sub={
-            disk ? `${fmtBytes(disk.usedGb)} sur ${fmtBytes(disk.totalGb)}, ${fmtBytes(disk.freeGb)} libres` : '—'
+            disk
+              ? t('noc.ofFree', {
+                  usedGb: fmtBytes(disk.usedGb),
+                  totalGb: fmtBytes(disk.totalGb),
+                  freeGb: fmtBytes(disk.freeGb),
+                })
+              : '—'
           }
         />
         <div className="gutter flex flex-col py-5">
-          <p className="text-fg-2">Réseau, toutes interfaces actives</p>
+          <p className="text-fg-2">{t('noc.networkAllActiveInterfaces')}</p>
           <div className="mt-auto space-y-4 pt-3">
             <NetworkRate dir="in" mbps={totalRxMbps} />
             <NetworkRate dir="out" mbps={totalTxMbps} />
@@ -318,7 +335,7 @@ function SingleView({
       </div>
 
       <div className="cells flex-1 lg:grid-cols-2">
-        <LiveChart title="Processeur et mémoire">
+        <LiveChart title={t('noc.processorAndMemory')}>
           <InteractiveChart
             bleed
             height="fill"
@@ -331,15 +348,15 @@ function SingleView({
             ]}
           />
         </LiveChart>
-        <LiveChart title="Débit réseau">
+        <LiveChart title={t('noc.networkThroughput')}>
           <InteractiveChart
             bleed
             height="fill"
             labels={netLabels}
             unit=" Mbps"
             series={[
-              { id: 'rx', label: 'Reçu', color: hue('net'), values: netRxHistory },
-              { id: 'tx', label: 'Émis', color: hue('alt'), values: netTxHistory, fill: false },
+              { id: 'rx', label: t('common.received'), color: hue('net'), values: netRxHistory },
+              { id: 'tx', label: t('common.sent'), color: hue('alt'), values: netTxHistory, fill: false },
             ]}
           />
         </LiveChart>
@@ -347,7 +364,7 @@ function SingleView({
 
       <div className="cells lg:grid-cols-3">
         {nodes.length > 0 ? (
-          <Panel title="Nodes" aside={`${onlineNodes} sur ${nodes.length} en ligne`} more={nodes.length - 5}>
+          <Panel title="Nodes" aside={t('noc.ofOnline', { onlineNodes, nodes: nodes.length })} more={nodes.length - 5}>
             {nodes.slice(0, 5).map((n) => {
               const { tone, label } = nodeState(n);
               return (
@@ -374,7 +391,7 @@ function SingleView({
             })}
           </Panel>
         ) : (
-          <Panel title="Processus les plus gourmands">
+          <Panel title={t('common.topProcesses')}>
             {topProcs.map((p) => (
               <li key={p.pid} className="flex items-baseline justify-between gap-4 py-1.5">
                 <span className="truncate font-mono text-sm">{p.command}</span>
@@ -387,10 +404,10 @@ function SingleView({
         )}
 
         <Panel
-          title="Services"
-          aside={services ? `${services.active} actifs sur ${services.total}` : '—'}
+          title={t('common.services')}
+          aside={services ? t('noc.activeOutOf', { active: services.active, total: services.total }) : '—'}
           more={failedServices.length - 5}
-          calm="Aucun service en échec."
+          calm={t('noc.noFailedServices')}
         >
           {failedServices.slice(0, 5).map((s) => (
             <li key={s.name} className="flex items-center justify-between gap-4 py-1.5">
@@ -398,16 +415,16 @@ function SingleView({
                 <XCircle size={16} className="shrink-0 text-crit" />
                 <span className="truncate font-mono text-sm">{s.name}</span>
               </span>
-              <Tag tone="crit">En échec</Tag>
+              <Tag tone="crit">{t('common.failed')}</Tag>
             </li>
           ))}
         </Panel>
 
         <Panel
-          title="Alertes"
+          title={t('common.alerts')}
           aside={String(alerts.length)}
           more={alerts.length - 4}
-          calm="Tous les indicateurs sont sous leurs seuils."
+          calm={t('common.allIndicatorsAreBelowTheir')}
         >
           {alerts.slice(0, 4).map((a) => (
             <li key={a.id} className="flex gap-2.5 py-1.5">
@@ -468,7 +485,7 @@ function NetworkRate({ dir, mbps }: { dir: 'in' | 'out'; mbps: number }) {
       </p>
       <p className="mt-1.5 flex items-center gap-2 text-sm text-fg-2">
         <span className={`h-[3px] w-3.5 rounded-full ${dir === 'in' ? 'bg-net' : 'bg-alt'}`} />
-        <Rate dir={dir}>{dir === 'in' ? 'reçus' : 'émis'}</Rate>
+        <Rate dir={dir}>{dir === 'in' ? t('noc.received') : t('noc.sent')}</Rate>
       </p>
     </div>
   );
@@ -510,11 +527,7 @@ function Panel({
       ) : (
         <ul>{children}</ul>
       )}
-      {more > 0 && (
-        <p className="mt-1.5 text-sm text-fg-2">
-          et {more} {more > 1 ? 'autres' : 'autre'}
-        </p>
-      )}
+      {more > 0 && <p className="mt-1.5 text-sm text-fg-2">{t('noc.andMore', { count: more })}</p>}
     </section>
   );
 }
@@ -558,19 +571,23 @@ function WallView({
   return (
     <>
       <div className="cells grid-cols-2 lg:grid-cols-4">
-        <Total label="Serveurs supervisés" value={nodes.length + 1} />
-        <Total label="En ligne" value={(masterOnline ? 1 : 0) + nodes.length - offline} />
-        <Total label="Hors ligne" value={offline} tone={offline > 0 ? 'crit' : 'ok'} />
-        <Total label="Alertes du serveur affiché" value={alerts.length} tone={alerts.length > 0 ? 'warn' : 'ok'} />
+        <Total label={t('noc.monitoredServers')} value={nodes.length + 1} />
+        <Total label={t('common.online')} value={(masterOnline ? 1 : 0) + nodes.length - offline} />
+        <Total label={t('common.offline')} value={offline} tone={offline > 0 ? 'crit' : 'ok'} />
+        <Total
+          label={t('noc.alertsOfTheDisplayedServer')}
+          value={alerts.length}
+          tone={alerts.length > 0 ? 'warn' : 'ok'}
+        />
       </div>
 
       <div className="cells cells-open flex-1 auto-rows-fr md:grid-cols-2 xl:grid-cols-3">
         <WallServer
           name={(masterShown && cpu?.host) || 'Serveur local'}
           tag="Master"
-          system={(masterShown && cpu?.os) || 'Machine qui héberge ce panel'}
+          system={(masterShown && cpu?.os) || t('common.machineHostingThisPanel')}
           tone={masterOnline ? 'ok' : 'warn'}
-          state={masterOnline ? 'En ligne' : 'Connexion…'}
+          state={masterOnline ? t('common.online') : t('common.connecting')}
           footer={
             masterShown ? (
               <span className="flex gap-4">
@@ -586,7 +603,7 @@ function WallView({
           {masterShown ? (
             <ServerGauges large cpu={cpu?.usage} memory={memory?.usage} disk={disk?.usage} />
           ) : (
-            <p className="text-fg-2">Ses mesures reviennent quand vous l&apos;affichez.</p>
+            <p className="text-fg-2">{t('common.itsReadingsComeBackWhen')}</p>
           )}
         </WallServer>
 
@@ -612,7 +629,7 @@ function WallView({
                     size={18}
                     className={`mt-[3px] shrink-0 ${tone === 'warn' ? 'text-warn' : 'text-crit'}`}
                   />
-                  {n.error || 'Serveur injoignable.'}
+                  {apiText(n, 'error') || t('noc.serverUnreachableDot')}
                 </p>
               )}
             </WallServer>
@@ -673,7 +690,7 @@ function WallServer({
           {footer}
           {onOpen && (
             <Button small variant="ghost" onClick={onOpen} className="-mr-2.5">
-              Agrandir <ArrowRight size={14} />
+              {t('noc.enlarge')} <ArrowRight size={14} />
             </Button>
           )}
         </div>

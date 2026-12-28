@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { t } from '../lib/i18n';
 import type { LogFilter, LogLevel, LogLine } from '../lib/logs';
 import { SearchInput, Segmented, type Tone } from './ui';
 
@@ -23,11 +24,11 @@ export function LogToolbar({ filter, onFilter, query, onQuery, summary, actions,
   return (
     <div className="gutter sticky top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-line bg-sheet/95 py-3.5 backdrop-blur">
       <Segmented
-        label="Niveau"
+        label={t('logs.level')}
         value={filter}
         onChange={onFilter}
         options={[
-          { value: 'all', label: 'Tous' },
+          { value: 'all', label: t('common.all') },
           ...(Object.keys(LEVEL) as LogLevel[]).map((l) => ({ value: l, label: LEVEL[l].label, tone: LEVEL[l].tone })),
         ]}
       />
@@ -41,10 +42,10 @@ export function LogToolbar({ filter, onFilter, query, onQuery, summary, actions,
       <div className="ml-auto flex max-w-full flex-1 items-center justify-end gap-2 sm:flex-none">
         <SearchInput
           className="min-w-0 flex-1 sm:w-64 sm:flex-none"
-          label="Filtrer les journaux"
+          label={t('logs.filterLogs')}
           value={query}
           onChange={onQuery}
-          placeholder="Filtrer les journaux…"
+          placeholder={t('logs.filterLogs2')}
         />
         {actions}
       </div>

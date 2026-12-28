@@ -23,7 +23,9 @@ import {
   withoutRule,
   withRule,
 } from '../lib/firewall';
-import { count } from '../lib/format';
+import { apiText } from '../lib/apiText';
+import { t } from '../lib/i18n';
+import { Trans } from '../components/Trans';
 import {
   Band,
   Button,
@@ -41,19 +43,27 @@ import {
   Tag,
 } from '../components/ui';
 
-const ACTIONS: Record<FirewallAction, { choice: string; state: string; hint: string }> = {
-  allow: { choice: 'Autoriser', state: 'Autorisé', hint: 'Laisse passer les connexions.' },
+const getActions = (): Record<FirewallAction, { choice: string; state: string; hint: string }> => ({
+  allow: { choice: t('firewall.allow'), state: t('firewall.allowed'), hint: t('firewall.letsConnectionsThrough') },
   limit: {
-    choice: 'Limiter',
-    state: 'Limité',
-    hint: 'Laisse passer, mais bloque une adresse qui se connecte 6 fois ou plus en 30 secondes. Utile pour SSH.',
+    choice: t('firewall.limit'),
+    state: t('firewall.limited'),
+    hint: t('firewall.letsConnectionsThroughButBlocks'),
   },
-  deny: { choice: 'Bloquer', state: 'Bloqué', hint: "Ignore les connexions sans répondre à l'expéditeur." },
-  reject: { choice: 'Rejeter', state: 'Rejeté', hint: "Refuse les connexions et prévient l'expéditeur." },
-};
+  deny: {
+    choice: t('firewall.block'),
+    state: t('firewall.blocked'),
+    hint: t('firewall.ignoresConnectionsWithoutReplyingTo'),
+  },
+  reject: {
+    choice: t('firewall.reject'),
+    state: t('firewall.rejected'),
+    hint: t('firewall.refusesConnectionsAndTellsThe'),
+  },
+});
 
 const FAMILY = { both: 'IPv4 + IPv6', v4: 'IPv4', v6: 'IPv6' };
-const DIRECTION = { in: '', out: 'Sortant', forward: 'Routé' };
+const getDirection = () => ({ in: '', out: t('firewall.outgoing'), forward: t('firewall.routed') });
 
 type Dialog =
   | { kind: 'form'; rule: FirewallRule | null }
@@ -61,12 +71,12 @@ type Dialog =
   | { kind: 'toggle' };
 
 function sourceLabel(rule: FirewallRule) {
-  return rule.source ?? 'Toutes les adresses';
+  return rule.source ?? t('firewall.allAddresses');
 }
 
 function ruleLabel(rule: FirewallRule) {
   const protocol = rule.protocol === 'any' ? '' : `/${rule.protocol}`;
-  return `${rule.port ? `port ${portLabel(rule)}` : 'tous les ports'}${protocol}`;
+  return `${rule.port ? `port ${portLabel(rule)}` : t('firewall.allPortsLower')}${protocol}`;
 }
 
 export function FirewallPage() {
@@ -82,7 +92,7 @@ export function FirewallPage() {
       setFw(await getFirewall());
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Impossible de lire le pare-feu.');
+      setError(err instanceof Error ? err.message : t('firewall.couldNotReadTheFirewall'));
     } finally {
       setLoading(false);
     }
@@ -103,15 +113,17 @@ export function FirewallPage() {
     await load();
   }
 
-  const refresh = <IconButton icon={RefreshCw} label="Actualiser" loading={loading} onClick={() => void load()} />;
+  const refresh = (
+    <IconButton icon={RefreshCw} label={t('common.refresh')} loading={loading} onClick={() => void load()} />
+  );
 
   if (!fw || (error && !fw.installed)) {
-    if (loading) return <Loading>Lecture du pare-feu…</Loading>;
+    if (loading) return <Loading>{t('firewall.readingTheFirewall')}</Loading>;
     return (
-      <Empty icon={BrickWall} title="Le pare-feu n'a pas pu être lu">
+      <Empty icon={BrickWall} title={t('firewall.theFirewallCouldNotBe')}>
         <p>{error}</p>
         <Button icon={RefreshCw} className="mt-5" onClick={() => void load()}>
-          Réessayer
+          {t('firewall.tryAgain')}
         </Button>
       </Empty>
     );
@@ -119,33 +131,32 @@ export function FirewallPage() {
 
   if (!fw.installed) {
     return (
-      <Empty icon={BrickWall} title="UFW n'est pas installé sur ce serveur">
+      <Empty icon={BrickWall} title={t('firewall.ufwIsNotInstalledOn')}>
         {fw.otherFirewall ? (
-          <p>
-            Ce serveur utilise {fw.otherFirewall}. Cette page ne gère que UFW : gardez
-            votre pare-feu actuel, deux pare-feu en même temps se gênent.
-          </p>
+          <p>{t('firewall.thisServerUsesThisPage', { otherFirewall: fw.otherFirewall })}</p>
         ) : (
           <p>
-            Sur Debian et Ubuntu, installez-le avec <code className="code">sudo apt install ufw</code>, puis actualisez
-            cette page.
+            <Trans
+              id="firewall.onDebianAndUbuntuInstall"
+              tags={{ code: (text) => <code className="code">{text}</code> }}
+            />
           </p>
         )}
         <Button icon={RefreshCw} loading={loading} className="mt-5" onClick={() => void load()}>
-          Actualiser
+          {t('common.refresh')}
         </Button>
       </Empty>
     );
   }
 
   const dialogProps = { fw, onClose: () => setDialog(null), onDone: handleDone, onFail: load };
-  const policySub = fw.active ? 'Quand aucune règle ne correspond' : "S'appliquera une fois UFW activé";
+  const policySub = fw.active ? t('firewall.whenNoRuleMatches') : t('firewall.willApplyOnceUfwIs');
 
   return (
     <>
       {error && (
         <Notice band tone="crit">
-          {error} Les règles affichées ne sont peut-être plus à jour.
+          {t('firewall.theRulesShownMayBe', { error })}
         </Notice>
       )}
       {feedback && (
@@ -156,20 +167,32 @@ export function FirewallPage() {
 
       <div className="cells sm:grid-cols-3">
         <Figure
-          label="Pare-feu UFW"
-          value={fw.active ? 'Actif' : 'Inactif'}
+          label={t('firewall.ufwFirewall')}
+          value={fw.active ? t('common.active') : t('common.inactive')}
           tone={fw.active ? 'ok' : 'warn'}
-          sub={fw.active ? fw.version && `Version ${fw.version}` : 'Aucune règle ne protège ce serveur'}
+          sub={
+            fw.active
+              ? fw.version && t('firewall.version', { version: fw.version })
+              : t('firewall.noRuleProtectsThisServer')
+          }
         />
-        <Figure label="Entrant par défaut" value={ACTIONS[fw.defaultIncoming].state} sub={policySub} />
-        <Figure label="Sortant par défaut" value={ACTIONS[fw.defaultOutgoing].state} sub={policySub} />
+        <Figure
+          label={t('firewall.incomingByDefault')}
+          value={getActions()[fw.defaultIncoming].state}
+          sub={policySub}
+        />
+        <Figure
+          label={t('firewall.outgoingByDefault')}
+          value={getActions()[fw.defaultOutgoing].state}
+          sub={policySub}
+        />
       </div>
 
       <Band
-        title="Règles"
+        title={t('common.rules')}
         hint={
           fw.rules.length > 0
-            ? `${count(fw.rules.length, 'règle')}. UFW applique la première qui correspond, de haut en bas.`
+            ? t('firewall.ufwAppliesTheFirstOne', { rules: t('firewall.rule', { count: fw.rules.length }) })
             : undefined
         }
         flush
@@ -178,30 +201,30 @@ export function FirewallPage() {
           <>
             {refresh}
             <Button icon={Power} disabled={loading} onClick={() => open({ kind: 'toggle' })}>
-              {fw.active ? 'Désactiver UFW' : 'Activer UFW'}
+              {fw.active ? t('firewall.disableUfw') : t('firewall.enableUfw')}
             </Button>
             <Button variant="primary" icon={Plus} disabled={loading} onClick={() => open({ kind: 'form', rule: null })}>
-              Ajouter une règle
+              {t('common.addARule')}
             </Button>
           </>
         }
       >
         {fw.rules.length === 0 ? (
-          <Empty icon={BrickWall} title="Aucune règle">
-            La politique par défaut s&apos;applique à toutes les connexions.
+          <Empty icon={BrickWall} title={t('firewall.noRules')}>
+            {t('firewall.theDefaultPolicyAppliesTo')}
           </Empty>
         ) : (
           <div className="tbl-fit">
             <table className="tbl tbl-stack">
               <thead>
                 <tr>
-                  <th>Port</th>
-                  <th>Action</th>
-                  <th>Source</th>
-                  <th>Version IP</th>
-                  <th>Commentaire</th>
+                  <th>{t('common.port')}</th>
+                  <th>{t('firewall.action')}</th>
+                  <th>{t('firewall.source')}</th>
+                  <th>{t('firewall.ipVersion')}</th>
+                  <th>{t('firewall.comment')}</th>
                   <th>
-                    <span className="sr-only">Modifier ou supprimer</span>
+                    <span className="sr-only">{t('firewall.editOrDelete')}</span>
                   </th>
                 </tr>
               </thead>
@@ -214,16 +237,16 @@ export function FirewallPage() {
                       {rule.app && <span className="ml-2 text-sm text-fg-2">{rule.app}</span>}
                     </td>
                     <td className="whitespace-nowrap">
-                      <Tag tone={rule.action === 'allow' ? 'ok' : 'neutral'}>{ACTIONS[rule.action].state}</Tag>
-                      {DIRECTION[rule.direction] && (
-                        <span className="ml-2 text-sm text-fg-2">{DIRECTION[rule.direction]}</span>
+                      <Tag tone={rule.action === 'allow' ? 'ok' : 'neutral'}>{getActions()[rule.action].state}</Tag>
+                      {getDirection()[rule.direction] && (
+                        <span className="ml-2 text-sm text-fg-2">{getDirection()[rule.direction]}</span>
                       )}
                     </td>
                     <td className="narrow:text-sm">
                       <span className={rule.source ? 'break-all font-mono text-sm' : 'text-fg-2'}>
                         {sourceLabel(rule)}
                       </span>
-                      {rule.condition && <p className="text-sm text-fg-2">{rule.condition}</p>}
+                      {rule.condition && <p className="text-sm text-fg-2">{apiText(rule, 'condition')}</p>}
                     </td>
                     <td className="whitespace-nowrap text-sm text-fg-2">{FAMILY[rule.family]}</td>
                     <td
@@ -236,7 +259,7 @@ export function FirewallPage() {
                         <IconButton
                           small
                           icon={Pencil}
-                          label={`Modifier la règle ${ruleLabel(rule)}`}
+                          label={t('firewall.editTheRule', { ruleLabel: ruleLabel(rule) })}
                           disabled={loading}
                           onClick={() => open({ kind: 'form', rule })}
                         />
@@ -244,7 +267,7 @@ export function FirewallPage() {
                       <IconButton
                         small
                         icon={Trash2}
-                        label={`Supprimer la règle ${ruleLabel(rule)}`}
+                        label={t('firewall.deleteTheRule', { ruleLabel: ruleLabel(rule) })}
                         disabled={loading}
                         onClick={() => open({ kind: 'delete', rule })}
                       />
@@ -325,7 +348,7 @@ function Guard({
   return (
     <>
       {guard.risky && (
-        <Notice tone="crit" className="mt-5" title="Vous risquez de perdre l'accès au serveur">
+        <Notice tone="crit" className="mt-5" title={t('firewall.youMayLoseAccessTo')}>
           <ul className="space-y-1">
             {guard.risks.map((risk) => (
               <li key={risk}>{risk}</li>
@@ -333,7 +356,11 @@ function Guard({
           </ul>
           {clientIp && (
             <p className="mt-1">
-              Vous êtes connecté depuis <span className="font-mono text-fg">{clientIp}</span>.
+              <Trans
+                id="firewall.youAreConnectedFrom"
+                params={{ clientIp }}
+                tags={{ span: (text) => <span className="font-mono text-fg">{text}</span> }}
+              />
             </p>
           )}
           {children}
@@ -344,7 +371,7 @@ function Guard({
               checked={guard.accepted}
               onChange={(e) => guard.setAccepted(e.target.checked)}
             />
-            J&apos;ai un autre moyen d&apos;accéder à ce serveur
+            {t('firewall.iHaveAnotherWayTo')}
           </label>
         </Notice>
       )}
@@ -371,8 +398,7 @@ function RuleDialog({ fw, rule, onClose, ...results }: DialogProps & { rule: Fir
   const blocking = action === 'deny' || action === 'reject';
   const first = firstChoice ?? blocking;
   const portIssue =
-    portError(port, protocol) ??
-    (!port.trim() && !source.trim() ? 'Indiquez un port, une adresse source, ou les deux.' : null);
+    portError(port, protocol) ?? (!port.trim() && !source.trim() ? t('firewall.enterAPortASource') : null);
   const sourceIssue = source.trim() ? sourceError(source) : null;
   const valid = !portIssue && !sourceIssue;
 
@@ -408,21 +434,24 @@ function RuleDialog({ fw, rule, onClose, ...results }: DialogProps & { rule: Fir
   return (
     <Modal
       keepOpen
-      title={rule ? 'Modifier la règle' : 'Ajouter une règle'}
-      description={fw.active ? 'Pour les connexions entrantes.' : "Elle s'appliquera une fois UFW activé."}
+      title={rule ? t('firewall.editTheRule2') : t('common.addARule')}
+      description={fw.active ? t('firewall.forIncomingConnections') : t('firewall.itWillApplyOnceUfw')}
       onClose={onClose}
     >
       <form noValidate onSubmit={handleSubmit}>
         <Segmented
-          label="Action"
+          label={t('firewall.action')}
           value={action}
           onChange={edit(setAction)}
-          options={(Object.keys(ACTIONS) as FirewallAction[]).map((value) => ({ value, label: ACTIONS[value].choice }))}
+          options={(Object.keys(getActions()) as FirewallAction[]).map((value) => ({
+            value,
+            label: getActions()[value].choice,
+          }))}
         />
-        <p className="mt-2 text-sm text-fg-2">{ACTIONS[action].hint}</p>
+        <p className="mt-2 text-sm text-fg-2">{getActions()[action].hint}</p>
 
         <div className="mt-5 grid gap-x-4 gap-y-5 sm:grid-cols-2">
-          <Field label="Port" hint={issue(portIssue, 'Vide pour tous. Liste : 80,443. Plage : 6000:6007.')}>
+          <Field label={t('common.port')} hint={issue(portIssue, t('firewall.emptyForAllList80'))}>
             <input
               value={port}
               onChange={(e) => edit(setPort)(e.target.value)}
@@ -432,36 +461,36 @@ function RuleDialog({ fw, rule, onClose, ...results }: DialogProps & { rule: Fir
               className="input font-mono"
             />
           </Field>
-          <Field label="Protocole">
+          <Field label={t('common.protocol')}>
             <Select
               value={protocol}
               onChange={(e) => edit(setProtocol)(e.target.value as FirewallRulePayload['protocol'])}
             >
               <option value="tcp">TCP</option>
               <option value="udp">UDP</option>
-              <option value="any">TCP et UDP</option>
+              <option value="any">{t('firewall.tcpAndUdp')}</option>
             </Select>
           </Field>
           <Field
-            label="Adresse source"
+            label={t('firewall.sourceAddress')}
             className="sm:col-span-2"
-            hint={issue(sourceIssue, 'Vide pour toutes les adresses. IPv4, IPv6 ou réseau, comme 192.168.1.0/24.')}
+            hint={issue(sourceIssue, t('firewall.emptyForAllAddressesIpv4'))}
           >
             <input
               value={source}
               onChange={(e) => edit(setSource)(e.target.value)}
               aria-invalid={submitted && Boolean(sourceIssue)}
-              placeholder="Toutes les adresses"
+              placeholder={t('firewall.allAddresses')}
               autoComplete="off"
               className="input font-mono"
             />
           </Field>
-          <Field label="Commentaire" className="sm:col-span-2">
+          <Field label={t('firewall.comment')} className="sm:col-span-2">
             <input
               value={comment}
               onChange={(e) => setComment(e.target.value)}
               maxLength={100}
-              placeholder="Site web"
+              placeholder={t('firewall.website')}
               className="input"
             />
           </Field>
@@ -469,11 +498,8 @@ function RuleDialog({ fw, rule, onClose, ...results }: DialogProps & { rule: Fir
 
         {!rule && (
           <div className="mt-5 border-t border-line pt-5">
-            <SettingRow
-              title="Placer avant les autres règles"
-              hint="Nécessaire pour bloquer une adresse sur un port déjà autorisé : la première règle qui correspond l'emporte."
-            >
-              <Switch checked={first} onChange={edit(setFirstChoice)} label="Placer avant les autres règles" />
+            <SettingRow title={t('firewall.placeBeforeTheOtherRules')} hint={t('firewall.neededToBlockAnAddress')}>
+              <Switch checked={first} onChange={edit(setFirstChoice)} label={t('firewall.placeBeforeTheOtherRules')} />
             </SettingRow>
           </div>
         )}
@@ -482,7 +508,7 @@ function RuleDialog({ fw, rule, onClose, ...results }: DialogProps & { rule: Fir
 
         <div className="mt-6 flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
-            Annuler
+            {t('common.cancel')}
           </Button>
           <Button
             type="submit"
@@ -490,7 +516,7 @@ function RuleDialog({ fw, rule, onClose, ...results }: DialogProps & { rule: Fir
             loading={guard.saving}
             disabled={guard.blocked}
           >
-            {rule ? 'Enregistrer' : 'Ajouter la règle'}
+            {rule ? t('common.save') : t('common.addTheRule')}
           </Button>
         </div>
       </form>
@@ -502,18 +528,18 @@ function DeleteDialog({ fw, rule, onClose, ...results }: DialogProps & { rule: F
   const guard = useGuardedAction(lockoutRisks(fw, withoutRule(fw, rule.id)), results);
 
   return (
-    <Modal title="Supprimer cette règle ?" onClose={onClose} keepOpen={guard.saving}>
+    <Modal title={t('firewall.deleteThisRule')} onClose={onClose} keepOpen={guard.saving}>
       <p>
-        <Tag>{ACTIONS[rule.action].state}</Tag>
+        <Tag>{getActions()[rule.action].state}</Tag>
         <span className="ml-2.5 font-medium">{ruleLabel(rule)}</span>
       </p>
       <p className="mt-2 break-words text-sm text-fg-2">
-        {[sourceLabel(rule), rule.condition, FAMILY[rule.family], rule.comment].filter(Boolean).join(' · ')}
+        {[sourceLabel(rule), apiText(rule, 'condition'), FAMILY[rule.family], rule.comment].filter(Boolean).join(' · ')}
       </p>
       <Guard guard={guard} clientIp={fw.clientIp} />
       <div className="mt-6 flex justify-end gap-2">
         <Button variant="ghost" onClick={onClose}>
-          Annuler
+          {t('common.cancel')}
         </Button>
         <Button
           variant="danger"
@@ -521,7 +547,7 @@ function DeleteDialog({ fw, rule, onClose, ...results }: DialogProps & { rule: F
           disabled={guard.blocked}
           onClick={() => void guard.run((accept) => deleteFirewallRule(rule.id, accept))}
         >
-          Supprimer
+          {t('common.delete')}
         </Button>
       </div>
     </Modal>
@@ -532,7 +558,7 @@ function ToggleDialog({ fw, onClose, ...results }: DialogProps) {
   const enabling = !fw.active;
   const guard = useGuardedAction(enabling ? lockoutRisks(fw, { ...fw, active: true }) : [], results);
   const missing = enabling ? rulesBeforeEnabling(fw) : [];
-  const ports = [...new Set(missing.map((r) => r.port))].join(' et ');
+  const ports = [...new Set(missing.map((r) => r.port))].join(` ${t('firewall.and')} `);
 
   async function allowThenEnable(): Promise<FirewallResult> {
     for (const rule of missing) {
@@ -543,13 +569,17 @@ function ToggleDialog({ fw, onClose, ...results }: DialogProps) {
   }
 
   return (
-    <Modal title={enabling ? 'Activer UFW ?' : 'Désactiver UFW ?'} onClose={onClose} keepOpen={guard.saving}>
+    <Modal
+      title={enabling ? t('firewall.enableUfw2') : t('firewall.disableUfw2')}
+      onClose={onClose}
+      keepOpen={guard.saving}
+    >
       <p>
         {enabling
-          ? `Les règles s'appliqueront tout de suite. Le reste du trafic entrant sera : ${ACTIONS[
-              fw.defaultIncoming
-            ].state.toLowerCase()}.`
-          : 'Plus aucune règle ne sera appliquée : tous les ports en écoute deviendront joignables. Vos règles sont gardées pour la prochaine activation.'}
+          ? t('firewall.theRulesWillApplyImmediately', {
+              toLowerCase: getActions()[fw.defaultIncoming].state.toLowerCase(),
+            })
+          : t('firewall.noRuleWillBeApplied')}
       </p>
       <Guard guard={guard} clientIp={fw.clientIp}>
         {missing.length > 0 && (
@@ -559,13 +589,13 @@ function ToggleDialog({ fw, onClose, ...results }: DialogProps) {
             loading={guard.saving}
             onClick={() => void guard.run(allowThenEnable)}
           >
-            Autoriser {ports} puis activer
+            {t('firewall.allowThenEnable', { ports })}
           </Button>
         )}
       </Guard>
       <div className="mt-6 flex justify-end gap-2">
         <Button variant="ghost" onClick={onClose}>
-          Annuler
+          {t('common.cancel')}
         </Button>
         <Button
           variant={!enabling || guard.risky ? 'danger' : 'primary'}
@@ -573,7 +603,7 @@ function ToggleDialog({ fw, onClose, ...results }: DialogProps) {
           disabled={guard.blocked}
           onClick={() => void guard.run((accept) => setFirewallActive(enabling, accept))}
         >
-          {enabling ? 'Activer' : 'Désactiver'}
+          {enabling ? t('firewall.enable') : t('firewall.disable')}
         </Button>
       </div>
     </Modal>

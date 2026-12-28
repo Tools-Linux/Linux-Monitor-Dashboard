@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Play, RotateCw, Square } from 'lucide-react';
-import { count } from '../lib/format';
+import { t } from '../lib/i18n';
 import { useMonitor } from '../lib/MonitorContext';
 import { controlService } from '../lib/apiService';
 import { Band, FilterFigure, IconButton, Notice, SearchInput, Status, type Tone } from '../components/ui';
@@ -8,17 +8,18 @@ import { Band, FilterFigure, IconButton, Notice, SearchInput, Status, type Tone 
 type Filter = 'all' | 'active' | 'inactive' | 'failed';
 type Action = 'start' | 'restart' | 'stop';
 
-const STATE: Record<string, { label: string; plural: string; tone: Tone }> = {
-  active: { label: 'Actif', plural: 'Actifs', tone: 'ok' },
-  inactive: { label: 'Inactif', plural: 'Inactifs', tone: 'off' },
-  failed: { label: 'Échec', plural: 'En échec', tone: 'crit' },
-};
+const getState = (): Record<string, { label: string; plural: string; tone: Tone }> => ({
+  active: { label: t('common.active'), plural: t('services.activePlural'), tone: 'ok' },
+  inactive: { label: t('common.inactive'), plural: t('services.inactivePlural'), tone: 'off' },
+  failed: { label: t('common.pingFailed'), plural: t('common.failed'), tone: 'crit' },
+});
 
-const ACTIONS = [
-  { action: 'start', label: 'Démarrer', icon: Play },
-  { action: 'restart', label: 'Redémarrer', icon: RotateCw },
-  { action: 'stop', label: 'Arrêter', icon: Square },
-] as const;
+const getActions = () =>
+  [
+    { action: 'start', label: t('common.start'), icon: Play },
+    { action: 'restart', label: t('common.reboot'), icon: RotateCw },
+    { action: 'stop', label: t('common.stop'), icon: Square },
+  ] as const;
 
 export function ServicesPage() {
   const { services, refreshNow } = useMonitor();
@@ -56,7 +57,7 @@ export function ServicesPage() {
       setFeedback({ ok: res.ok, text: res.message });
       if (res.ok) await refreshNow();
     } catch (err) {
-      setFeedback({ ok: false, text: err instanceof Error ? err.message : 'Erreur réseau' });
+      setFeedback({ ok: false, text: err instanceof Error ? err.message : t('services.networkError') });
     } finally {
       setBusyUnit(null);
     }
@@ -64,14 +65,20 @@ export function ServicesPage() {
 
   return (
     <>
-      <div className="cells grid-cols-2 lg:grid-cols-4" role="group" aria-label="Filtrer par état">
+      <div className="cells grid-cols-2 lg:grid-cols-4" role="group" aria-label={t('services.filterByState')}>
         {(['all', 'active', 'inactive', 'failed'] as Filter[]).map((f) => (
           <FilterFigure
             key={f}
             ready={services != null}
             active={filter === f}
             onClick={() => setFilter(f)}
-            label={f === 'all' ? 'Tous les services' : <Status tone={STATE[f].tone}>{STATE[f].plural}</Status>}
+            label={
+              f === 'all' ? (
+                t('services.allServices')
+              ) : (
+                <Status tone={getState()[f].tone}>{getState()[f].plural}</Status>
+              )
+            }
             value={String(counts[f])}
             tone={f === 'failed' && counts.failed > 0 ? 'crit' : 'ok'}
           />
@@ -85,17 +92,17 @@ export function ServicesPage() {
       )}
 
       <Band
-        title={services ? count(filtered.length, 'service') : 'Services'}
-        hint={services?.source ? `Source : ${services.source}` : undefined}
+        title={services ? t('common.service2', { count: filtered.length }) : t('common.services')}
+        hint={services?.source ? t('services.source', { source: services.source }) : undefined}
         flush
         className="pb-0"
         actions={
           <SearchInput
             className="w-screen max-w-full sm:w-72"
-            label="Filtrer un service"
+            label={t('services.filterAService')}
             value={query}
             onChange={setQuery}
-            placeholder="Filtrer un service…"
+            placeholder={t('services.filterAService2')}
           />
         }
       >
@@ -103,16 +110,16 @@ export function ServicesPage() {
           <table className="tbl">
             <thead>
               <tr>
-                <th>Service</th>
-                <th>État</th>
-                <th className="hidden wide:table-cell">Sous-état</th>
-                <th className="hidden wide:table-cell">Description</th>
-                {canControl && <th className="num">Actions</th>}
+                <th>{t('common.service')}</th>
+                <th>{t('common.state')}</th>
+                <th className="hidden wide:table-cell">{t('services.subState')}</th>
+                <th className="hidden wide:table-cell">{t('services.description')}</th>
+                {canControl && <th className="num">{t('common.actions')}</th>}
               </tr>
             </thead>
             <tbody>
               {filtered.map((service, index) => {
-                const state = STATE[service.state] ?? { label: service.state, tone: 'off' as Tone };
+                const state = getState()[service.state] ?? { label: service.state, tone: 'off' as Tone };
                 return (
                   <tr key={`${service.name}-${index}`}>
                     <td>
@@ -129,7 +136,7 @@ export function ServicesPage() {
                     </td>
                     {canControl && (
                       <td className="whitespace-nowrap py-1 text-right">
-                        {ACTIONS.map(({ action, label, icon }) => (
+                        {getActions().map(({ action, label, icon }) => (
                           <IconButton
                             key={action}
                             small
@@ -148,7 +155,7 @@ export function ServicesPage() {
               {filtered.length === 0 && (
                 <tr>
                   <td colSpan={5} className="py-12 text-center text-fg-2">
-                    {list.length === 0 ? 'Chargement des services…' : 'Aucun service ne correspond.'}
+                    {list.length === 0 ? t('services.loadingServices') : t('services.noMatchingService')}
                   </td>
                 </tr>
               )}

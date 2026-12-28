@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { ProcessItem } from '../lib/apiService';
+import { t } from '../lib/i18n';
 import type { Route } from '../lib/router';
 import { Band, Button } from './ui';
 
@@ -20,7 +21,7 @@ export function TopProcesses({ title, processes, columns, navigate, className }:
       actions={
         navigate && (
           <Button small onClick={() => navigate('processes')}>
-            Tous les processus
+            {t('processes.allProcesses')}
           </Button>
         )
       }
@@ -30,8 +31,8 @@ export function TopProcesses({ title, processes, columns, navigate, className }:
           <thead>
             <tr>
               <th>PID</th>
-              <th>Processus</th>
-              <th>Utilisateur</th>
+              <th>{t('common.process')}</th>
+              <th>{t('common.user')}</th>
               {columns.map((c) => (
                 <th key={c.label} className="num">
                   {c.label}
@@ -57,7 +58,7 @@ export function TopProcesses({ title, processes, columns, navigate, className }:
             {processes.length === 0 && (
               <tr>
                 <td colSpan={3 + columns.length} className="py-10 text-center text-fg-2">
-                  En attente des processus…
+                  {t('processes.waitingForProcesses')}
                 </td>
               </tr>
             )}

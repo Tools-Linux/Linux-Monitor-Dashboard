@@ -7,7 +7,8 @@ import {
   type DockerContainerInfo,
   type DockerMonitorDetails,
 } from '../lib/apiService';
-import { count } from '../lib/format';
+import { apiText } from '../lib/apiText';
+import { t } from '../lib/i18n';
 import { useMonitor } from '../lib/MonitorContext';
 import type { Route } from '../lib/router';
 import { TickMeter } from '../components/Meters';
@@ -30,15 +31,15 @@ interface DockerMonitorPageProps {
   navigate: (r: Route) => void;
 }
 
-const STATE: Record<string, { label: string; tone: Tone }> = {
-  running: { label: 'En cours', tone: 'ok' },
-  restarting: { label: 'Redémarre', tone: 'warn' },
-  paused: { label: 'En pause', tone: 'off' },
-  created: { label: 'Créé', tone: 'off' },
-  exited: { label: 'Arrêté', tone: 'off' },
-  removing: { label: 'Suppression', tone: 'warn' },
-  dead: { label: 'Bloqué', tone: 'crit' },
-};
+const getState = (): Record<string, { label: string; tone: Tone }> => ({
+  running: { label: t('docker.running'), tone: 'ok' },
+  restarting: { label: t('docker.restarting'), tone: 'warn' },
+  paused: { label: t('docker.paused'), tone: 'off' },
+  created: { label: t('docker.created'), tone: 'off' },
+  exited: { label: t('common.stopped'), tone: 'off' },
+  removing: { label: t('docker.removing'), tone: 'warn' },
+  dead: { label: t('docker.dead'), tone: 'crit' },
+});
 
 export function DockerMonitorPage({ navigate }: DockerMonitorPageProps) {
   const { activeNodeId } = useMonitor();
@@ -60,7 +61,7 @@ export function DockerMonitorPage({ navigate }: DockerMonitorPageProps) {
     } catch (err) {
       setFeedback({
         ok: false,
-        text: err instanceof Error ? err.message : 'Erreur lors du chargement de Docker.',
+        text: err instanceof Error ? err.message : t('docker.errorWhileLoadingDocker'),
       });
     } finally {
       setLoading(false);
@@ -92,20 +93,20 @@ export function DockerMonitorPage({ navigate }: DockerMonitorPageProps) {
     setLoadingLogs(true);
     try {
       const res = await getDockerContainerLogs(c.id, 150);
-      setLogsContent(res.logs || res.message || 'Aucun log disponible.');
+      setLogsContent(res.logs || res.message || t('docker.noLogsAvailable'));
     } finally {
       setLoadingLogs(false);
     }
   }
 
-  if (loading && !data) return <Loading>Chargement des conteneurs…</Loading>;
+  if (loading && !data) return <Loading>{t('docker.loadingContainers')}</Loading>;
 
   if (data && !data.summary.installed) {
     return (
-      <Empty icon={Container} title="Le module Docker n'est pas installé">
-        <p>Installez Linux-Monitor Docker depuis le catalogue pour superviser vos conteneurs.</p>
+      <Empty icon={Container} title={t('docker.theDockerModuleIsNot')}>
+        <p>{t('docker.installLinuxMonitorDockerFrom')}</p>
         <Button variant="primary" icon={Blocks} className="mt-5" onClick={() => navigate('modules')}>
-          Ouvrir les modules
+          {t('common.openModules')}
         </Button>
       </Empty>
     );
@@ -128,31 +129,31 @@ export function DockerMonitorPage({ navigate }: DockerMonitorPageProps) {
 
   return (
     <>
-      <div className="cells grid-cols-2 xl:grid-cols-4" role="group" aria-label="Filtrer les conteneurs">
+      <div className="cells grid-cols-2 xl:grid-cols-4" role="group" aria-label={t('docker.filterContainers')}>
         <FilterFigure
           active={filter === 'all'}
           onClick={() => setFilter('all')}
-          label="Tous les conteneurs"
+          label={t('docker.allContainers')}
           value={String(data?.total ?? 0)}
         />
         <FilterFigure
           active={filter === 'running'}
           onClick={() => setFilter('running')}
-          label={<Status tone="ok">En cours</Status>}
+          label={<Status tone="ok">{t('docker.running')}</Status>}
           value={String(data?.running ?? 0)}
         />
         <FilterFigure
           active={filter === 'stopped'}
           onClick={() => setFilter('stopped')}
-          label={<Status tone="off">Arrêtés</Status>}
+          label={<Status tone="off">{t('docker.stoppedPlural')}</Status>}
           value={String(data?.stopped ?? 0)}
         />
-        <Figure label="Docker Engine" value={data?.dockerVersion ? `v${data.dockerVersion}` : 'Inactif'} />
+        <Figure label="Docker Engine" value={data?.dockerVersion ? `v${data.dockerVersion}` : t('common.inactive')} />
       </div>
 
       {data && !data.dockerAvailable && (
-        <Notice band tone="warn" title="Docker est indisponible sur ce serveur">
-          {data.dockerError}
+        <Notice band tone="warn" title={t('docker.dockerIsUnavailableOnThis')}>
+          {apiText(data, 'dockerError')}
         </Notice>
       )}
 
@@ -163,19 +164,19 @@ export function DockerMonitorPage({ navigate }: DockerMonitorPageProps) {
       )}
 
       <Band
-        title={count(containers.length, 'conteneur')}
+        title={t('docker.container', { count: containers.length })}
         flush
         className="pb-0"
         actions={
           <>
             <SearchInput
               className="w-72 max-w-full"
-              label="Filtrer les conteneurs"
+              label={t('docker.filterContainers')}
               value={query}
               onChange={setQuery}
-              placeholder="Nom, image, identifiant…"
+              placeholder={t('docker.nameImageId')}
             />
-            <IconButton icon={RefreshCw} label="Actualiser" onClick={() => void load(true)} />
+            <IconButton icon={RefreshCw} label={t('common.refresh')} onClick={() => void load(true)} />
           </>
         }
       >
@@ -183,18 +184,18 @@ export function DockerMonitorPage({ navigate }: DockerMonitorPageProps) {
           <table className="tbl tbl-stack">
             <thead>
               <tr>
-                <th>Conteneur</th>
-                <th>État</th>
+                <th>{t('docker.container2')}</th>
+                <th>{t('common.state')}</th>
                 <th className="num">CPU</th>
-                <th className="num">Mémoire</th>
-                <th>Ports</th>
-                <th className="num">Actions</th>
+                <th className="num">{t('common.memory')}</th>
+                <th>{t('docker.ports')}</th>
+                <th className="num">{t('common.actions')}</th>
               </tr>
             </thead>
             <tbody>
               {containers.map((c) => {
                 const running = c.state.toLowerCase() === 'running';
-                const state = STATE[c.state.toLowerCase()] ?? { label: c.state, tone: 'off' as Tone };
+                const state = getState()[c.state.toLowerCase()] ?? { label: c.state, tone: 'off' as Tone };
                 const [memUsed, memLimit] = c.memUsage.split('/').map((part) => part.trim());
                 return (
                   <tr key={c.id}>
@@ -230,7 +231,11 @@ export function DockerMonitorPage({ navigate }: DockerMonitorPageProps) {
                           </span>
                           <span>
                             <span className="font-semibold">{memUsed}</span>
-                            {memLimit && <span className="text-xs text-fg-2 narrow:ml-1.5 wide:block">sur {memLimit}</span>}
+                            {memLimit && (
+                              <span className="text-xs text-fg-2 narrow:ml-1.5 wide:block">
+                                {t('docker.of', { memLimit })}
+                              </span>
+                            )}
                           </span>
                         </span>
                       ) : (
@@ -248,7 +253,7 @@ export function DockerMonitorPage({ navigate }: DockerMonitorPageProps) {
                         <IconButton
                           small
                           icon={Play}
-                          label={`Démarrer ${c.name}`}
+                          label={t('docker.start', { name: c.name })}
                           loading={busyId === `${c.id}-start`}
                           disabled={busyId !== null}
                           onClick={() => void handleAction(c, 'start')}
@@ -258,7 +263,7 @@ export function DockerMonitorPage({ navigate }: DockerMonitorPageProps) {
                           <IconButton
                             small
                             icon={RotateCw}
-                            label={`Redémarrer ${c.name}`}
+                            label={t('docker.restart', { name: c.name })}
                             loading={busyId === `${c.id}-restart`}
                             disabled={busyId !== null}
                             onClick={() => void handleAction(c, 'restart')}
@@ -266,7 +271,7 @@ export function DockerMonitorPage({ navigate }: DockerMonitorPageProps) {
                           <IconButton
                             small
                             icon={Square}
-                            label={`Arrêter ${c.name}`}
+                            label={t('docker.stop', { name: c.name })}
                             loading={busyId === `${c.id}-stop`}
                             disabled={busyId !== null}
                             onClick={() => void handleAction(c, 'stop')}
@@ -276,7 +281,7 @@ export function DockerMonitorPage({ navigate }: DockerMonitorPageProps) {
                       <IconButton
                         small
                         icon={ScrollText}
-                        label={`Journal de ${c.name} (150 dernières lignes)`}
+                        label={t('docker.logOfLast150Lines', { name: c.name })}
                         onClick={() => void openLogs(c)}
                       />
                     </td>
@@ -286,7 +291,7 @@ export function DockerMonitorPage({ navigate }: DockerMonitorPageProps) {
               {containers.length === 0 && (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-fg-2">
-                    Aucun conteneur ne correspond.
+                    {t('docker.noMatchingContainer')}
                   </td>
                 </tr>
               )}
@@ -298,7 +303,7 @@ export function DockerMonitorPage({ navigate }: DockerMonitorPageProps) {
       {logsTarget && (
         <Modal
           wide
-          title={`Journal de ${logsTarget.name}`}
+          title={t('docker.logOf', { name: logsTarget.name })}
           description={
             <span className="break-all font-mono text-xs">
               {logsTarget.image} {logsTarget.id}
@@ -307,12 +312,12 @@ export function DockerMonitorPage({ navigate }: DockerMonitorPageProps) {
           onClose={() => setLogsTarget(null)}
         >
           <div className="mb-3 flex items-center justify-between gap-4">
-            <p className="text-sm text-fg-2">150 dernières lignes</p>
+            <p className="text-sm text-fg-2">{t('docker.last150Lines')}</p>
             <Button small icon={RefreshCw} loading={loadingLogs} onClick={() => void openLogs(logsTarget)}>
-              Actualiser
+              {t('common.refresh')}
             </Button>
           </div>
-          <pre className="log h-[60vh] text-fg">{loadingLogs ? 'Chargement du journal…' : logsContent}</pre>
+          <pre className="log h-[60vh] text-fg">{loadingLogs ? t('docker.loadingLog') : logsContent}</pre>
         </Modal>
       )}
     </>
