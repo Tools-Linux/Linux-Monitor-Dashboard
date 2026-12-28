@@ -18,6 +18,7 @@ import { DisksPage } from './pages/DisksPage';
 import { GpuPage } from './pages/GpuPage';
 import { ProcessesPage } from './pages/ProcessesPage';
 import { NetworkPage } from './pages/NetworkPage';
+import { FirewallPage } from './pages/FirewallPage';
 import { LogsPage } from './pages/LogsPage';
 import { ModulesPage } from './pages/ModulesPage';
 import { SshMonitorPage } from './pages/SshMonitorPage';
@@ -25,7 +26,9 @@ import { BackupRestorePage } from './pages/BackupRestorePage';
 import { SystemUpdatesPage } from './pages/SystemUpdatesPage';
 import { DockerMonitorPage } from './pages/DockerMonitorPage';
 import { SpeedtestPage } from './pages/SpeedtestPage';
+import { DiskCleanerPage } from './pages/DiskCleanerPage';
 import { AccountLogsPage } from './pages/AccountLogsPage';
+import { AdminPage } from './pages/AdminPage';
 import { AuditPage } from './pages/AuditPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { LoginPage } from './pages/LoginPage';
@@ -88,7 +91,7 @@ function UpdateBanner() {
 
 function Shell() {
   const { route, navigate } = useRouter();
-  const { auth, setup, gpu } = useMonitor();
+  const { auth, setup, gpu, activeNodeId } = useMonitor();
   const [nocMode, setNocMode] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
 
@@ -185,6 +188,7 @@ function Shell() {
                 {route === 'gpu' && gpu?.available && <GpuPage />}
                 {route === 'processes' && <ProcessesPage />}
                 {route === 'network' && <NetworkPage />}
+                {route === 'firewall' && <FirewallPage key={activeNodeId ?? 'local'} />}
                 {route === 'logs' && <LogsPage />}
                 {route === 'accountLogs' && <AccountLogsPage />}
                 {route === 'audit' && <AuditPage />}
@@ -194,6 +198,8 @@ function Shell() {
                 {route === 'system-updates' && <SystemUpdatesPage navigate={navigate} />}
                 {route === 'docker-monitor' && <DockerMonitorPage navigate={navigate} />}
                 {route === 'speedtest' && <SpeedtestPage navigate={navigate} />}
+                {route === 'disk-cleaner' && <DiskCleanerPage navigate={navigate} />}
+                {route === 'admin' && <AdminPage />}
                 {route === 'settings' && <SettingsPage />}
               </div>
             </div>

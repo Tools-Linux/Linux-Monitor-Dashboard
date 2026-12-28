@@ -219,7 +219,7 @@ export function TopBar({ title, subtitle, navigate, onOpenNocMode }: TopBarProps
   useEffect(() => {
     const controller = new AbortController();
     getServerNote(controller.signal)
-      .then((res) => setHasNote(Boolean(res.content?.trim())))
+      .then((res) => setHasNote(Boolean(res.content?.trim()) || (res.entriesCount ?? 0) > 0))
       .catch(() => setHasNote(false));
     return () => controller.abort();
   }, [activeNodeId]);
@@ -246,7 +246,7 @@ export function TopBar({ title, subtitle, navigate, onOpenNocMode }: TopBarProps
         />
         <PopoverButton
           icon={NotebookText}
-          label={hasNote ? 'Bloc-notes du serveur (une note enregistrée)' : 'Bloc-notes du serveur'}
+          label={hasNote ? "Journal d'interventions (notes enregistrées)" : "Journal d'interventions"}
           open={panel === 'note'}
           onToggle={() => toggle('note')}
           onClose={() => setPanel(null)}

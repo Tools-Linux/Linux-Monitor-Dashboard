@@ -18,16 +18,19 @@ import {
   installUpdateScheduler,
   installDockerMonitor,
   installSpeedtest,
+  installDiskCleaner,
   uninstallSshMonitor,
   uninstallBackupRestore,
   uninstallUpdateScheduler,
   uninstallDockerMonitor,
   uninstallSpeedtest,
+  uninstallDiskCleaner,
   updateBackupRestore,
   updateSshMonitor,
   updateUpdateScheduler,
   updateDockerMonitor,
   updateSpeedtest,
+  updateDiskCleaner,
   type ModuleSummary,
 } from '../lib/apiService';
 import { NAV } from '../lib/nav';
@@ -106,6 +109,18 @@ const MODULES: ModuleEntry[] = [
     description:
       'Mesurez la bande passante (Download, Upload, Ping, Jitter) à la demande ou de façon planifiée avec historique graphique.',
     repo: 'Tools-Linux/Linux-Monitor-Speedtest',
+  },
+  {
+    id: 'disk-cleaner',
+    run: { install: installDiskCleaner, update: updateDiskCleaner, uninstall: uninstallDiskCleaner },
+    on: 'Prêt',
+    off: { label: 'Non installé', tone: 'off' },
+    confirm: 'Supprimer Linux-Monitor Cleaner ?',
+    name: 'Linux-Monitor Cleaner',
+    category: 'Stockage',
+    description:
+      'Analyse le disque, explique ce qui est utile ou supprimable sans risque (caches APT, journaux, /tmp, Docker) et libère de la place en 1 clic.',
+    repo: 'Tools-Linux/Linux-Monitor-Cleaner',
   },
 ];
 

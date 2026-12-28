@@ -83,7 +83,7 @@ function NavGauge({ value, hue }: { value: number; hue: Hue }) {
 }
 
 export function NavList({ route, onSelect }: { route: Route; onSelect?: () => void }) {
-  const { cpu, memory, disk, gpu, modules } = useMonitor();
+  const { cpu, memory, disk, gpu, modules, auth } = useMonitor();
   const installed = modules.filter((m) => m.installed && MODULE_ROUTES.includes(m.id as Route));
 
   const trailing: Partial<Record<Route, ReactNode>> = {
@@ -99,7 +99,7 @@ export function NavList({ route, onSelect }: { route: Route; onSelect?: () => vo
         <div key={group.label ?? 'accueil'}>
           {group.label && <p className="mb-1 px-2.5 text-xs font-medium text-fg-3">{group.label}</p>}
           {group.items
-            .filter((id) => id !== 'gpu' || gpu?.available)
+            .filter((id) => (id !== 'gpu' || gpu?.available) && (id !== 'admin' || auth.role === 'admin'))
             .map((id) => (
               <NavLink key={id} id={id} active={route === id} onSelect={onSelect}>
                 {trailing[id]}

@@ -10,6 +10,7 @@ export type Route =
   | 'disks'
   | 'processes'
   | 'network'
+  | 'firewall'
   | 'logs'
   | 'accountLogs'
   | 'audit'
@@ -19,6 +20,8 @@ export type Route =
   | 'system-updates'
   | 'docker-monitor'
   | 'speedtest'
+  | 'disk-cleaner'
+  | 'admin'
   | 'settings';
 
 const ROUTES: Route[] = [
@@ -31,6 +34,7 @@ const ROUTES: Route[] = [
   'disks',
   'processes',
   'network',
+  'firewall',
   'logs',
   'accountLogs',
   'audit',
@@ -40,6 +44,8 @@ const ROUTES: Route[] = [
   'system-updates',
   'docker-monitor',
   'speedtest',
+  'disk-cleaner',
+  'admin',
   'settings',
 ];
 

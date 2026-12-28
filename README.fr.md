@@ -1,3 +1,5 @@
+> 🇬🇧 **English**: [Read the English documentation (README.md)](README.md)
+
 <div align="center">
 
 <picture>
@@ -91,7 +93,7 @@ curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard
 - **Processeur et mémoire** : charge par cœur, fréquences, température, répartition de la RAM, processus les plus gourmands.
 - **Carte graphique** : charge, mémoire vidéo et température, si le pilote les fournit.
 - **Disques** : occupation, débits, santé S.M.A.R.T., plus gros dossiers et estimation de la date où le disque sera plein.
-- **Réseau** : débits par interface, ports ouverts, test de ping et détection de trafic anormal.
+- **Réseau & Pare-feu** : débits par interface, ports ouverts, test de ping, détection de trafic anormal et règles UFW.
 - **Journaux** : journaux système en direct et commandes tapées par chaque compte Linux.
 
 ### Agir
@@ -99,6 +101,7 @@ curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard
 - Démarrer, arrêter ou redémarrer un service systemd.
 - Installer les mises à jour APT et repérer les correctifs de sécurité.
 - Redémarrer ou éteindre le serveur, après confirmation et mot de passe.
+- Gérer les **comptes et grades du panel** (Administrateur, Opérateur, Lecteur — séparés des comptes Linux) et tenir un **Journal d'interventions** d'équipe.
 - Mettre à jour Linux-Monitor depuis le panel.
 
 ### Être prévenu sur Discord
@@ -107,6 +110,7 @@ curl -fsSL https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard
 - Commande sensible lancée sur le serveur, comme `rm -rf` ou `useradd`. Vous pouvez ajouter vos propres règles.
 - Serveur distant hors ligne, puis de retour.
 - Rapport quotidien, à l'heure de votre choix.
+- Alertes optionnelles depuis **System Updates**, **Speedtest**, **Backup** et le **Journal d'interventions**.
 
 ### Ajouter des modules
 
@@ -134,7 +138,7 @@ Chaque node choisit ce que le Master peut faire : **lecture seule** ou **contrô
 
 ### Écran de supervision
 
-L'icône d'écran, en haut du panel, ouvre une vue plein écran pour une télévision ou un second moniteur. Elle affiche un serveur en détail ou tous vos serveurs côte à côte.
+L'icône d'écran, en haut du panel, ouvre une vue plein écran pour une télévision ou un second moniteur. Elle affiche un serveur en détail ou tous vos serveurs côte à côte, avec une cadence d'actualisation réglable.
 
 ![Écran de supervision](asset/ecran-noc.png)
 
@@ -219,6 +223,8 @@ L'interface est en React, TypeScript et Tailwind CSS. Les pages sont dans `src/p
 ## Contribuer
 
 Un bug ou une idée ? [Ouvrez une issue](https://github.com/Tools-Linux/Linux-Monitor-Dashboard/issues) en précisant votre système, votre version de Linux-Monitor et, si possible, une capture d'écran. Les pull requests se font sur la branche `dev`.
+
+Consultez également [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) et [SECURITY.md](SECURITY.md).
 
 <a href="https://github.com/Tools-Linux/Linux-Monitor-Dashboard/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=Tools-Linux/Linux-Monitor-Dashboard" alt="Contributeurs">

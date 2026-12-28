@@ -2,6 +2,7 @@ import {
   Activity,
   Archive,
   Blocks,
+  BrickWall,
   CalendarClock,
   CircuitBoard,
   Container,
@@ -17,7 +18,9 @@ import {
   ScrollText,
   Server,
   Settings,
+  Sparkles,
   UserSearch,
+  Users,
   type LucideIcon,
 } from 'lucide-react';
 import type { Route } from './router';
@@ -80,6 +83,13 @@ export const NAV: Record<Route, NavEntry> = {
     subtitle: 'Interfaces, trafic, latence et ports ouverts',
     icon: Network,
   },
+  firewall: {
+    id: 'firewall',
+    label: 'Pare-feu',
+    title: 'Pare-feu',
+    subtitle: 'Règles UFW : ports ouverts, bloqués et limités',
+    icon: BrickWall,
+  },
   services: {
     id: 'services',
     label: 'Services',
@@ -121,6 +131,13 @@ export const NAV: Record<Route, NavEntry> = {
     title: 'Modules',
     subtitle: 'Installation et mise à jour des outils Tools-Linux',
     icon: Blocks,
+  },
+  admin: {
+    id: 'admin',
+    label: 'Administration',
+    title: 'Administration & Comptes',
+    subtitle: 'Comptes du panel, grades (Admin / Opérateur / Lecteur) et journal d’interventions',
+    icon: Users,
   },
   settings: {
     id: 'settings',
@@ -164,13 +181,20 @@ export const NAV: Record<Route, NavEntry> = {
     subtitle: 'Débit, latence, planification et historique',
     icon: Gauge,
   },
+  'disk-cleaner': {
+    id: 'disk-cleaner',
+    label: 'Nettoyage',
+    title: 'Linux-Monitor Cleaner',
+    subtitle: 'Libérer de l’espace disque sans risque et comprendre ce qui est utile',
+    icon: Sparkles,
+  },
 };
 
 export const NAV_GROUPS: Array<{ label: string | null; items: Route[] }> = [
   { label: null, items: ['dashboard', 'nodes'] },
   { label: 'Ressources', items: ['cpu', 'memory', 'gpu', 'disks', 'network'] },
-  { label: 'Système', items: ['services', 'processes', 'logs', 'accountLogs', 'audit'] },
-  { label: 'Gestion', items: ['modules', 'settings'] },
+  { label: 'Système', items: ['services', 'processes', 'firewall', 'logs', 'accountLogs', 'audit'] },
+  { label: 'Gestion', items: ['modules', 'admin', 'settings'] },
 ];
 
 export const MODULE_ROUTES: Route[] = [
@@ -179,6 +203,7 @@ export const MODULE_ROUTES: Route[] = [
   'system-updates',
   'docker-monitor',
   'speedtest',
+  'disk-cleaner',
 ];
 
 export const MOBILE_SHORTCUTS: Array<{ id: Route; label: string }> = [

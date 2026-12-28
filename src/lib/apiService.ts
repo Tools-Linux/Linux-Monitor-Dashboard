@@ -546,11 +546,53 @@ export type UpdateSchedulerDetails = {
   timerStatus: string;
 };
 
+export type PanelRole = 'admin' | 'operator' | 'viewer';
+
 export type AuthStatusResponse = {
   enabled: boolean;
   authenticated: boolean;
   hasPassword: boolean;
   username: string | null;
+  displayName?: string | null;
+  role?: PanelRole | null;
+  isPrimaryAdmin?: boolean;
+};
+
+export type PanelUserInfo = {
+  id: number;
+  username: string;
+  displayName: string;
+  role: PanelRole;
+  enabled: boolean;
+  isPrimaryAdmin: boolean;
+  createdAt: string;
+  createdBy: string;
+  lastLoginAt?: string | null;
+  activeSessions: number;
+};
+
+export type AdminUsersResponse = {
+  users: PanelUserInfo[];
+  stats: {
+    total: number;
+    admins: number;
+    operators: number;
+    viewers: number;
+    disabled: number;
+    activeSessions: number;
+  };
+};
+
+export type OpsLogCategory = 'note' | 'maintenance' | 'incident' | 'deployment';
+
+export type OpsLogEntry = {
+  id: number;
+  timestamp: string;
+  author: string;
+  authorRole: PanelRole;
+  category: OpsLogCategory;
+  message: string;
+  syncedDiscord: boolean;
 };
 
 export type SetupModuleOption = {
@@ -1620,10 +1662,126 @@ export async function rotateNodeAgentKey(): Promise<{
 export type ServerNoteSnapshot = {
   content: string;
   updatedAt: string;
+  entriesCount?: number;
+  latestEntry?: OpsLogEntry | null;
 };
 
 export function getServerNote(signal?: AbortSignal) {
   return fetchJson<ServerNoteSnapshot>('/system/note', signal);
+}
+
+export function getOpsLogEntries(limit = 60, signal?: AbortSignal) {
+  return fetchJson<{ entries: OpsLogEntry[]; pinned: ServerNoteSnapshot }>(
+    `/system/note/entries?limit=${limit}`,
+    signal
+  );
+}
+
+export async function addOpsLogEntry(payload: {
+  message: string;
+  category: OpsLogCategory;
+  notifyDiscord: boolean;
+}): Promise<{ ok: boolean; message: string; entry?: OpsLogEntry }> {
+  const response = await fetch(`${getApiBaseUrl()}/system/note/entries`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const data = (await response.json().catch(() => ({}))) as {
+    ok?: boolean;
+    message?: string;
+    entry?: OpsLogEntry;
+  };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Note publiée.' : `Erreur HTTP ${response.status}`),
+    entry: data.entry,
+  };
+}
+
+export async function deleteOpsLogEntry(id: number): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/system/note/entries/${id}`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const data = (await response.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Entrée supprimée.' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+export function getAdminUsers(signal?: AbortSignal) {
+  return fetchJson<AdminUsersResponse>('/admin/users', signal);
+}
+
+export async function createAdminUser(payload: {
+  username: string;
+  displayName?: string;
+  role: PanelRole;
+  password: string;
+}): Promise<{ ok: boolean; message: string; user?: PanelUserInfo }> {
+  const response = await fetch(`${getApiBaseUrl()}/admin/users`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const data = (await response.json().catch(() => ({}))) as {
+    ok?: boolean;
+    message?: string;
+    user?: PanelUserInfo;
+  };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Compte créé.' : `Erreur HTTP ${response.status}`),
+    user: data.user,
+  };
+}
+
+export async function updateAdminUser(
+  id: number,
+  payload: { displayName?: string; role?: PanelRole; enabled?: boolean; password?: string }
+): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/admin/users/${id}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const data = (await response.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Compte mis à jour.' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+export async function deleteAdminUser(id: number): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/admin/users/${id}`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const data = (await response.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Compte supprimé.' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+export async function revokeAdminUserSessions(id: number): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/admin/users/${id}/revoke-sessions`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const data = (await response.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Sessions révoquées.' : `Erreur HTTP ${response.status}`),
+  };
 }
 
 export async function saveServerNote(
@@ -1859,5 +2017,197 @@ export async function updateSpeedtestConfig(payload: {
     ok: response.ok && Boolean(data.ok),
     message: data.message ?? (response.ok ? 'Enregistré.' : `Erreur HTTP ${response.status}`),
     config: data.config,
+  };
+}
+
+
+export type FirewallAction = 'allow' | 'deny' | 'reject' | 'limit';
+export type FirewallFamily = 'v4' | 'v6';
+
+export type FirewallRule = {
+  /** Calculé à partir du contenu de la règle : les numéros de « ufw status numbered » changent à chaque suppression. */
+  id: string;
+  action: FirewallAction;
+  direction: 'in' | 'out' | 'forward';
+  /** « 80 », « 6000:6007 », « 80,443 » ; null pour tous les ports. */
+  port: string | null;
+  protocol: 'any' | 'tcp' | 'udp' | string;
+  /** null pour toutes les adresses. */
+  source: string | null;
+  /** UFW crée une ligne IPv4 et une ligne IPv6 : l'API les réunit quand elles sont jumelles. */
+  family: FirewallFamily | 'both';
+  comment: string | null;
+  /** Profil d'application, comme « OpenSSH ». Ses ports sont alors dans port et protocol. */
+  app: string | null;
+  /** Ce que le formulaire ne sait pas représenter : interface, destination, port source… */
+  condition: string | null;
+};
+
+export type FirewallSnapshot = {
+  installed: boolean;
+  active: boolean;
+  otherFirewall: string | null;
+  version: string | null;
+  ipv6: boolean;
+  defaultIncoming: FirewallAction;
+  defaultOutgoing: FirewallAction;
+  sshPorts: number[];
+  panelPort: number | null;
+  clientIp: string | null;
+  /** Dans l'ordre où UFW les applique. */
+  rules: FirewallRule[];
+};
+
+export type FirewallRulePayload = {
+  action: FirewallAction;
+  port: string | null;
+  protocol: 'any' | 'tcp' | 'udp';
+  source: string | null;
+  comment: string | null;
+  /** Avant toutes les autres règles. Ignoré pour une modification, qui garde sa place. */
+  first: boolean;
+};
+
+export type FirewallResult = {
+  ok: boolean;
+  message: string;
+  /** L'API refuse tant que acceptLockout n'est pas envoyé : le changement couperait SSH ou le panel. */
+  lockout: boolean;
+};
+
+async function readFirewallResponse(response: Response) {
+  const data = (await response.json().catch(() => null)) as (Partial<FirewallResult> & Partial<FirewallSnapshot>) | null;
+  const message =
+    data?.message ??
+    (response.status === 404
+      ? "L'API de ce serveur ne sait pas encore gérer le pare-feu : mettez-la à jour."
+      : `Erreur HTTP ${response.status}`);
+  return { data, message };
+}
+
+export async function getFirewall(): Promise<FirewallSnapshot> {
+  const response = await fetch(`${getApiBaseUrl()}/firewall`, { credentials: 'include', headers: authHeaders() });
+  const { data, message } = await readFirewallResponse(response);
+  if (!response.ok || !data) throw new Error(message);
+  return data as FirewallSnapshot;
+}
+
+async function sendFirewall(method: 'POST' | 'PUT' | 'DELETE', path: string, body: object): Promise<FirewallResult> {
+  try {
+    const response = await fetch(`${getApiBaseUrl()}/firewall${path}`, {
+      method,
+      credentials: 'include',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(body),
+    });
+    const { data, message } = await readFirewallResponse(response);
+    const ok = response.ok && Boolean(data?.ok);
+    return { ok, message: ok ? (data?.message ?? 'Pare-feu mis à jour.') : message, lockout: Boolean(data?.lockout) };
+  } catch {
+    return { ok: false, message: "Le serveur n'a pas répondu. Vérifiez l'état du pare-feu avant de recommencer.", lockout: false };
+  }
+}
+
+export function addFirewallRule(rule: FirewallRulePayload, acceptLockout: boolean) {
+  return sendFirewall('POST', '/rules', { ...rule, acceptLockout });
+}
+
+export function updateFirewallRule(id: string, rule: FirewallRulePayload, acceptLockout: boolean) {
+  return sendFirewall('PUT', `/rules/${encodeURIComponent(id)}`, { ...rule, acceptLockout });
+}
+
+export function deleteFirewallRule(id: string, acceptLockout: boolean) {
+  return sendFirewall('DELETE', `/rules/${encodeURIComponent(id)}`, { acceptLockout });
+}
+
+export function setFirewallActive(active: boolean, acceptLockout: boolean) {
+  return sendFirewall('POST', active ? '/enable' : '/disable', { acceptLockout });
+}
+
+
+export type CleanerItem = {
+  id: string;
+  name: string;
+  path: string;
+  riskLevel: 'safe' | 'caution' | 'keep';
+  canClean: boolean;
+  available: boolean;
+  sizeBytes: number;
+  whatIsIt: string;
+  whySafeOrNot: string;
+  commandPreview: string;
+};
+
+export type CleanerRunResult = {
+  timestamp: string;
+  freedBytes: number;
+  cleanedIds: string[];
+  logs: string[];
+};
+
+export type DiskCleanerDetails = {
+  summary: ModuleSummary;
+  totalReclaimableSafeBytes: number;
+  totalReclaimableCautionBytes: number;
+  rootFreeBytes: number;
+  rootTotalBytes: number;
+  cleaning: boolean;
+  items: CleanerItem[];
+  lastRun?: CleanerRunResult | null;
+};
+
+export function getDiskCleanerDetails(force = false) {
+  return fetchJson<DiskCleanerDetails>(`/modules/disk-cleaner${force ? '?force=true' : ''}`);
+}
+
+export async function installDiskCleaner(): Promise<{ ok: boolean; message: string }> {
+  const r = await fetch(`${getApiBaseUrl()}/modules/disk-cleaner/install`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const d = (await r.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+  return { ok: r.ok && Boolean(d.ok), message: d.message ?? `Erreur HTTP ${r.status}` };
+}
+
+export async function updateDiskCleaner(): Promise<{ ok: boolean; message: string }> {
+  const r = await fetch(`${getApiBaseUrl()}/modules/disk-cleaner/update`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const d = (await r.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+  return { ok: r.ok && Boolean(d.ok), message: d.message ?? `Erreur HTTP ${r.status}` };
+}
+
+export async function uninstallDiskCleaner(): Promise<{ ok: boolean; message: string }> {
+  const r = await fetch(`${getApiBaseUrl()}/modules/disk-cleaner/uninstall`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const d = (await r.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+  return { ok: r.ok && Boolean(d.ok), message: d.message ?? `Erreur HTTP ${r.status}` };
+}
+
+export async function runDiskCleaner(
+  targetIds: string[],
+  notifyDiscord = false
+): Promise<{ ok: boolean; message: string; result?: CleanerRunResult }> {
+  const r = await fetch(`${getApiBaseUrl()}/modules/disk-cleaner/clean`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ targetIds, notifyDiscord }),
+  });
+  const d = (await r.json().catch(() => ({}))) as {
+    ok?: boolean;
+    message?: string;
+    result?: CleanerRunResult;
+  };
+  return {
+    ok: r.ok && Boolean(d.ok),
+    message: d.message ?? (r.ok ? 'Nettoyage terminé.' : `Erreur HTTP ${r.status}`),
+    result: d.result,
   };
 }
