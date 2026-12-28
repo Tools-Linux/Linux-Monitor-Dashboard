@@ -19,18 +19,21 @@ import {
   installDockerMonitor,
   installSpeedtest,
   installDiskCleaner,
+  installFail2ban,
   uninstallSshMonitor,
   uninstallBackupRestore,
   uninstallUpdateScheduler,
   uninstallDockerMonitor,
   uninstallSpeedtest,
   uninstallDiskCleaner,
+  uninstallFail2ban,
   updateBackupRestore,
   updateSshMonitor,
   updateUpdateScheduler,
   updateDockerMonitor,
   updateSpeedtest,
   updateDiskCleaner,
+  updateFail2ban,
   type ModuleSummary,
 } from '../lib/apiService';
 import { NAV } from '../lib/nav';
@@ -121,6 +124,18 @@ const MODULES: ModuleEntry[] = [
     description:
       'Analyse le disque, explique ce qui est utile ou supprimable sans risque (caches APT, journaux, /tmp, Docker) et libère de la place en 1 clic.',
     repo: 'Tools-Linux/Linux-Monitor-Cleaner',
+  },
+  {
+    id: 'fail2ban',
+    run: { install: installFail2ban, update: updateFail2ban, uninstall: uninstallFail2ban },
+    on: 'Fail2ban actif',
+    off: { label: 'Fail2ban inactif', tone: 'warn' },
+    confirm: 'Supprimer le module Fail2ban ? Le service système fail2ban sera conservé.',
+    name: 'Linux-Monitor Fail2ban',
+    category: 'Sécurité',
+    description:
+      'Surveillez Fail2ban en temps réel, débannissez une IP en 1 clic, consultez vos règles UFW et recevez des alertes multi-canaux lors d’un ban.',
+    repo: 'Tools-Linux/Linux-Monitor-Fail2ban',
   },
 ];
 

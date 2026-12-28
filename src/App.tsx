@@ -28,6 +28,7 @@ import { SystemUpdatesPage } from './pages/SystemUpdatesPage';
 import { DockerMonitorPage } from './pages/DockerMonitorPage';
 import { SpeedtestPage } from './pages/SpeedtestPage';
 import { DiskCleanerPage } from './pages/DiskCleanerPage';
+import { Fail2banPage } from './pages/Fail2banPage';
 import { AccountLogsPage } from './pages/AccountLogsPage';
 import { AdminPage } from './pages/AdminPage';
 import { AuditPage } from './pages/AuditPage';
@@ -223,6 +224,7 @@ function Shell() {
                 {route === 'docker-monitor' && <DockerMonitorPage navigate={navigate} />}
                 {route === 'speedtest' && <SpeedtestPage navigate={navigate} />}
                 {route === 'disk-cleaner' && <DiskCleanerPage navigate={navigate} />}
+                {route === 'fail2ban' && <Fail2banPage />}
                 {route === 'admin' && <AdminPage />}
                 {route === 'settings' && <SettingsPage />}
               </div>

@@ -18,6 +18,7 @@ import {
   ScrollText,
   Server,
   Settings,
+  ShieldBan,
   Sparkles,
   UserSearch,
   Users,
@@ -188,6 +189,13 @@ export const NAV: Record<Route, NavEntry> = {
     subtitle: 'Libérer de l’espace disque sans risque et comprendre ce qui est utile',
     icon: Sparkles,
   },
+  fail2ban: {
+    id: 'fail2ban',
+    label: 'Fail2ban',
+    title: 'Fail2ban & UFW',
+    subtitle: 'IP bannies en temps réel, débannissement en 1 clic et alertes',
+    icon: ShieldBan,
+  },
 };
 
 export const NAV_GROUPS: Array<{ label: string | null; items: Route[] }> = [
@@ -204,6 +212,7 @@ export const MODULE_ROUTES: Route[] = [
   'docker-monitor',
   'speedtest',
   'disk-cleaner',
+  'fail2ban',
 ];
 
 export const MOBILE_SHORTCUTS: Array<{ id: Route; label: string }> = [

@@ -166,6 +166,15 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
         repo: 'Tools-Linux/Linux-Monitor-Cleaner',
         installed: false,
       },
+      {
+        id: 'fail2ban',
+        name: 'Linux-Monitor Fail2ban',
+        description:
+          'Surveillez Fail2ban en temps réel, débannissez une IP en 1 clic, consultez vos règles UFW et recevez des alertes multi-canaux lors d’un ban.',
+        category: 'Sécurité',
+        repo: 'Tools-Linux/Linux-Monitor-Fail2ban',
+        installed: false,
+      },
     ];
   }, [setupInfo]);
 

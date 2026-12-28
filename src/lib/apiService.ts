@@ -2261,3 +2261,58 @@ export async function runDiskCleaner(
     result: d.result,
   };
 }
+
+export type Fail2banJailInfo = {
+  name: string;
+  currentlyFailed: number;
+  totalFailed: number;
+  currentlyBanned: number;
+  totalBanned: number;
+  bannedIps: string[];
+};
+
+export type Fail2banConfig = {
+  notifyOnBan: boolean;
+  discordWebhookUrl: string;
+};
+
+export type Fail2banDetails = {
+  summary: ModuleSummary;
+  config: Fail2banConfig;
+  fail2banInstalled: boolean;
+  fail2banActive: boolean;
+  totalBanned: number;
+  jails: Fail2banJailInfo[];
+  ufwInstalled: boolean;
+  ufwActive: boolean;
+  ufwRules: string[];
+  lastError?: string | null;
+};
+
+export function getFail2banDetails(force = false) {
+  return fetchJson<Fail2banDetails>(`/modules/fail2ban${force ? '?force=true' : ''}`);
+}
+
+export function installFail2ban() {
+  return postModuleAction('/modules/fail2ban/install');
+}
+
+export function updateFail2ban() {
+  return postModuleAction('/modules/fail2ban/update');
+}
+
+export function uninstallFail2ban() {
+  return postModuleAction('/modules/fail2ban/uninstall');
+}
+
+export function saveFail2banConfig(config: Fail2banConfig) {
+  return postModuleAction('/modules/fail2ban/config', config);
+}
+
+export function fail2banBanIp(jail: string, ip: string) {
+  return postModuleAction('/modules/fail2ban/ban', { jail, ip });
+}
+
+export function fail2banUnbanIp(jail: string, ip: string) {
+  return postModuleAction('/modules/fail2ban/unban', { jail, ip });
+}
