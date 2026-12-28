@@ -30,8 +30,20 @@ export function AccessCard({ title, subtitle, down, children }: AccessCardProps)
         </div>
 
         <div className="border-t border-line px-6 py-3.5 text-xs text-fg-2 sm:px-8">
-          Panel {PANEL_VERSION}
-          {versionInfo?.api.current ? ` · API ${versionInfo.api.current}` : ''}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              Panel {PANEL_VERSION}
+              {versionInfo?.api.current ? ` · API ${versionInfo.api.current}` : ''}
+            </span>
+            <a
+              href="https://github.com/Tools-Linux"
+              target="_blank"
+              rel="noreferrer"
+              className="text-fg-3 transition-colors hover:text-fg-2"
+            >
+              © 2026 Tools-Linux · MIT
+            </a>
+          </div>
 
           {/* Origine API personnalisée : montrer à quel serveur part le mot de passe, et pouvoir en sortir */}
           {settings.apiOrigin && (

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, ArrowRight, CheckCircle2, LayoutGrid, Minimize2, Monitor, XCircle } from 'lucide-react';
 import { InteractiveChart } from '../components/Charts';
 import { TickMeter } from '../components/Meters';
+import { OsLogo } from '../components/OsLogo';
 import { ServerGauges } from '../components/ServerGauges';
 import { Button, Rate, Segmented, Select, Status, Tag } from '../components/ui';
 import { getNodes, type NodeSummary } from '../lib/apiService';
@@ -19,6 +20,45 @@ interface NocScreenPageProps {
 }
 
 type NocView = 'single' | 'wall';
+type RefreshRateSec = 0 | 2 | 5 | 10 | 30;
+
+function useThrottledValue<T>(
+  value: T,
+  intervalSec: RefreshRateSec,
+  resetKey: string | null,
+  hasData = true
+): T {
+  const [shown, setShown] = useState<T>(value);
+  const latestRef = useRef<T>(value);
+  const prevKeyRef = useRef<string | null>(resetKey);
+  const waitingFirstDataRef = useRef<boolean>(!hasData);
+  latestRef.current = value;
+
+  useEffect(() => {
+    if (prevKeyRef.current !== resetKey) {
+      prevKeyRef.current = resetKey;
+      waitingFirstDataRef.current = true;
+      setShown(latestRef.current);
+    }
+  }, [resetKey]);
+
+  useEffect(() => {
+    if (waitingFirstDataRef.current && hasData) {
+      waitingFirstDataRef.current = false;
+      setShown(latestRef.current);
+    }
+  }, [hasData]);
+
+  useEffect(() => {
+    if (intervalSec === 0) return;
+    const id = window.setInterval(() => {
+      setShown(latestRef.current);
+    }, intervalSec * 1000);
+    return () => window.clearInterval(id);
+  }, [intervalSec, resetKey]);
+
+  return shown;
+}
 
 export function NocScreenPage({ onExit }: NocScreenPageProps) {
   const { cpu, info, nodes, activeNodeId, activeNode, selectNode } = useMonitor();
@@ -26,6 +66,14 @@ export function NocScreenPage({ onExit }: NocScreenPageProps) {
 
   const [probedNodes, setProbedNodes] = useState<NodeSummary[]>(nodes);
   const [nocView, setNocView] = useState<NocView>('single');
+  const [refreshSec, setRefreshSec] = useState<RefreshRateSec>(5);
+
+  const headerSnap = useThrottledValue(
+    useMemo(() => ({ cpu, info, tone, label, load }), [cpu, info, tone, label, load]),
+    refreshSec,
+    activeNodeId,
+    Boolean(cpu)
+  );
 
   useEffect(() => {
     let stopped = false;
@@ -49,33 +97,48 @@ export function NocScreenPage({ onExit }: NocScreenPageProps) {
     setNocView('single');
   };
 
-  const serverTitle = activeNode?.name || cpu?.host || 'Linux-Monitor';
+  const serverTitle = activeNode?.name || headerSnap.cpu?.host || 'Linux-Monitor';
 
   return (
-    <div className="bands flex min-h-dvh flex-col bg-sheet">
+    <div className="bands flex h-dvh flex-col overflow-y-auto bg-sheet">
       <header className="gutter flex flex-wrap items-center justify-between gap-x-8 gap-y-4 py-4">
         <div className="flex min-w-0 flex-1 basis-80 items-center gap-4">
           <img src="/logo-icon-dark.png" alt="Tools-Linux" className="h-12 w-12 shrink-0" />
+          <OsLogo os={headerSnap.cpu?.os || headerSnap.info?.os} size={44} />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <h1 className="truncate text-2xl font-semibold">{serverTitle}</h1>
-              <Status tone={tone} pulse={tone !== 'crit'} className="font-medium">
-                {label}
+              <Status tone={headerSnap.tone} className="font-medium">
+                {headerSnap.label}
               </Status>
             </div>
             <p className="mt-0.5 flex flex-wrap gap-x-5 text-sm text-fg-2">
-              <span>{t('noc.kernel', { os: cpu?.os || 'Linux', kernel: cpu?.kernel || '—' })}</span>
-              <span title={t('common.loadAverageOver15')}>
-                {t('noc.load', { load: load.map((value) => value.toFixed(2)).join('  ') })}
+              <span>
+                {t('noc.kernel', { os: headerSnap.cpu?.os || 'Linux', kernel: headerSnap.cpu?.kernel || '—' })}
               </span>
-              {info?.uptimeSeconds !== undefined && (
-                <span>{t('common.upFor', { uptimeSeconds: fmtUptime(info.uptimeSeconds) })}</span>
+              <span title={t('common.loadAverageOver15')}>
+                {t('noc.load', { load: headerSnap.load.map((value) => value.toFixed(2)).join('  ') })}
+              </span>
+              {headerSnap.info?.uptimeSeconds !== undefined && (
+                <span>{t('common.upFor', { uptimeSeconds: fmtUptime(headerSnap.info.uptimeSeconds) })}</span>
               )}
             </p>
           </div>
         </div>
 
         <div className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-3 sm:w-auto">
+          <Select
+            aria-label={t('noc.refreshRate')}
+            className="w-36"
+            value={refreshSec}
+            onChange={(e) => setRefreshSec(Number(e.target.value) as RefreshRateSec)}
+          >
+            <option value={2}>{t('noc.refreshEvery', { seconds: 2 })}</option>
+            <option value={5}>{t('noc.refreshEvery', { seconds: 5 })}</option>
+            <option value={10}>{t('noc.refreshEvery', { seconds: 10 })}</option>
+            <option value={30}>{t('noc.refreshEvery', { seconds: 30 })}</option>
+            <option value={0}>{t('noc.paused')}</option>
+          </Select>
           {nocView === 'single' && probedNodes.length > 0 && (
             <Select
               aria-label={t('common.displayedServer')}
@@ -123,9 +186,9 @@ export function NocScreenPage({ onExit }: NocScreenPageProps) {
       </header>
 
       {nocView === 'wall' ? (
-        <WallView nodes={probedNodes} onOpen={openServer} />
+        <WallView nodes={probedNodes} onOpen={openServer} refreshSec={refreshSec} />
       ) : (
-        <SingleView nodes={probedNodes} onSelect={selectNode} />
+        <SingleView nodes={probedNodes} onSelect={selectNode} refreshSec={refreshSec} />
       )}
     </div>
   );
@@ -149,7 +212,52 @@ function Clock() {
   );
 }
 
-function SingleView({ nodes, onSelect }: { nodes: NodeSummary[]; onSelect: (nodeId: string | null) => void }) {
+function SingleView({
+  nodes,
+  onSelect,
+  refreshSec,
+}: {
+  nodes: NodeSummary[];
+  onSelect: (nodeId: string | null) => void;
+  refreshSec: RefreshRateSec;
+}) {
+  const live = useMonitor();
+  const snap = useThrottledValue(
+    useMemo(
+      () => ({
+        cpu: live.cpu,
+        memory: live.memory,
+        disk: live.disk,
+        services: live.services,
+        processes: live.processes,
+        alerts: live.alerts,
+        cpuHistory: live.cpuHistory,
+        memHistory: live.memHistory,
+        netRxHistory: live.netRxHistory,
+        netTxHistory: live.netTxHistory,
+        totalRxMbps: live.totalRxMbps,
+        totalTxMbps: live.totalTxMbps,
+      }),
+      [
+        live.cpu,
+        live.memory,
+        live.disk,
+        live.services,
+        live.processes,
+        live.alerts,
+        live.cpuHistory,
+        live.memHistory,
+        live.netRxHistory,
+        live.netTxHistory,
+        live.totalRxMbps,
+        live.totalTxMbps,
+      ]
+    ),
+    refreshSec,
+    live.activeNodeId,
+    Boolean(live.cpu)
+  );
+
   const {
     cpu,
     memory,
@@ -163,8 +271,8 @@ function SingleView({ nodes, onSelect }: { nodes: NodeSummary[]; onSelect: (node
     netTxHistory,
     totalRxMbps,
     totalTxMbps,
-    activeNodeId,
-  } = useMonitor();
+  } = snap;
+  const { activeNodeId } = live;
 
   const failedServices = useMemo(() => (services?.list ?? []).filter((s) => s.state === 'failed'), [services]);
   const topProcs = useMemo(() => (processes?.processes ?? []).slice(0, 5), [processes]);
@@ -424,8 +532,36 @@ function Panel({
   );
 }
 
-function WallView({ nodes, onOpen }: { nodes: NodeSummary[]; onOpen: (nodeId: string | null) => void }) {
-  const { status, cpu, memory, disk, alerts, totalRxMbps, totalTxMbps, versionInfo, activeNodeId } = useMonitor();
+function WallView({
+  nodes,
+  onOpen,
+  refreshSec,
+}: {
+  nodes: NodeSummary[];
+  onOpen: (nodeId: string | null) => void;
+  refreshSec: RefreshRateSec;
+}) {
+  const live = useMonitor();
+  const snap = useThrottledValue(
+    useMemo(
+      () => ({
+        status: live.status,
+        cpu: live.cpu,
+        memory: live.memory,
+        disk: live.disk,
+        alerts: live.alerts,
+        totalRxMbps: live.totalRxMbps,
+        totalTxMbps: live.totalTxMbps,
+        versionInfo: live.versionInfo,
+      }),
+      [live.status, live.cpu, live.memory, live.disk, live.alerts, live.totalRxMbps, live.totalTxMbps, live.versionInfo]
+    ),
+    refreshSec,
+    live.activeNodeId,
+    Boolean(live.cpu)
+  );
+  const { status, cpu, memory, disk, alerts, totalRxMbps, totalTxMbps, versionInfo } = snap;
+  const { activeNodeId } = live;
 
   // Quand un node est affiché, les mesures en direct sont les siennes, pas celles du Master.
   const masterShown = !activeNodeId;

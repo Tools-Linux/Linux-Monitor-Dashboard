@@ -259,6 +259,38 @@ export type DailyDigestConfig = {
   lastSentDate?: string | null;
 };
 
+export type TelegramChannelConfig = {
+  enabled: boolean;
+  botToken: string;
+  chatId: string;
+};
+
+export type NtfyChannelConfig = {
+  enabled: boolean;
+  serverUrl: string;
+  topic: string;
+  accessToken: string;
+};
+
+export type GotifyChannelConfig = {
+  enabled: boolean;
+  serverUrl: string;
+  appToken: string;
+};
+
+export type GenericWebhookChannelConfig = {
+  enabled: boolean;
+  url: string;
+  authHeader: string;
+};
+
+export type NotificationChannelsConfig = {
+  telegram: TelegramChannelConfig;
+  ntfy: NtfyChannelConfig;
+  gotify: GotifyChannelConfig;
+  genericWebhook: GenericWebhookChannelConfig;
+};
+
 export type AlertConfig = {
   enabled: boolean;
   /** Absent avec une API qui n'envoie ses alertes qu'en français. */
@@ -268,6 +300,7 @@ export type AlertConfig = {
   thresholds: AlertThresholdsConfig;
   sensitiveCommands?: SensitiveCommandsConfig;
   dailyDigest?: DailyDigestConfig;
+  channels?: NotificationChannelsConfig;
 };
 
 export type MetricHistoryPoint = {
@@ -551,11 +584,53 @@ export type UpdateSchedulerDetails = {
   timerStatus: string;
 };
 
+export type PanelRole = 'admin' | 'operator' | 'viewer';
+
 export type AuthStatusResponse = {
   enabled: boolean;
   authenticated: boolean;
   hasPassword: boolean;
   username: string | null;
+  displayName?: string | null;
+  role?: PanelRole | null;
+  isPrimaryAdmin?: boolean;
+};
+
+export type PanelUserInfo = {
+  id: number;
+  username: string;
+  displayName: string;
+  role: PanelRole;
+  enabled: boolean;
+  isPrimaryAdmin: boolean;
+  createdAt: string;
+  createdBy: string;
+  lastLoginAt?: string | null;
+  activeSessions: number;
+};
+
+export type AdminUsersResponse = {
+  users: PanelUserInfo[];
+  stats: {
+    total: number;
+    admins: number;
+    operators: number;
+    viewers: number;
+    disabled: number;
+    activeSessions: number;
+  };
+};
+
+export type OpsLogCategory = 'note' | 'maintenance' | 'incident' | 'deployment';
+
+export type OpsLogEntry = {
+  id: number;
+  timestamp: string;
+  author: string;
+  authorRole: PanelRole;
+  category: OpsLogCategory;
+  message: string;
+  syncedDiscord: boolean;
 };
 
 export type SetupModuleOption = {
@@ -975,6 +1050,23 @@ export async function testDiscordWebhook(
     message:
       apiText(data, 'message') ??
       (response.ok ? t('requests.testSent') : t('requests.httpError', { status: response.status })),
+  };
+}
+
+export async function testAlertChannel(
+  channel: 'telegram' | 'ntfy' | 'gotify' | 'webhook',
+  channels?: NotificationChannelsConfig
+): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/alerts/test-channel`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ channel, channels }),
+  });
+  const data = (await response.json()) as { ok?: boolean; message?: string };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Test envoyé !' : `Erreur HTTP ${response.status}`),
   };
 }
 
@@ -1672,10 +1764,126 @@ export async function rotateNodeAgentKey(): Promise<{
 export type ServerNoteSnapshot = {
   content: string;
   updatedAt: string;
+  entriesCount?: number;
+  latestEntry?: OpsLogEntry | null;
 };
 
 export function getServerNote(signal?: AbortSignal) {
   return fetchJson<ServerNoteSnapshot>('/system/note', signal);
+}
+
+export function getOpsLogEntries(limit = 60, signal?: AbortSignal) {
+  return fetchJson<{ entries: OpsLogEntry[]; pinned: ServerNoteSnapshot }>(
+    `/system/note/entries?limit=${limit}`,
+    signal
+  );
+}
+
+export async function addOpsLogEntry(payload: {
+  message: string;
+  category: OpsLogCategory;
+  notifyDiscord: boolean;
+}): Promise<{ ok: boolean; message: string; entry?: OpsLogEntry }> {
+  const response = await fetch(`${getApiBaseUrl()}/system/note/entries`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const data = (await response.json().catch(() => ({}))) as {
+    ok?: boolean;
+    message?: string;
+    entry?: OpsLogEntry;
+  };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Note publiée.' : `Erreur HTTP ${response.status}`),
+    entry: data.entry,
+  };
+}
+
+export async function deleteOpsLogEntry(id: number): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/system/note/entries/${id}`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const data = (await response.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Entrée supprimée.' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+export function getAdminUsers(signal?: AbortSignal) {
+  return fetchJson<AdminUsersResponse>('/admin/users', signal);
+}
+
+export async function createAdminUser(payload: {
+  username: string;
+  displayName?: string;
+  role: PanelRole;
+  password: string;
+}): Promise<{ ok: boolean; message: string; user?: PanelUserInfo }> {
+  const response = await fetch(`${getApiBaseUrl()}/admin/users`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const data = (await response.json().catch(() => ({}))) as {
+    ok?: boolean;
+    message?: string;
+    user?: PanelUserInfo;
+  };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Compte créé.' : `Erreur HTTP ${response.status}`),
+    user: data.user,
+  };
+}
+
+export async function updateAdminUser(
+  id: number,
+  payload: { displayName?: string; role?: PanelRole; enabled?: boolean; password?: string }
+): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/admin/users/${id}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const data = (await response.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Compte mis à jour.' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+export async function deleteAdminUser(id: number): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/admin/users/${id}`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const data = (await response.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Compte supprimé.' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+export async function revokeAdminUserSessions(id: number): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/admin/users/${id}/revoke-sessions`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const data = (await response.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Sessions révoquées.' : `Erreur HTTP ${response.status}`),
+  };
 }
 
 export async function saveServerNote(
@@ -2028,4 +2236,144 @@ export function deleteFirewallRule(id: string, acceptLockout: boolean) {
 
 export function setFirewallActive(active: boolean, acceptLockout: boolean) {
   return sendFirewall('POST', active ? '/enable' : '/disable', { acceptLockout });
+}
+
+
+export type CleanerItem = {
+  id: string;
+  name: string;
+  path: string;
+  riskLevel: 'safe' | 'caution' | 'keep';
+  canClean: boolean;
+  available: boolean;
+  sizeBytes: number;
+  whatIsIt: string;
+  whySafeOrNot: string;
+  commandPreview: string;
+};
+
+export type CleanerRunResult = {
+  timestamp: string;
+  freedBytes: number;
+  cleanedIds: string[];
+  logs: string[];
+};
+
+export type DiskCleanerDetails = {
+  summary: ModuleSummary;
+  totalReclaimableSafeBytes: number;
+  totalReclaimableCautionBytes: number;
+  rootFreeBytes: number;
+  rootTotalBytes: number;
+  cleaning: boolean;
+  items: CleanerItem[];
+  lastRun?: CleanerRunResult | null;
+};
+
+export function getDiskCleanerDetails(force = false) {
+  return fetchJson<DiskCleanerDetails>(`/modules/disk-cleaner${force ? '?force=true' : ''}`);
+}
+
+export async function installDiskCleaner(): Promise<{ ok: boolean; message: string }> {
+  const r = await fetch(`${getApiBaseUrl()}/modules/disk-cleaner/install`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const d = (await r.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+  return { ok: r.ok && Boolean(d.ok), message: d.message ?? `Erreur HTTP ${r.status}` };
+}
+
+export async function updateDiskCleaner(): Promise<{ ok: boolean; message: string }> {
+  const r = await fetch(`${getApiBaseUrl()}/modules/disk-cleaner/update`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const d = (await r.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+  return { ok: r.ok && Boolean(d.ok), message: d.message ?? `Erreur HTTP ${r.status}` };
+}
+
+export async function uninstallDiskCleaner(): Promise<{ ok: boolean; message: string }> {
+  const r = await fetch(`${getApiBaseUrl()}/modules/disk-cleaner/uninstall`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const d = (await r.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+  return { ok: r.ok && Boolean(d.ok), message: d.message ?? `Erreur HTTP ${r.status}` };
+}
+
+export async function runDiskCleaner(
+  targetIds: string[],
+  notifyDiscord = false
+): Promise<{ ok: boolean; message: string; result?: CleanerRunResult }> {
+  const r = await fetch(`${getApiBaseUrl()}/modules/disk-cleaner/clean`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ targetIds, notifyDiscord }),
+  });
+  const d = (await r.json().catch(() => ({}))) as {
+    ok?: boolean;
+    message?: string;
+    result?: CleanerRunResult;
+  };
+  return {
+    ok: r.ok && Boolean(d.ok),
+    message: d.message ?? (r.ok ? 'Nettoyage terminé.' : `Erreur HTTP ${r.status}`),
+    result: d.result,
+  };
+}
+
+export type Fail2banJailInfo = {
+  name: string;
+  currentlyFailed: number;
+  totalFailed: number;
+  currentlyBanned: number;
+  totalBanned: number;
+  bannedIps: string[];
+};
+
+export type Fail2banConfig = {
+  notifyOnBan: boolean;
+  discordWebhookUrl: string;
+};
+
+export type Fail2banDetails = {
+  summary: ModuleSummary;
+  config: Fail2banConfig;
+  fail2banInstalled: boolean;
+  fail2banActive: boolean;
+  totalBanned: number;
+  jails: Fail2banJailInfo[];
+  lastError?: string | null;
+};
+
+export function getFail2banDetails(force = false) {
+  return fetchJson<Fail2banDetails>(`/modules/fail2ban${force ? '?force=true' : ''}`);
+}
+
+export function installFail2ban() {
+  return postModuleAction('/modules/fail2ban/install');
+}
+
+export function updateFail2ban() {
+  return postModuleAction('/modules/fail2ban/update');
+}
+
+export function uninstallFail2ban() {
+  return postModuleAction('/modules/fail2ban/uninstall');
+}
+
+export function saveFail2banConfig(config: Fail2banConfig) {
+  return postModuleAction('/modules/fail2ban/config', config);
+}
+
+export function fail2banBanIp(jail: string, ip: string) {
+  return postModuleAction('/modules/fail2ban/ban', { jail, ip });
+}
+
+export function fail2banUnbanIp(jail: string, ip: string) {
+  return postModuleAction('/modules/fail2ban/unban', { jail, ip });
 }

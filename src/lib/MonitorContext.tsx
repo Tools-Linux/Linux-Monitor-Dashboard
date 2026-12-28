@@ -67,6 +67,9 @@ export interface AuthState {
   authenticated: boolean;
   hasPassword: boolean;
   username: string | null;
+  displayName: string | null;
+  role: 'admin' | 'operator' | 'viewer';
+  isPrimaryAdmin: boolean;
 }
 
 export interface SetupState {
@@ -354,6 +357,9 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
     authenticated: false,
     hasPassword: false,
     username: null,
+    displayName: null,
+    role: 'admin',
+    isPrimaryAdmin: false,
   });
 
   const [setup, setSetup] = useState<SetupState>({
@@ -392,6 +398,9 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
         authenticated: res.authenticated,
         hasPassword: res.hasPassword,
         username: res.username,
+        displayName: res.displayName ?? res.username ?? null,
+        role: (res.role as 'admin' | 'operator' | 'viewer' | undefined) ?? 'admin',
+        isPrimaryAdmin: Boolean(res.isPrimaryAdmin ?? (!res.role || res.role === 'admin')),
       });
       setSetup({ completed: setupRes.completed, info: setupRes });
     } catch {
@@ -793,8 +802,22 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       });
     }
 
+    for (const mod of modules) {
+      if (mod.installed && mod.updateAvailable && mod.latestVersion) {
+        list.push({
+          id: `module-update-${mod.id}`,
+          level: 'warn',
+          title: t('thresholds.moduleUpdate', { name: mod.name }),
+          detail: t('thresholds.moduleUpdateDetail', {
+            installed: mod.installedVersion ?? t('thresholds.moduleInstalled'),
+            latest: mod.latestVersion,
+          }),
+        });
+      }
+    }
+
     return list;
-  }, [t, cpu, memory, disk, services, settings.notificationsEnabled, settings.thresholds]);
+  }, [t, cpu, memory, disk, services, modules, settings.notificationsEnabled, settings.thresholds]);
 
   const activeNode = useMemo(
     () => (activeNodeId ? nodes.find((n) => n.id === activeNodeId) ?? null : null),

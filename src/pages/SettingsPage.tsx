@@ -33,17 +33,20 @@ import {
   revokeSession,
   saveAlertConfig,
   sendDailyDigestNow,
+  testAlertChannel,
   testDiscordWebhook,
   testSensitiveCommand,
   triggerPowerAction,
   triggerWebUpdate,
   updateAuthConfig,
+  type NotificationChannelsConfig,
   type PanelSessionInfo,
   type PowerStatusSnapshot,
   type SensitiveCommandRule,
   type UpdateStatusSnapshot,
 } from '../lib/apiService';
 import { getBrowserTimeZone } from '../lib/timezones';
+import { usePwaInstall } from '../lib/usePwaInstall';
 import { CooldownSelect, DigestSchedule, ThresholdSliders } from '../components/AlertFields';
 import { LanguageSelect } from '../components/LanguageSelect';
 import { ThemePicker } from '../components/ThemePicker';
@@ -71,7 +74,7 @@ type SettingsTab = 'general' | 'security' | 'discord' | 'sensitive' | 'updates';
 const getTabs = (): Array<{ id: SettingsTab; label: string }> => [
   { id: 'general', label: t('settings.general') },
   { id: 'security', label: t('common.security') },
-  { id: 'discord', label: t('common.discordAlerts') },
+  { id: 'discord', label: t('settings.alertsAndChannels') },
   { id: 'sensitive', label: t('common.sensitiveCommands') },
   { id: 'updates', label: t('settings.updates') },
 ];
@@ -83,6 +86,13 @@ function deviceName(label: string): string {
     .replace('Navigateur', t('settings.browser'))
     .replace('Appareil', t('settings.device'));
 }
+
+const DEFAULT_CHANNELS: NotificationChannelsConfig = {
+  telegram: { enabled: false, botToken: '', chatId: '' },
+  ntfy: { enabled: false, serverUrl: 'https://ntfy.sh', topic: '', accessToken: '' },
+  gotify: { enabled: false, serverUrl: '', appToken: '' },
+  genericWebhook: { enabled: false, url: '', authHeader: '' },
+};
 
 type Feedback = { ok: boolean; text: string } | null;
 
@@ -122,6 +132,7 @@ export function SettingsPage() {
   } = useMonitor();
 
   const activeTab = useSettingsTab();
+  const { canInstall: canInstallPwa, isInstalled: isPwaInstalled, install: installPwa } = usePwaInstall();
   const [apiInput, setApiInput] = useState(settings.apiOrigin);
   const [savedNotice, setSavedNotice] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
@@ -132,6 +143,9 @@ export function SettingsPage() {
   const [alertLanguage, setAlertLanguage] = useState<string>();
   const [cooldownMinutes, setCooldownMinutes] = useState(5);
   const [notifyFailedServices, setNotifyFailedServices] = useState(true);
+  const [channels, setChannels] = useState<NotificationChannelsConfig>(DEFAULT_CHANNELS);
+  const [testingChannel, setTestingChannel] = useState<'telegram' | 'ntfy' | 'gotify' | 'webhook' | null>(null);
+  const [channelFeedback, setChannelFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [loadingAlerts, setLoadingAlerts] = useState(true);
   const [savingAlerts, setSavingAlerts] = useState(false);
   const [testingWebhook, setTestingWebhook] = useState(false);
@@ -344,6 +358,14 @@ export function SettingsPage() {
           setDigestMinute(cfg.dailyDigest.minute ?? 0);
           setDigestLastSent(cfg.dailyDigest.lastSentDate ?? null);
         }
+        if (cfg.channels) {
+          setChannels({
+            telegram: { ...DEFAULT_CHANNELS.telegram, ...cfg.channels.telegram },
+            ntfy: { ...DEFAULT_CHANNELS.ntfy, ...cfg.channels.ntfy },
+            gotify: { ...DEFAULT_CHANNELS.gotify, ...cfg.channels.gotify },
+            genericWebhook: { ...DEFAULT_CHANNELS.genericWebhook, ...cfg.channels.genericWebhook },
+          });
+        }
       })
       .catch(() => {})
       .finally(() => setLoadingAlerts(false));
@@ -404,6 +426,29 @@ export function SettingsPage() {
           minute: digestMinute,
           lastSentDate: digestLastSent,
         },
+        channels: {
+          telegram: {
+            enabled: channels.telegram.enabled,
+            botToken: channels.telegram.botToken.trim(),
+            chatId: channels.telegram.chatId.trim(),
+          },
+          ntfy: {
+            enabled: channels.ntfy.enabled,
+            serverUrl: channels.ntfy.serverUrl.trim() || 'https://ntfy.sh',
+            topic: channels.ntfy.topic.trim(),
+            accessToken: channels.ntfy.accessToken.trim(),
+          },
+          gotify: {
+            enabled: channels.gotify.enabled,
+            serverUrl: channels.gotify.serverUrl.trim(),
+            appToken: channels.gotify.appToken.trim(),
+          },
+          genericWebhook: {
+            enabled: channels.genericWebhook.enabled,
+            url: channels.genericWebhook.url.trim(),
+            authHeader: channels.genericWebhook.authHeader.trim(),
+          },
+        },
       });
       setAlertFeedback({ ok: res.ok, text: res.message });
       if (res.ok && res.config?.sensitiveCommands?.rules) {
@@ -411,6 +456,14 @@ export function SettingsPage() {
       }
       if (res.ok && res.config?.dailyDigest) {
         setDigestLastSent(res.config.dailyDigest.lastSentDate ?? null);
+      }
+      if (res.ok && res.config?.channels) {
+        setChannels({
+          telegram: { ...DEFAULT_CHANNELS.telegram, ...res.config.channels.telegram },
+          ntfy: { ...DEFAULT_CHANNELS.ntfy, ...res.config.channels.ntfy },
+          gotify: { ...DEFAULT_CHANNELS.gotify, ...res.config.channels.gotify },
+          genericWebhook: { ...DEFAULT_CHANNELS.genericWebhook, ...res.config.channels.genericWebhook },
+        });
       }
     } catch (err) {
       setAlertFeedback({
@@ -520,6 +573,33 @@ export function SettingsPage() {
     }
   }
 
+  async function handleTestChannel(channel: 'telegram' | 'ntfy' | 'gotify' | 'webhook') {
+    setTestingChannel(channel);
+    setChannelFeedback(null);
+    try {
+      const res = await testAlertChannel(channel, channels);
+      setChannelFeedback({ ok: res.ok, text: res.message });
+    } catch (err) {
+      setChannelFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : t('settings.testSendError'),
+      });
+    } finally {
+      setTestingChannel(null);
+    }
+  }
+
+  const activeChannelNames: string[] = [];
+  if (webhookUrl.trim()) activeChannelNames.push('Discord');
+  if (channels.telegram.enabled && channels.telegram.botToken.trim() && channels.telegram.chatId.trim())
+    activeChannelNames.push('Telegram');
+  if (channels.ntfy.enabled && channels.ntfy.topic.trim()) activeChannelNames.push('ntfy');
+  if (channels.gotify.enabled && channels.gotify.serverUrl.trim() && channels.gotify.appToken.trim())
+    activeChannelNames.push('Gotify');
+  if (channels.genericWebhook.enabled && channels.genericWebhook.url.trim()) activeChannelNames.push('Webhook');
+
+  const hasAnyAlertChannel = activeChannelNames.length > 0;
+
   async function handleSaveAuth() {
     setAuthFeedback(null);
     if (loginPassword && loginPassword !== loginPasswordConfirm) {
@@ -595,6 +675,9 @@ export function SettingsPage() {
       <Tabs
         active={activeTab}
         extra={{
+          discord: activeChannelNames.length > 0 && (
+            <Tag tone="ok">{t('settings.activeChannelCount', { count: activeChannelNames.length })}</Tag>
+          ),
           sensitive: rules.length > 0 && (
             <span className="text-sm text-fg-3">
               {activeRuleCount}/{rules.length}
@@ -606,6 +689,33 @@ export function SettingsPage() {
 
       {activeTab === 'general' && (
         <>
+          <Section
+            title={t('settings.pwaTitle')}
+            hint={t('settings.pwaHint')}
+          >
+            {isPwaInstalled ? (
+              <Notice tone="ok" icon={CheckCircle2} title={t('settings.pwaInstalled')}>
+                {t('settings.pwaInstalledText')}
+              </Notice>
+            ) : canInstallPwa ? (
+              <SettingRow
+                title={t('settings.pwaThisDevice')}
+                hint={t('settings.pwaThisDeviceHint')}
+              >
+                <Button variant="primary" icon={Download} onClick={() => void installPwa()}>
+                  {t('settings.pwaInstall')}
+                </Button>
+              </SettingRow>
+            ) : (
+              <p className="text-sm text-fg-2">
+                <Trans id="settings.pwaManualInstall" tags={{ b: (text) => <strong>{text}</strong> }} />
+                <span className="block pt-1 text-xs text-fg-3">
+                  {t('settings.pwaNeedsHttps')}
+                </span>
+              </p>
+            )}
+          </Section>
+
           <Section title={t('common.appearance')} hint={t('settings.theseChoicesAreSavedIn')}>
             <ThemePicker value={settings.theme} onChange={(theme) => updateSettings({ theme })} />
             <div className="mt-6 border-t border-line pt-4">
@@ -884,7 +994,32 @@ export function SettingsPage() {
 
       {activeTab === 'discord' && (
         <>
-          <Section title={t('common.discordWebhook')} hint={t('settings.theChannelWhereAlertsAre')}>
+          <Section
+            title={t('settings.multiChannel')}
+            hint={t('settings.multiChannelHint')}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              {activeChannelNames.length > 0 ? (
+                <>
+                  <span className="text-sm text-fg-2">{t('settings.activeChannels')}</span>
+                  {activeChannelNames.map((name) => (
+                    <Tag key={name} tone="ok">
+                      {name}
+                    </Tag>
+                  ))}
+                </>
+              ) : (
+                <span className="text-sm text-fg-3">
+                  {t('settings.noChannel')}
+                </span>
+              )}
+            </div>
+          </Section>
+
+          <Section
+            title={t('common.discordWebhook')}
+            hint={t('settings.theChannelWhereAlertsAre')}
+          >
             <Field label={t('common.webhookAddress')}>
               <span className="flex gap-2">
                 <input
@@ -907,7 +1042,269 @@ export function SettingsPage() {
             </Field>
           </Section>
 
-          <Section title={t('common.alerts')} hint={t('settings.whatTriggersAMessageOn')}>
+          <Section
+            title={t('settings.otherChannels')}
+            hint={t('settings.otherChannelsHint')}
+          >
+            {/* Telegram */}
+            <div className="space-y-3 pb-5 border-b border-line">
+              <SettingRow
+                title={t('settings.telegramBot')}
+                hint={t('settings.telegramHint')}
+              >
+                <Switch
+                  checked={channels.telegram.enabled}
+                  onChange={(enabled) =>
+                    setChannels((prev) => ({ ...prev, telegram: { ...prev.telegram, enabled } }))
+                  }
+                  label={t('settings.telegramEnable')}
+                />
+              </SettingRow>
+              {channels.telegram.enabled && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Bot Token">
+                    <input
+                      type="password"
+                      value={channels.telegram.botToken}
+                      onChange={(e) =>
+                        setChannels((prev) => ({
+                          ...prev,
+                          telegram: { ...prev.telegram, botToken: e.target.value },
+                        }))
+                      }
+                      placeholder="123456789:ABCdefGHI…"
+                      disabled={loadingAlerts}
+                      className="input font-mono text-sm"
+                    />
+                  </Field>
+                  <Field label="Chat ID">
+                    <span className="flex gap-2">
+                      <input
+                        type="text"
+                        value={channels.telegram.chatId}
+                        onChange={(e) =>
+                          setChannels((prev) => ({
+                            ...prev,
+                            telegram: { ...prev.telegram, chatId: e.target.value },
+                          }))
+                        }
+                        placeholder="-1001234567890"
+                        disabled={loadingAlerts}
+                        className="input min-w-0 font-mono text-sm"
+                      />
+                      <Button
+                        icon={Send}
+                        loading={testingChannel === 'telegram'}
+                        disabled={!channels.telegram.botToken.trim() || !channels.telegram.chatId.trim()}
+                        onClick={() => void handleTestChannel('telegram')}
+                      >
+                        {t('settings.testChannel')}
+                      </Button>
+                    </span>
+                  </Field>
+                </div>
+              )}
+            </div>
+
+            {/* ntfy */}
+            <div className="space-y-3 py-5 border-b border-line">
+              <SettingRow
+                title={t('settings.ntfyTitle')}
+                hint={t('settings.ntfyHint')}
+              >
+                <Switch
+                  checked={channels.ntfy.enabled}
+                  onChange={(enabled) =>
+                    setChannels((prev) => ({ ...prev, ntfy: { ...prev.ntfy, enabled } }))
+                  }
+                  label={t('settings.ntfyEnable')}
+                />
+              </SettingRow>
+              {channels.ntfy.enabled && (
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <Field label={t('settings.ntfyServer')}>
+                    <input
+                      type="url"
+                      value={channels.ntfy.serverUrl}
+                      onChange={(e) =>
+                        setChannels((prev) => ({
+                          ...prev,
+                          ntfy: { ...prev.ntfy, serverUrl: e.target.value },
+                        }))
+                      }
+                      placeholder="https://ntfy.sh"
+                      disabled={loadingAlerts}
+                      className="input font-mono text-sm"
+                    />
+                  </Field>
+                  <Field label="Topic">
+                    <input
+                      type="text"
+                      value={channels.ntfy.topic}
+                      onChange={(e) =>
+                        setChannels((prev) => ({
+                          ...prev,
+                          ntfy: { ...prev.ntfy, topic: e.target.value },
+                        }))
+                      }
+                      placeholder={t('settings.ntfyTopic')}
+                      disabled={loadingAlerts}
+                      className="input font-mono text-sm"
+                    />
+                  </Field>
+                  <Field label={t('settings.ntfyToken')}>
+                    <span className="flex gap-2">
+                      <input
+                        type="password"
+                        value={channels.ntfy.accessToken}
+                        onChange={(e) =>
+                          setChannels((prev) => ({
+                            ...prev,
+                            ntfy: { ...prev.ntfy, accessToken: e.target.value },
+                          }))
+                        }
+                        placeholder="tk_…"
+                        disabled={loadingAlerts}
+                        className="input min-w-0 font-mono text-sm"
+                      />
+                      <Button
+                        icon={Send}
+                        loading={testingChannel === 'ntfy'}
+                        disabled={!channels.ntfy.topic.trim()}
+                        onClick={() => void handleTestChannel('ntfy')}
+                      >
+                        {t('settings.testChannel')}
+                      </Button>
+                    </span>
+                  </Field>
+                </div>
+              )}
+            </div>
+
+            {/* Gotify */}
+            <div className="space-y-3 py-5 border-b border-line">
+              <SettingRow
+                title="Gotify"
+                hint={t('settings.gotifyHint')}
+              >
+                <Switch
+                  checked={channels.gotify.enabled}
+                  onChange={(enabled) =>
+                    setChannels((prev) => ({ ...prev, gotify: { ...prev.gotify, enabled } }))
+                  }
+                  label={t('settings.gotifyEnable')}
+                />
+              </SettingRow>
+              {channels.gotify.enabled && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label={t('settings.gotifyUrl')}>
+                    <input
+                      type="url"
+                      value={channels.gotify.serverUrl}
+                      onChange={(e) =>
+                        setChannels((prev) => ({
+                          ...prev,
+                          gotify: { ...prev.gotify, serverUrl: e.target.value },
+                        }))
+                      }
+                      placeholder={t('settings.gotifyUrlExample')}
+                      disabled={loadingAlerts}
+                      className="input font-mono text-sm"
+                    />
+                  </Field>
+                  <Field label="App Token">
+                    <span className="flex gap-2">
+                      <input
+                        type="password"
+                        value={channels.gotify.appToken}
+                        onChange={(e) =>
+                          setChannels((prev) => ({
+                            ...prev,
+                            gotify: { ...prev.gotify, appToken: e.target.value },
+                          }))
+                        }
+                        placeholder="A1b2C3d4…"
+                        disabled={loadingAlerts}
+                        className="input min-w-0 font-mono text-sm"
+                      />
+                      <Button
+                        icon={Send}
+                        loading={testingChannel === 'gotify'}
+                        disabled={!channels.gotify.serverUrl.trim() || !channels.gotify.appToken.trim()}
+                        onClick={() => void handleTestChannel('gotify')}
+                      >
+                        {t('settings.testChannel')}
+                      </Button>
+                    </span>
+                  </Field>
+                </div>
+              )}
+            </div>
+
+            {/* Generic JSON Webhook */}
+            <div className="space-y-3 pt-5">
+              <SettingRow
+                title={t('settings.jsonWebhook')}
+                hint={t('settings.jsonWebhookHint')}
+              >
+                <Switch
+                  checked={channels.genericWebhook.enabled}
+                  onChange={(enabled) =>
+                    setChannels((prev) => ({ ...prev, genericWebhook: { ...prev.genericWebhook, enabled } }))
+                  }
+                  label={t('settings.jsonWebhookEnable')}
+                />
+              </SettingRow>
+              {channels.genericWebhook.enabled && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label={t('settings.jsonWebhookUrl')}>
+                    <input
+                      type="url"
+                      value={channels.genericWebhook.url}
+                      onChange={(e) =>
+                        setChannels((prev) => ({
+                          ...prev,
+                          genericWebhook: { ...prev.genericWebhook, url: e.target.value },
+                        }))
+                      }
+                      placeholder="https://hooks.slack.com/services/…"
+                      disabled={loadingAlerts}
+                      className="input font-mono text-sm"
+                    />
+                  </Field>
+                  <Field label={t('settings.jsonWebhookAuth')}>
+                    <span className="flex gap-2">
+                      <input
+                        type="password"
+                        value={channels.genericWebhook.authHeader}
+                        onChange={(e) =>
+                          setChannels((prev) => ({
+                            ...prev,
+                            genericWebhook: { ...prev.genericWebhook, authHeader: e.target.value },
+                          }))
+                        }
+                        placeholder={t('settings.jsonWebhookSecret')}
+                        disabled={loadingAlerts}
+                        className="input min-w-0 font-mono text-sm"
+                      />
+                      <Button
+                        icon={Send}
+                        loading={testingChannel === 'webhook'}
+                        disabled={!channels.genericWebhook.url.trim()}
+                        onClick={() => void handleTestChannel('webhook')}
+                      >
+                        {t('settings.testChannel')}
+                      </Button>
+                    </span>
+                  </Field>
+                </div>
+              )}
+            </div>
+
+            <FeedbackNotice value={channelFeedback} className="mt-4" />
+          </Section>
+
+          <Section title={t('common.alerts')} hint={t('settings.whatTriggersChannels')}>
             <SettingRow title={t('common.thresholdsExceeded')} hint={t('common.processorMemoryDiskAndTemperature')}>
               <Switch checked={discordEnabled} onChange={setDiscordEnabled} label={t('common.alertWhenAThresholdIs')} />
             </SettingRow>
@@ -933,7 +1330,7 @@ export function SettingsPage() {
             )}
           </Section>
 
-          <Section title={t('common.thresholds')} hint={t('settings.usedForDiscordAndFor')}>
+          <Section title={t('common.thresholds')} hint={t('settings.thresholdsForChannels')}>
             <ThresholdSliders values={settings.thresholds} onChange={updateThresholds} />
           </Section>
 
@@ -952,7 +1349,7 @@ export function SettingsPage() {
                 small
                 icon={Send}
                 loading={sendingDigest}
-                disabled={!webhookUrl.trim()}
+                disabled={!hasAnyAlertChannel}
                 onClick={() => void handleSendDigestNow()}
               >
                 {t('settings.sendNow')}

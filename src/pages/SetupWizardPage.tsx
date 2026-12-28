@@ -142,6 +142,42 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
         repo: 'Tools-Linux/Linux-Monitor-System-Updates',
         installed: false,
       },
+      {
+        id: 'docker-monitor',
+        name: 'Linux-Monitor Docker',
+        description:
+          'Supervisez vos conteneurs Docker (CPU, RAM, ports, états), démarrez/redémarrez/arrêtez-les et consultez leurs logs en direct.',
+        category: 'Conteneurs',
+        repo: 'Tools-Linux/Linux-Monitor-Docker',
+        installed: false,
+      },
+      {
+        id: 'speedtest',
+        name: 'Linux-Monitor Speedtest',
+        description:
+          'Mesurez la bande passante (Download, Upload, Ping, Jitter) à la demande ou de façon planifiée avec historique graphique.',
+        category: 'Réseau',
+        repo: 'Tools-Linux/Linux-Monitor-Speedtest',
+        installed: false,
+      },
+      {
+        id: 'disk-cleaner',
+        name: 'Linux-Monitor Cleaner',
+        description:
+          'Analyse votre disque, explique ce qui est utile ou supprimable sans risque (caches APT, journaux, /tmp, Docker) et libère de la place en 1 clic.',
+        category: 'Stockage',
+        repo: 'Tools-Linux/Linux-Monitor-Cleaner',
+        installed: false,
+      },
+      {
+        id: 'fail2ban',
+        name: 'Linux-Monitor Fail2ban',
+        description:
+          'Surveillez Fail2ban en temps réel, débannissez une IP en 1 clic et recevez des alertes multi-canaux lors d’un ban.',
+        category: 'Sécurité',
+        repo: 'Tools-Linux/Linux-Monitor-Fail2ban',
+        installed: false,
+      },
     ];
   }, [t, setupInfo]);
 

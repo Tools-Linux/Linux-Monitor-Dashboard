@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowUpCircle,
+  BadgeCheck,
   CheckCircle2,
   ChevronRight,
   Download,
   ExternalLink,
   Loader2,
+  Plug,
   RefreshCw,
   Trash2,
   XCircle,
@@ -19,16 +21,22 @@ import {
   installUpdateScheduler,
   installDockerMonitor,
   installSpeedtest,
+  installDiskCleaner,
+  installFail2ban,
   uninstallSshMonitor,
   uninstallBackupRestore,
   uninstallUpdateScheduler,
   uninstallDockerMonitor,
   uninstallSpeedtest,
+  uninstallDiskCleaner,
+  uninstallFail2ban,
   updateBackupRestore,
   updateSshMonitor,
   updateUpdateScheduler,
   updateDockerMonitor,
   updateSpeedtest,
+  updateDiskCleaner,
+  updateFail2ban,
   type ModuleSummary,
 } from '../lib/apiService';
 import { navIcon } from '../lib/nav';
@@ -47,6 +55,8 @@ interface ModuleEntry {
   category: string;
   description: string;
   repo: string;
+  origin: 'official' | 'external';
+  upstream?: { label: string; url: string };
 }
 
 const getModules = (): ModuleEntry[] => [
@@ -60,6 +70,7 @@ const getModules = (): ModuleEntry[] => [
     category: t('common.security'),
     description: t('modules.sshMonitorDescription'),
     repo: 'Tools-Linux/SSH-Monitor',
+    origin: 'official',
   },
   {
     id: 'backup-restore',
@@ -71,6 +82,7 @@ const getModules = (): ModuleEntry[] => [
     category: t('common.backup'),
     description: t('modules.backupDescription'),
     repo: 'Tools-Linux/Linux-Monitor-Backup',
+    origin: 'official',
   },
   {
     id: 'system-updates',
@@ -82,6 +94,7 @@ const getModules = (): ModuleEntry[] => [
     category: t('common.maintenance'),
     description: t('modules.systemUpdatesDescription'),
     repo: 'Tools-Linux/Linux-Monitor-System-Updates',
+    origin: 'official',
   },
   {
     id: 'docker-monitor',
@@ -93,6 +106,8 @@ const getModules = (): ModuleEntry[] => [
     category: t('modules.containers'),
     description: t('modules.dockerDescription'),
     repo: 'Tools-Linux/Linux-Monitor-Docker',
+    origin: 'external',
+    upstream: { label: 'moby/moby (Docker)', url: 'https://github.com/moby/moby' },
   },
   {
     id: 'speedtest',
@@ -104,6 +119,34 @@ const getModules = (): ModuleEntry[] => [
     category: t('common.network'),
     description: t('modules.speedtestDescription'),
     repo: 'Tools-Linux/Linux-Monitor-Speedtest',
+    origin: 'official',
+  },
+  {
+    id: 'disk-cleaner',
+    run: { install: installDiskCleaner, update: updateDiskCleaner, uninstall: uninstallDiskCleaner },
+    on: t('modules.ready'),
+    off: { label: t('modules.notInstalled'), tone: 'off' },
+    confirm: t('modules.deleteCleaner'),
+    name: 'Linux-Monitor Cleaner',
+    category: t('modules.storage'),
+    description:
+      t('modules.cleanerDescription'),
+    repo: 'Tools-Linux/Linux-Monitor-Cleaner',
+    origin: 'official',
+  },
+  {
+    id: 'fail2ban',
+    run: { install: installFail2ban, update: updateFail2ban, uninstall: uninstallFail2ban },
+    on: t('modules.fail2banActive'),
+    off: { label: t('modules.fail2banInactive'), tone: 'warn' },
+    confirm: t('modules.deleteFail2ban'),
+    name: 'Linux-Monitor Fail2ban',
+    category: t('common.security'),
+    description:
+      t('modules.fail2banDescription'),
+    repo: 'Tools-Linux/Linux-Monitor-Fail2ban',
+    origin: 'external',
+    upstream: { label: 'fail2ban/fail2ban', url: 'https://github.com/fail2ban/fail2ban' },
   },
 ];
 
@@ -223,22 +266,44 @@ function ModuleRow({
         <div className="flex min-w-0 gap-4">
           <Icon size={20} className={`mt-[3px] shrink-0 ${installed ? 'text-fg' : 'text-fg-3'}`} />
           <div className="min-w-0">
-            <h2 className="flex flex-wrap items-baseline gap-x-2.5 text-lg font-semibold">
+            <h2 className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-lg font-semibold">
               {summary?.name ?? module.name}
               <span className="text-sm font-normal tracking-normal text-fg-3">
                 {apiText(summary, 'category') ?? module.category}
               </span>
+              {module.origin === 'official' ? (
+                <Tag tone="ok">
+                  <BadgeCheck size={12} /> {t('modules.official')}
+                </Tag>
+              ) : (
+                <Tag tone="warn">
+                  <Plug size={12} /> {t('modules.external')}
+                </Tag>
+              )}
             </h2>
             <p className="mt-1 max-w-[62ch] text-fg-2">{apiText(summary, 'description') ?? module.description}</p>
-            <a
-              href={summary?.repoUrl ?? `https://github.com/${module.repo}`}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-2 inline-flex items-center gap-1.5 break-all text-sm text-fg-2 underline decoration-fg-3/50 underline-offset-[3px] hover:text-fg"
-            >
-              {summary?.repo ?? module.repo}
-              <ExternalLink size={12} className="shrink-0" />
-            </a>
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+              <a
+                href={summary?.repoUrl ?? `https://github.com/${module.repo}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 break-all text-sm text-fg-2 underline decoration-fg-3/50 underline-offset-[3px] hover:text-fg"
+              >
+                {summary?.repo ?? module.repo}
+                <ExternalLink size={12} className="shrink-0" />
+              </a>
+              {module.upstream && (
+                <a
+                  href={module.upstream.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 break-all text-sm text-warn underline decoration-warn/40 underline-offset-[3px] hover:opacity-80"
+                >
+                  {t('modules.upstreamRepo', { name: module.upstream.label })}
+                  <ExternalLink size={12} className="shrink-0" />
+                </a>
+              )}
+            </div>
           </div>
         </div>
 

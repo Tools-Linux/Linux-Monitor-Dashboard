@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpCircle, Loader2, Server } from 'lucide-react';
 import { MobileNav } from './components/MobileNav';
+import { HttpExposureModal } from './components/HttpExposureModal';
 import { Sidebar } from './components/Sidebar';
 import { StatusLine } from './components/StatusLine';
 import { TopBar } from './components/TopBar';
@@ -27,7 +28,10 @@ import { BackupRestorePage } from './pages/BackupRestorePage';
 import { SystemUpdatesPage } from './pages/SystemUpdatesPage';
 import { DockerMonitorPage } from './pages/DockerMonitorPage';
 import { SpeedtestPage } from './pages/SpeedtestPage';
+import { DiskCleanerPage } from './pages/DiskCleanerPage';
+import { Fail2banPage } from './pages/Fail2banPage';
 import { AccountLogsPage } from './pages/AccountLogsPage';
+import { AdminPage } from './pages/AdminPage';
 import { AuditPage } from './pages/AuditPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { LoginPage } from './pages/LoginPage';
@@ -55,13 +59,16 @@ function RemoteNodeBanner() {
 }
 
 function UpdateBanner() {
-  const { versionInfo } = useMonitor();
+  const { versionInfo, modules } = useMonitor();
   const [dismissed, setDismissed] = useState(false);
-  const outdated = [
-    { name: 'Panel', info: versionInfo?.dashboard },
-    { name: 'API', info: versionInfo?.api },
-  ].filter((c) => c.info?.updateAvailable);
-  if (dismissed || outdated.length === 0) return null;
+  const outdatedCore = [
+    { name: 'Panel', current: versionInfo?.dashboard?.current, latest: versionInfo?.dashboard?.latest, available: versionInfo?.dashboard?.updateAvailable },
+    { name: 'API', current: versionInfo?.api?.current, latest: versionInfo?.api?.latest, available: versionInfo?.api?.updateAvailable },
+  ].filter((c) => c.available);
+
+  const outdatedModules = modules.filter((m) => m.installed && m.updateAvailable && m.latestVersion);
+
+  if (dismissed || (outdatedCore.length === 0 && outdatedModules.length === 0)) return null;
 
   return (
     <Notice
@@ -69,21 +76,41 @@ function UpdateBanner() {
       tone="warn"
       icon={ArrowUpCircle}
       actions={
-        <a href="#/settings/updates" className="btn btn-secondary btn-sm">
-          {versionInfo?.canWebUpdate ? t('common.update') : t('app.details')}
-        </a>
+        <div className="flex flex-wrap gap-2">
+          {outdatedModules.length > 0 && (
+            <a href="#/modules" className="btn btn-secondary btn-sm">
+              {t('app.updateModules')}
+            </a>
+          )}
+          {outdatedCore.length > 0 && (
+            <a href="#/settings/updates" className="btn btn-secondary btn-sm">
+              {versionInfo?.canWebUpdate ? t('common.update') : t('app.details')}
+            </a>
+          )}
+        </div>
       }
       onDismiss={() => setDismissed(true)}
-      title={t('common.updateAvailable')}
+      title={
+        outdatedCore.length === 0
+          ? t('app.moduleUpdateAvailable', { count: outdatedModules.length })
+          : t('common.updateAvailable')
+      }
     >
-      {outdated.map((c) => (
+      {outdatedCore.map((c) => (
         <span key={c.name} className="mr-4 inline-block whitespace-nowrap">
-          {c.name} {c.info?.current} → <span className="font-medium text-fg">{c.info?.latest}</span>
+          {c.name} {c.current} → <span className="font-medium text-fg">{c.latest}</span>
         </span>
       ))}
-      <span className="hidden whitespace-nowrap lg:inline">
-        {t('app.overSsh')} <code className="code">sudo linux-monitor update</code>
-      </span>
+      {outdatedModules.map((m) => (
+        <span key={m.id} className="mr-4 inline-block whitespace-nowrap">
+          {m.name} {m.installedVersion ?? ''} → <span className="font-medium text-fg">{m.latestVersion}</span>
+        </span>
+      ))}
+      {outdatedCore.length > 0 && (
+        <span className="hidden whitespace-nowrap lg:inline">
+          {t('app.overSsh')} <code className="code">sudo linux-monitor update</code>
+        </span>
+      )}
     </Notice>
   );
 }
@@ -200,6 +227,9 @@ function Shell() {
                 {route === 'system-updates' && <SystemUpdatesPage navigate={navigate} />}
                 {route === 'docker-monitor' && <DockerMonitorPage navigate={navigate} />}
                 {route === 'speedtest' && <SpeedtestPage navigate={navigate} />}
+                {route === 'disk-cleaner' && <DiskCleanerPage navigate={navigate} />}
+                {route === 'fail2ban' && <Fail2banPage />}
+                {route === 'admin' && <AdminPage />}
                 {route === 'settings' && <SettingsPage />}
               </div>
             </div>
@@ -209,6 +239,7 @@ function Shell() {
       </div>
 
       <MobileNav route={route} onOpenNocMode={toggleNocMode} />
+      <HttpExposureModal />
     </div>
   );
 }
