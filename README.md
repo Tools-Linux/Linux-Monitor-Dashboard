@@ -16,7 +16,7 @@ A self-hosted web panel to monitor and administer your Linux servers.
 ![React 18](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
 ![.NET 11](https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet&logoColor=white)
 
-[Installation](#installation) · [Features](#features) · [Multiple Servers](#multiple-servers) · [Security](#security) · [Development](#development)
+[Installation](#installation) · [Features](#features) · [Multiple Servers](#multiple-servers) · [Security](#security) · [Languages](#languages) · [Development](#development)
 
 </div>
 
@@ -188,6 +188,22 @@ Your data stays on your servers. Outbound requests only contact GitHub (releases
 > [!WARNING]
 > The panel listens over HTTP on all interfaces. To expose it over the Internet, place it behind a VPN or an HTTPS reverse proxy. If that proxy runs on another machine, declare it via `TRUSTED_PROXIES` as explained in the [API documentation](https://github.com/Tools-Linux/Linux-Monitor-API#environment-variables--storage).
 
+## Languages
+
+The panel is available in **English** and **French**. On the first visit it follows the language of the browser, or English if that language is not available. You can change it in **Settings > General**, on the login page, or at the start of the setup wizard. Dates and times follow it. The language of the alerts is separate and saved on the server, in **Settings > Alerts & Channels**.
+
+System logs, service names, and audit log details are shown as they were recorded.
+
+### Add a Language
+
+1. Copy `src/locales/en.json` to `src/locales/<code>.json`, where `<code>` is the language code (`es`, `de`, `pt-BR`…). The language appears in the selector on its own: there is no code to change.
+2. Translate the texts. Keep the keys, the variables (`{count}`), and the tags (`<code>…</code>`) as they are.
+3. Keys ending in `_one` and `_other` are plural forms. If your language has more of them, add the matching keys (`_few`, `_many`…).
+4. Run `npm run check:locales`. It lists missing or unknown keys and variables that do not match. A missing text is shown in English in the panel.
+5. Add the language to `TEXTS` in `maintenance.html`. This page is displayed while the panel is stopped, so it has its own texts.
+
+Alerts and the setup code page of the server are translated in the [API repository](https://github.com/Tools-Linux/Linux-Monitor-API#languages). They stay in English until the language is added there.
+
 ## Development
 
 Requires Node.js 18+ and the .NET 11 SDK.
@@ -215,6 +231,7 @@ Before submitting a change:
 
 ```bash
 npm run typecheck
+npm run check:locales
 npm run build
 ```
 

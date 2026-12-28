@@ -16,7 +16,7 @@ Un panel web pour surveiller et administrer vos serveurs Linux, hébergé chez v
 ![React 18](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
 ![.NET 11](https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet&logoColor=white)
 
-[Installation](#installation) · [Fonctions](#fonctions) · [Plusieurs serveurs](#plusieurs-serveurs) · [Sécurité](#sécurité) · [Développement](#développement)
+[Installation](#installation) · [Fonctions](#fonctions) · [Plusieurs serveurs](#plusieurs-serveurs) · [Sécurité](#sécurité) · [Langues](#langues) · [Développement](#développement)
 
 </div>
 
@@ -188,6 +188,22 @@ Vos données restent sur vos serveurs. Vers l'extérieur, Linux-Monitor contacte
 > [!WARNING]
 > Le panel écoute en HTTP sur toutes les interfaces du serveur. Pour y accéder depuis Internet, passez par un VPN ou un reverse proxy en HTTPS. Si ce proxy est sur une autre machine, déclarez-le avec `TRUSTED_PROXIES`, comme expliqué dans la [documentation de l'API](https://github.com/Tools-Linux/Linux-Monitor-API#variables-denvironnement--stockage).
 
+## Langues
+
+Le panel est disponible en **français** et en **anglais**. À la première visite, il suit la langue du navigateur, ou l'anglais si elle n'est pas disponible. Elle se change dans **Paramètres > Général**, sur la page de connexion ou au début de l'assistant. Les dates et les heures la suivent. La langue des alertes est à part, enregistrée sur le serveur, dans **Paramètres > Alertes & Canaux**.
+
+Les logs système, les noms de services et les détails du journal d'audit s'affichent tels qu'ils ont été enregistrés.
+
+### Ajouter une langue
+
+1. Copiez `src/locales/en.json` vers `src/locales/<code>.json`, où `<code>` est le code de la langue (`es`, `de`, `pt-BR`…). La langue apparaît seule dans le sélecteur : il n'y a pas de code à modifier.
+2. Traduisez les textes. Gardez les clés, les variables (`{count}`) et les balises (`<code>…</code>`) telles quelles.
+3. Les clés qui finissent par `_one` et `_other` sont les formes du pluriel. Si votre langue en a d'autres, ajoutez les clés correspondantes (`_few`, `_many`…).
+4. Lancez `npm run check:locales`. La commande liste les clés manquantes ou inconnues et les variables qui ne correspondent pas. Un texte manquant s'affiche en anglais dans le panel.
+5. Ajoutez la langue à `TEXTS` dans `maintenance.html`. Cette page s'affiche quand le panel est arrêté, elle a donc ses propres textes.
+
+Les alertes et la page du code d'installation du serveur se traduisent dans le [dépôt de l'API](https://github.com/Tools-Linux/Linux-Monitor-API/blob/main/README.fr.md#langues). Elles restent en anglais tant que la langue n'y est pas ajoutée.
+
 ## Développement
 
 Il faut Node.js 18 ou plus et le SDK .NET 11.
@@ -215,6 +231,7 @@ Avant d'envoyer une modification :
 
 ```bash
 npm run typecheck
+npm run check:locales
 npm run build
 ```
 

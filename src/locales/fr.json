@@ -4,7 +4,10 @@
     "backToTheLocalServer": "Revenir au serveur local (Master)",
     "details": "Détails",
     "overSsh": "En SSH :",
-    "loadingLinuxMonitor": "Chargement de Linux-Monitor…"
+    "loadingLinuxMonitor": "Chargement de Linux-Monitor…",
+    "updateModules": "Mettre à jour les modules",
+    "moduleUpdateAvailable_one": "Mise à jour de module disponible ({count})",
+    "moduleUpdateAvailable_other": "Mises à jour de modules disponibles ({count})"
   },
   "common": {
     "update": "Mettre à jour",
@@ -245,13 +248,23 @@
     "home": "Accueil"
   },
   "note": {
-    "saved": "Enregistré",
     "localServer": "Serveur local",
-    "notesFor": "Bloc-notes de {serverLabel}",
-    "editedOn": "Modifié le {updatedAt}",
-    "noNoteSaved": "Aucune note enregistrée",
-    "noteContent": "Contenu de la note",
-    "whatToKnowAboutThis": "Ce qu'il faut savoir sur ce serveur : ce qu'il héberge, les jours de maintenance…"
+    "noEntry": "Aucune intervention enregistrée",
+    "discordEmbed": "Embed Discord",
+    "publish": "Publier",
+    "emptyHint": "Consignez ici les maintenances, mises à jour ou incidents sur ce serveur.",
+    "newEntry": "Nouvelle note d'intervention",
+    "placeholder": "Ex : MAJ noyau faite, reboot prévu dimanche à 03h…",
+    "deleteEntry": "Supprimer cette note",
+    "categoryNote": "Note",
+    "categoryIncident": "Incident",
+    "categoryDeployment": "Déploiement",
+    "roleAdmin": "Admin",
+    "roleOperator": "Opérateur",
+    "roleViewer": "Lecteur",
+    "opsLogFor": "Journal d'interventions — {serverLabel}",
+    "timestampedNotes_one": "{count} note horodatée",
+    "timestampedNotes_other": "{count} notes horodatées"
   },
   "shell": {
     "networkTrafficReceivedAndSent": "Trafic réseau reçu et envoyé",
@@ -260,8 +273,6 @@
     "servicePidCommand": "Service, PID, commande…",
     "noResultsFor": "Aucun résultat pour « {query} »",
     "refreshNow": "Actualiser maintenant",
-    "serverNotesOneNoteSaved": "Bloc-notes du serveur (une note enregistrée)",
-    "serverNotes": "Bloc-notes du serveur",
     "monitoringScreenTvOrSecond": "Écran de supervision (TV ou second écran)",
     "alertsActive_one": "Alertes : {count} en cours",
     "alertsActive_other": "Alertes : {count} en cours",
@@ -270,7 +281,9 @@
     "adjustThresholds": "Régler les seuils",
     "logOut": "Se déconnecter ({username})",
     "highLoad": "Charge élevée",
-    "operational": "Opérationnel"
+    "operational": "Opérationnel",
+    "opsLog": "Journal d'interventions",
+    "opsLogWithNotes": "Journal d'interventions (notes enregistrées)"
   },
   "theme": {
     "neutralGrey": "Gris neutre",
@@ -426,7 +439,10 @@
     "cThresholdC": "{tempCpu}°C (seuil {temp}°C)",
     "failedServices_one": "{count} service en échec",
     "failedServices_other": "{count} services en échec",
-    "checkTheServicesTabTo": "Vérifiez l’onglet Services pour diagnostiquer."
+    "checkTheServicesTabTo": "Vérifiez l’onglet Services pour diagnostiquer.",
+    "moduleUpdate": "Mise à jour disponible : {name}",
+    "moduleUpdateDetail": "{installed} → {latest} (onglet Modules)",
+    "moduleInstalled": "installé"
   },
   "nodes": {
     "onlineMs": "En ligne, {latencyMs} ms",
@@ -830,7 +846,18 @@
     "installing": "Installation…",
     "install": "Installer",
     "lastTask": "Dernière tâche",
-    "log": "Journal"
+    "log": "Journal",
+    "official": "Officiel Tools-Linux",
+    "external": "Dépend d'un outil externe",
+    "ready": "Prêt",
+    "storage": "Stockage",
+    "upstreamRepo": "Dépôt officiel : {name}",
+    "deleteCleaner": "Supprimer Linux-Monitor Cleaner ?",
+    "fail2banActive": "Fail2ban actif",
+    "fail2banInactive": "Fail2ban inactif",
+    "deleteFail2ban": "Supprimer le module Fail2ban ? Le service système fail2ban sera conservé.",
+    "cleanerDescription": "Analyse le disque, explique ce qui est utile ou supprimable sans risque (caches APT, journaux, /tmp, Docker) et libère de la place en 1 clic.",
+    "fail2banDescription": "Surveillez Fail2ban en temps réel, débannissez une IP en 1 clic et recevez des alertes multi-canaux lors d’un ban."
   },
   "network": {
     "pingError": "Erreur ping",
@@ -910,7 +937,10 @@
     "monitoredServers": "Serveurs supervisés",
     "alertsOfTheDisplayedServer": "Alertes du serveur affiché",
     "serverUnreachableDot": "Serveur injoignable.",
-    "enlarge": "Agrandir"
+    "enlarge": "Agrandir",
+    "refreshRate": "Fréquence d'actualisation",
+    "refreshEvery": "Actu : {seconds} s",
+    "paused": "En pause"
   },
   "services": {
     "activePlural": "Actifs",
@@ -986,9 +1016,7 @@
     "shutDownNow": "Éteindre maintenant",
     "rebootNow": "Redémarrer maintenant",
     "theChannelWhereAlertsAre": "Le salon où arrivent les alertes. L'adresse se crée dans Discord : paramètres du salon, Intégrations, Webhooks.",
-    "whatTriggersAMessageOn": "Ce qui déclenche un message sur Discord.",
     "whenASystemdServiceGoes": "Quand un service systemd tombe.",
-    "usedForDiscordAndFor": "Valables pour Discord et pour les alertes du panel.",
     "oneMessageADayUptime": "Un message par jour : uptime, pics de CPU et de mémoire sur 24 h, espace disque libre, paquets <code>apt</code>, état de SSH Monitor et bilan du journal d'audit.",
     "sendNow": "Envoyer maintenant",
     "automaticSending": "Envoi automatique",
@@ -1037,7 +1065,48 @@
     "alertLanguageHint": "Pour tous les messages Discord, rapport quotidien compris.",
     "unknownBrowser": "Navigateur inconnu",
     "browser": "Navigateur",
-    "device": "Appareil"
+    "device": "Appareil",
+    "testSendError": "Erreur lors de l'envoi du test.",
+    "pwaInstalledText": "Vous utilisez actuellement Linux-Monitor en mode application autonome.",
+    "pwaInstall": "Installer l'application",
+    "pwaNeedsHttps": "Note : l'installation directe nécessite HTTPS ou localhost.",
+    "activeChannels": "Canaux actifs :",
+    "noChannel": "Aucun canal configuré pour le moment. Activez Discord, Telegram, ntfy, Gotify et/ou un Webhook ci-dessous.",
+    "testChannel": "Tester",
+    "whatTriggersChannels": "Ce qui déclenche une notification sur les canaux configurés.",
+    "thresholdsForChannels": "Valables pour les notifications et pour les alertes du panel.",
+    "alertsAndChannels": "Alertes & Canaux",
+    "activeChannelCount_one": "{count} actif",
+    "activeChannelCount_other": "{count} actifs",
+    "pwaManualInstall": "Sur Chrome / Edge (Windows, macOS, Android), cliquez sur l'icône <b>Installer</b> dans la barre d'adresse. Sur iOS (Safari), ouvrez <b>Partager → Sur l'écran d'accueil</b>.",
+    "pwaTitle": "Application installable (PWA)",
+    "pwaHint": "Installez Linux-Monitor comme une application dédiée sur Windows, macOS, Android ou iOS (fenêtre sans barre d'adresse).",
+    "pwaInstalled": "Application installée",
+    "pwaThisDevice": "Installer sur cet appareil",
+    "pwaThisDeviceHint": "Ajoute un raccourci dans votre menu Démarrer, Dock ou écran d'accueil.",
+    "multiChannel": "Diffusion multi-canaux simultanée",
+    "multiChannelHint": "Vous pouvez activer plusieurs canaux en même temps : chaque alerte du panel et de vos modules est envoyée en parallèle sur tous les canaux actifs.",
+    "otherChannels": "Autres canaux de notification",
+    "otherChannelsHint": "Toutes les alertes du panel et des modules (System Updates, Speedtest, Backup, Cleaner, Ops Log, Multi-Node) sont automatiquement relayées vers les canaux activés, même sans Discord.",
+    "telegramBot": "Telegram Bot",
+    "telegramHint": "Créez un bot via @BotFather et récupérez votre Chat ID via @userinfobot.",
+    "telegramEnable": "Activer les notifications Telegram",
+    "ntfyTitle": "ntfy (Push mobile & desktop)",
+    "ntfyHint": "Service push léger (ntfy.sh ou instance auto-hébergée) avec niveaux de priorité.",
+    "ntfyEnable": "Activer les notifications ntfy",
+    "ntfyServer": "Serveur ntfy",
+    "ntfyTopic": "mon-serveur-alertes",
+    "ntfyToken": "Token d'accès (optionnel)",
+    "gotifyHint": "Serveur de notifications push auto-hébergé (Web, Android).",
+    "gotifyEnable": "Activer les notifications Gotify",
+    "gotifyUrl": "URL du serveur Gotify",
+    "gotifyUrlExample": "https://gotify.exemple.fr",
+    "jsonWebhook": "Webhook JSON générique",
+    "jsonWebhookHint": "Compatible Slack, Mattermost, n8n, Home Assistant ou tout endpoint HTTP POST JSON.",
+    "jsonWebhookEnable": "Activer le webhook JSON générique",
+    "jsonWebhookUrl": "URL du webhook",
+    "jsonWebhookAuth": "En-tête Authorization (optionnel)",
+    "jsonWebhookSecret": "Bearer mon-secret"
   },
   "setupCode": {
     "createYourPassword": "Créez votre mot de passe",
@@ -1254,7 +1323,10 @@
     "backup-restore": "Backup",
     "system-updates": "System Updates",
     "docker-monitor": "Docker",
-    "speedtest": "Speedtest"
+    "speedtest": "Speedtest",
+    "admin": "Administration",
+    "disk-cleaner": "Nettoyage",
+    "fail2ban": "Fail2ban"
   },
   "navTitle": {
     "dashboard": "Vue d'ensemble",
@@ -1276,7 +1348,10 @@
     "backup-restore": "Linux-Monitor Backup",
     "system-updates": "System Updates",
     "docker-monitor": "Linux-Monitor Docker",
-    "speedtest": "Linux-Monitor Speedtest"
+    "speedtest": "Linux-Monitor Speedtest",
+    "admin": "Administration & Comptes",
+    "disk-cleaner": "Linux-Monitor Cleaner",
+    "fail2ban": "Fail2ban"
   },
   "navSubtitle": {
     "dashboard": "Supervision en temps réel du serveur",
@@ -1298,7 +1373,10 @@
     "backup-restore": "Sauvegardes planifiées et restauration",
     "system-updates": "Mises à jour APT planifiées et redémarrages",
     "docker-monitor": "Conteneurs, ressources, contrôle et journaux",
-    "speedtest": "Débit, latence, planification et historique"
+    "speedtest": "Débit, latence, planification et historique",
+    "admin": "Comptes du panel, grades (Admin / Opérateur / Lecteur) et journal d’interventions",
+    "disk-cleaner": "Libérer de l’espace disque sans risque et comprendre ce qui est utile",
+    "fail2ban": "IP bannies en temps réel, débannissement en 1 clic et alertes"
   },
   "navGroup": {
     "resources": "Ressources",

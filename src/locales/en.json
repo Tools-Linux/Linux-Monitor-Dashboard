@@ -4,7 +4,10 @@
     "backToTheLocalServer": "Back to the local server (Master)",
     "details": "Details",
     "overSsh": "Over SSH:",
-    "loadingLinuxMonitor": "Loading Linux-Monitor…"
+    "loadingLinuxMonitor": "Loading Linux-Monitor…",
+    "updateModules": "Update modules",
+    "moduleUpdateAvailable_one": "Module update available ({count})",
+    "moduleUpdateAvailable_other": "Module updates available ({count})"
   },
   "common": {
     "update": "Update",
@@ -245,13 +248,23 @@
     "home": "Home"
   },
   "note": {
-    "saved": "Saved",
     "localServer": "Local server",
-    "notesFor": "Notes for {serverLabel}",
-    "editedOn": "Edited on {updatedAt}",
-    "noNoteSaved": "No note saved",
-    "noteContent": "Note content",
-    "whatToKnowAboutThis": "What to know about this server: what it hosts, maintenance days…"
+    "noEntry": "No entry recorded",
+    "discordEmbed": "Discord embed",
+    "publish": "Publish",
+    "emptyHint": "Record maintenance, updates or incidents on this server here.",
+    "newEntry": "New log entry",
+    "placeholder": "E.g. kernel updated, reboot planned on Sunday at 3 AM…",
+    "deleteEntry": "Delete this note",
+    "categoryNote": "Note",
+    "categoryIncident": "Incident",
+    "categoryDeployment": "Deployment",
+    "roleAdmin": "Admin",
+    "roleOperator": "Operator",
+    "roleViewer": "Viewer",
+    "opsLogFor": "Operations log — {serverLabel}",
+    "timestampedNotes_one": "{count} timestamped note",
+    "timestampedNotes_other": "{count} timestamped notes"
   },
   "shell": {
     "networkTrafficReceivedAndSent": "Network traffic received and sent",
@@ -260,8 +273,6 @@
     "servicePidCommand": "Service, PID, command…",
     "noResultsFor": "No results for “{query}”",
     "refreshNow": "Refresh now",
-    "serverNotesOneNoteSaved": "Server notes (one note saved)",
-    "serverNotes": "Server notes",
     "monitoringScreenTvOrSecond": "Monitoring screen (TV or second display)",
     "alertsActive_one": "Alerts: {count} active",
     "alertsActive_other": "Alerts: {count} active",
@@ -270,7 +281,9 @@
     "adjustThresholds": "Adjust thresholds",
     "logOut": "Log out ({username})",
     "highLoad": "High load",
-    "operational": "Operational"
+    "operational": "Operational",
+    "opsLog": "Operations log",
+    "opsLogWithNotes": "Operations log (notes saved)"
   },
   "theme": {
     "neutralGrey": "Neutral grey",
@@ -426,7 +439,10 @@
     "cThresholdC": "{tempCpu}°C (threshold {temp}°C)",
     "failedServices_one": "{count} failed service",
     "failedServices_other": "{count} failed services",
-    "checkTheServicesTabTo": "Check the Services tab to find out why."
+    "checkTheServicesTabTo": "Check the Services tab to find out why.",
+    "moduleUpdate": "Update available: {name}",
+    "moduleUpdateDetail": "{installed} → {latest} (Modules tab)",
+    "moduleInstalled": "installed"
   },
   "nodes": {
     "onlineMs": "Online, {latencyMs} ms",
@@ -830,7 +846,18 @@
     "installing": "Installing…",
     "install": "Install",
     "lastTask": "Last task",
-    "log": "Log"
+    "log": "Log",
+    "official": "Official Tools-Linux",
+    "external": "Relies on an external tool",
+    "ready": "Ready",
+    "storage": "Storage",
+    "upstreamRepo": "Official repository: {name}",
+    "deleteCleaner": "Delete Linux-Monitor Cleaner?",
+    "fail2banActive": "Fail2ban active",
+    "fail2banInactive": "Fail2ban inactive",
+    "deleteFail2ban": "Delete the Fail2ban module? The fail2ban system service is kept.",
+    "cleanerDescription": "Analyzes the disk, explains what is useful or safe to delete (APT caches, logs, /tmp, Docker) and frees space in 1 click.",
+    "fail2banDescription": "Monitor Fail2ban in real time, unban an IP in 1 click and get multi-channel alerts when an IP is banned."
   },
   "network": {
     "pingError": "Ping error",
@@ -910,7 +937,10 @@
     "monitoredServers": "Monitored servers",
     "alertsOfTheDisplayedServer": "Alerts of the displayed server",
     "serverUnreachableDot": "Server unreachable.",
-    "enlarge": "Enlarge"
+    "enlarge": "Enlarge",
+    "refreshRate": "Refresh rate",
+    "refreshEvery": "Every {seconds} s",
+    "paused": "Paused"
   },
   "services": {
     "activePlural": "Active",
@@ -986,9 +1016,7 @@
     "shutDownNow": "Shut down now",
     "rebootNow": "Reboot now",
     "theChannelWhereAlertsAre": "The channel where alerts are sent. Create the address in Discord: channel settings, Integrations, Webhooks.",
-    "whatTriggersAMessageOn": "What triggers a message on Discord.",
     "whenASystemdServiceGoes": "When a systemd service goes down.",
-    "usedForDiscordAndFor": "Used for Discord and for the panel alerts.",
     "oneMessageADayUptime": "One message a day: uptime, CPU and memory peaks over 24 h, free disk space, <code>apt</code> packages, SSH Monitor status and a summary of the audit log.",
     "sendNow": "Send now",
     "automaticSending": "Automatic sending",
@@ -1037,7 +1065,48 @@
     "alertLanguageHint": "For every Discord message, including the daily report.",
     "unknownBrowser": "Unknown browser",
     "browser": "Browser",
-    "device": "Device"
+    "device": "Device",
+    "testSendError": "Error while sending the test.",
+    "pwaInstalledText": "You are currently using Linux-Monitor as a standalone app.",
+    "pwaInstall": "Install the app",
+    "pwaNeedsHttps": "Note: direct installation requires HTTPS or localhost.",
+    "activeChannels": "Active channels:",
+    "noChannel": "No channel configured yet. Turn on Discord, Telegram, ntfy, Gotify and/or a webhook below.",
+    "testChannel": "Test",
+    "whatTriggersChannels": "What triggers a notification on the configured channels.",
+    "thresholdsForChannels": "Used for notifications and for the alerts in the panel.",
+    "alertsAndChannels": "Alerts & Channels",
+    "activeChannelCount_one": "{count} active",
+    "activeChannelCount_other": "{count} active",
+    "pwaManualInstall": "In Chrome / Edge (Windows, macOS, Android), click the <b>Install</b> icon in the address bar. On iOS (Safari), open <b>Share → Add to Home Screen</b>.",
+    "pwaTitle": "Installable app (PWA)",
+    "pwaHint": "Install Linux-Monitor as a dedicated app on Windows, macOS, Android or iOS (window without an address bar).",
+    "pwaInstalled": "App installed",
+    "pwaThisDevice": "Install on this device",
+    "pwaThisDeviceHint": "Adds a shortcut to your Start menu, Dock or home screen.",
+    "multiChannel": "Several channels at once",
+    "multiChannelHint": "You can turn on several channels at the same time: every alert from the panel and your modules is sent to all active channels in parallel.",
+    "otherChannels": "Other notification channels",
+    "otherChannelsHint": "Every alert from the panel and the modules (System Updates, Speedtest, Backup, Cleaner, Ops Log, Multi-Node) is automatically relayed to the active channels, even without Discord.",
+    "telegramBot": "Telegram bot",
+    "telegramHint": "Create a bot with @BotFather and get your Chat ID from @userinfobot.",
+    "telegramEnable": "Turn on Telegram notifications",
+    "ntfyTitle": "ntfy (mobile & desktop push)",
+    "ntfyHint": "Lightweight push service (ntfy.sh or a self-hosted instance) with priority levels.",
+    "ntfyEnable": "Turn on ntfy notifications",
+    "ntfyServer": "ntfy server",
+    "ntfyTopic": "my-server-alerts",
+    "ntfyToken": "Access token (optional)",
+    "gotifyHint": "Self-hosted push notification server (web, Android).",
+    "gotifyEnable": "Turn on Gotify notifications",
+    "gotifyUrl": "Gotify server URL",
+    "gotifyUrlExample": "https://gotify.example.com",
+    "jsonWebhook": "Generic JSON webhook",
+    "jsonWebhookHint": "Works with Slack, Mattermost, n8n, Home Assistant or any HTTP POST JSON endpoint.",
+    "jsonWebhookEnable": "Turn on the generic JSON webhook",
+    "jsonWebhookUrl": "Webhook URL",
+    "jsonWebhookAuth": "Authorization header (optional)",
+    "jsonWebhookSecret": "Bearer my-secret"
   },
   "setupCode": {
     "createYourPassword": "Create your password",
@@ -1254,7 +1323,10 @@
     "backup-restore": "Backup",
     "system-updates": "System Updates",
     "docker-monitor": "Docker",
-    "speedtest": "Speedtest"
+    "speedtest": "Speedtest",
+    "admin": "Administration",
+    "disk-cleaner": "Cleanup",
+    "fail2ban": "Fail2ban"
   },
   "navTitle": {
     "dashboard": "Overview",
@@ -1276,7 +1348,10 @@
     "backup-restore": "Linux-Monitor Backup",
     "system-updates": "System Updates",
     "docker-monitor": "Linux-Monitor Docker",
-    "speedtest": "Linux-Monitor Speedtest"
+    "speedtest": "Linux-Monitor Speedtest",
+    "admin": "Administration & Accounts",
+    "disk-cleaner": "Linux-Monitor Cleaner",
+    "fail2ban": "Fail2ban"
   },
   "navSubtitle": {
     "dashboard": "Real-time server monitoring",
@@ -1298,7 +1373,10 @@
     "backup-restore": "Scheduled backups and restore",
     "system-updates": "Scheduled APT updates and reboots",
     "docker-monitor": "Containers, resources, control and logs",
-    "speedtest": "Speed, latency, schedule and history"
+    "speedtest": "Speed, latency, schedule and history",
+    "admin": "Panel accounts, roles (Admin / Operator / Viewer) and operations log",
+    "disk-cleaner": "Free disk space safely and understand what is useful",
+    "fail2ban": "Banned IPs in real time, 1-click unban and alerts"
   },
   "navGroup": {
     "resources": "Resources",
