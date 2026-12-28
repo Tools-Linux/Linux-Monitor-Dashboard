@@ -1034,6 +1034,8 @@
     "ruleActive": "Active",
     "turnOnTheRule": "Activer la règle {name}",
     "deleteTheRule": "Supprimer la règle {name}",
+    "editTheRule": "Modifier la règle {name}",
+    "editRuleTitle": "Modifier la règle",
     "loadingRules": "Chargement des règles…",
     "noRuleInThisCategory": "Aucune règle dans cette catégorie.",
     "thePatternIsSearchedFor": "Le motif est cherché dans chaque commande tapée. Avec Regex, il est lu comme une expression régulière.",

@@ -1034,6 +1034,8 @@
     "ruleActive": "Active",
     "turnOnTheRule": "Turn on the rule {name}",
     "deleteTheRule": "Delete the rule {name}",
+    "editTheRule": "Edit the rule {name}",
+    "editRuleTitle": "Edit the rule",
     "loadingRules": "Loading rules…",
     "noRuleInThisCategory": "No rule in this category.",
     "thePatternIsSearchedFor": "The pattern is searched for in each command typed. With Regex, it is read as a regular expression.",

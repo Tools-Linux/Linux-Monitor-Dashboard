@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowUpCircle,
   Check,
@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Laptop,
   LogOut,
+  Pencil,
   Plus,
   Power,
   RefreshCw,
@@ -70,6 +71,16 @@ import {
 } from '../components/ui';
 
 type SettingsTab = 'general' | 'security' | 'discord' | 'sensitive' | 'updates';
+
+type RuleDraft = Pick<SensitiveCommandRule, 'name' | 'category' | 'pattern' | 'severity' | 'isRegex'>;
+
+const EMPTY_RULE: RuleDraft = {
+  name: '',
+  category: CUSTOM_CATEGORY,
+  pattern: '',
+  severity: 'critical',
+  isRegex: false,
+};
 
 const getTabs = (): Array<{ id: SettingsTab; label: string }> => [
   { id: 'general', label: t('settings.general') },
@@ -157,11 +168,8 @@ export function SettingsPage() {
   const [rules, setRules] = useState<SensitiveCommandRule[]>([]);
   const [ruleCategoryFilter, setRuleCategoryFilter] = useState('all');
 
-  const [newRuleName, setNewRuleName] = useState('');
-  const [newRuleCategory, setNewRuleCategory] = useState(CUSTOM_CATEGORY);
-  const [newRulePattern, setNewRulePattern] = useState('');
-  const [newRuleSeverity, setNewRuleSeverity] = useState<'critical' | 'warn'>('critical');
-  const [newRuleIsRegex, setNewRuleIsRegex] = useState(false);
+  const [newRule, setNewRule] = useState<RuleDraft>(EMPTY_RULE);
+  const [editedRule, setEditedRule] = useState<SensitiveCommandRule | null>(null);
 
   const [testCmd, setTestCmd] = useState('');
   const [testingCmd, setTestingCmd] = useState(false);
@@ -391,7 +399,7 @@ export function SettingsPage() {
     window.setTimeout(() => setSavedNotice(false), 2000);
   }
 
-  async function handleSaveAlerts(overrideRules?: SensitiveCommandRule[]) {
+  async function handleSaveAlerts(overrideRules?: SensitiveCommandRule[]): Promise<{ ok: boolean; text: string }> {
     setSavingAlerts(true);
     setAlertFeedback(null);
     const activeRules = overrideRules ?? rules;
@@ -450,7 +458,8 @@ export function SettingsPage() {
           },
         },
       });
-      setAlertFeedback({ ok: res.ok, text: res.message });
+      const result = { ok: res.ok, text: res.message };
+      setAlertFeedback(result);
       if (res.ok && res.config?.sensitiveCommands?.rules) {
         setRules(res.config.sensitiveCommands.rules);
       }
@@ -465,37 +474,35 @@ export function SettingsPage() {
           genericWebhook: { ...DEFAULT_CHANNELS.genericWebhook, ...res.config.channels.genericWebhook },
         });
       }
+      return result;
     } catch (err) {
-      setAlertFeedback({
-        ok: false,
-        text: err instanceof Error ? err.message : t('common.errorWhileSaving'),
-      });
+      const result = { ok: false, text: err instanceof Error ? err.message : t('common.errorWhileSaving') };
+      setAlertFeedback(result);
+      return result;
     } finally {
       setSavingAlerts(false);
     }
   }
 
   function handleAddRule() {
-    const name = newRuleName.trim();
-    const pattern = newRulePattern.trim();
-    if (!name || pattern.length < 2) {
+    const rule = cleanRule(newRule);
+    if (!rule) {
       setAlertFeedback({ ok: false, text: t('settings.enterANameAndA') });
       return;
     }
-    const nextRule: SensitiveCommandRule = {
-      id: `custom-${Date.now().toString(36)}`,
-      name,
-      category: newRuleCategory,
-      pattern,
-      severity: newRuleSeverity,
-      enabled: true,
-      isRegex: newRuleIsRegex,
-    };
-    const nextRules = [nextRule, ...rules];
+    const nextRules = [{ ...rule, id: `custom-${Date.now().toString(36)}`, enabled: true }, ...rules];
     setRules(nextRules);
-    setNewRuleName('');
-    setNewRulePattern('');
+    setNewRule((prev) => ({ ...prev, name: '', pattern: '' }));
     void handleSaveAlerts(nextRules);
+  }
+
+  async function handleEditRule(rule: SensitiveCommandRule, draft: RuleDraft): Promise<string | null> {
+    // Garder le nom français d'une règle par défaut non renommée, sinon elle ne serait plus traduite
+    const name = draft.name === ruleName(rule) ? rule.name : draft.name;
+    const result = await handleSaveAlerts(rules.map((r) => (r.id === rule.id ? { ...r, ...draft, name } : r)));
+    if (result.ok) return null;
+    setAlertFeedback(null);
+    return result.text;
   }
 
   function handleToggleRule(id: string) {
@@ -1446,7 +1453,7 @@ export function SettingsPage() {
                     <th className="hidden wide:table-cell">{t('common.severity')}</th>
                     <th>{t('settings.ruleActive')}</th>
                     <th>
-                      <span className="sr-only">{t('common.delete')}</span>
+                      <span className="sr-only">{t('common.actions')}</span>
                     </th>
                   </tr>
                 </thead>
@@ -1480,12 +1487,20 @@ export function SettingsPage() {
                         />
                       </td>
                       <td className="num">
-                        <IconButton
-                          small
-                          icon={Trash2}
-                          label={t('settings.deleteTheRule', { name: ruleName(rule) })}
-                          onClick={() => handleDeleteRule(rule.id)}
-                        />
+                        <span className="inline-flex gap-1">
+                          <IconButton
+                            small
+                            icon={Pencil}
+                            label={t('settings.editTheRule', { name: ruleName(rule) })}
+                            onClick={() => setEditedRule(rule)}
+                          />
+                          <IconButton
+                            small
+                            icon={Trash2}
+                            label={t('settings.deleteTheRule', { name: ruleName(rule) })}
+                            onClick={() => handleDeleteRule(rule.id)}
+                          />
+                        </span>
                       </td>
                     </tr>
                   ))}
@@ -1501,51 +1516,24 @@ export function SettingsPage() {
             </div>
           </Band>
 
+          {editedRule && (
+            <RuleModal
+              rule={editedRule}
+              onSave={(draft) => handleEditRule(editedRule, draft)}
+              onClose={() => setEditedRule(null)}
+            />
+          )}
+
           <Section title={t('common.addARule')} hint={t('settings.thePatternIsSearchedFor')}>
-            <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
-              <Field label={t('settings.name')}>
-                <input
-                  value={newRuleName}
-                  onChange={(e) => setNewRuleName(e.target.value)}
-                  placeholder={t('settings.stopDocker')}
-                  className="input"
-                />
-              </Field>
-              <Field label={t('settings.pattern')}>
-                <input
-                  value={newRulePattern}
-                  onChange={(e) => setNewRulePattern(e.target.value)}
-                  placeholder="docker rm -f"
-                  className="input font-mono text-sm"
-                />
-              </Field>
-              <Field label={t('common.category')}>
-                <Select value={newRuleCategory} onChange={(e) => setNewRuleCategory(e.target.value)}>
-                  {RULE_CATEGORIES.map((c) => (
-                    <option key={c} value={c}>
-                      {ruleCategory(c)}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label={t('common.severity')}>
-                <Select
-                  value={newRuleSeverity}
-                  onChange={(e) => setNewRuleSeverity(e.target.value as 'critical' | 'warn')}
-                >
-                  <option value="critical">{t('common.critical')}</option>
-                  <option value="warn">{t('common.warning')}</option>
-                </Select>
-              </Field>
-            </div>
+            <RuleFields draft={newRule} onChange={setNewRule} />
             <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
               <Button icon={Plus} onClick={handleAddRule}>
                 {t('common.addTheRule')}
               </Button>
               <label className="flex cursor-pointer items-center gap-2.5 text-sm">
                 <Switch
-                  checked={newRuleIsRegex}
-                  onChange={setNewRuleIsRegex}
+                  checked={newRule.isRegex}
+                  onChange={(isRegex) => setNewRule((prev) => ({ ...prev, isRegex }))}
                   label={t('settings.patternAsARegularExpression')}
                 />
                 Regex
@@ -1822,6 +1810,133 @@ function VersionFigure({
         )
       }
     />
+  );
+}
+
+function cleanRule(draft: RuleDraft): RuleDraft | null {
+  const name = draft.name.trim();
+  const pattern = draft.pattern.trim();
+  return name && pattern.length >= 2 ? { ...draft, name, pattern } : null;
+}
+
+function RuleFields({
+  draft,
+  onChange,
+  textClassName,
+}: {
+  draft: RuleDraft;
+  onChange: (draft: RuleDraft) => void;
+  textClassName?: string;
+}) {
+  const categories = RULE_CATEGORIES.includes(draft.category) ? RULE_CATEGORIES : [...RULE_CATEGORIES, draft.category];
+  return (
+    <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+      <Field label={t('settings.name')} className={textClassName}>
+        <input
+          value={draft.name}
+          onChange={(e) => onChange({ ...draft, name: e.target.value })}
+          maxLength={80}
+          placeholder={t('settings.stopDocker')}
+          className="input"
+        />
+      </Field>
+      <Field label={t('settings.pattern')} className={textClassName}>
+        <input
+          value={draft.pattern}
+          onChange={(e) => onChange({ ...draft, pattern: e.target.value })}
+          maxLength={120}
+          placeholder="docker rm -f"
+          autoComplete="off"
+          spellCheck={false}
+          className="input font-mono text-sm"
+        />
+      </Field>
+      <Field label={t('common.category')}>
+        <Select value={draft.category} onChange={(e) => onChange({ ...draft, category: e.target.value })}>
+          {categories.map((c) => (
+            <option key={c} value={c}>
+              {ruleCategory(c)}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label={t('common.severity')}>
+        <Select value={draft.severity} onChange={(e) => onChange({ ...draft, severity: e.target.value })}>
+          <option value="critical">{t('common.critical')}</option>
+          <option value="warn">{t('common.warning')}</option>
+        </Select>
+      </Field>
+    </div>
+  );
+}
+
+function RuleModal({
+  rule,
+  onSave,
+  onClose,
+}: {
+  rule: SensitiveCommandRule;
+  onSave: (draft: RuleDraft) => Promise<string | null>;
+  onClose: () => void;
+}) {
+  const [draft, setDraft] = useState<RuleDraft>({
+    name: ruleName(rule),
+    category: rule.category,
+    pattern: rule.pattern,
+    severity: rule.severity,
+    isRegex: rule.isRegex,
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    const clean = cleanRule(draft);
+    if (!clean) {
+      setError(t('settings.enterANameAndA'));
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    const failure = await onSave(clean);
+    setSaving(false);
+    if (failure) setError(failure);
+    else onClose();
+  }
+
+  return (
+    <Modal
+      keepOpen
+      title={t('settings.editRuleTitle')}
+      description={t('settings.thePatternIsSearchedFor')}
+      onClose={onClose}
+    >
+      <form noValidate onSubmit={(e) => void handleSubmit(e)}>
+        <RuleFields draft={draft} onChange={setDraft} textClassName="sm:col-span-2" />
+        <div className="mt-5 border-t border-line pt-5">
+          <SettingRow title={t('settings.patternAsARegularExpression')}>
+            <Switch
+              checked={draft.isRegex}
+              onChange={(isRegex) => setDraft({ ...draft, isRegex })}
+              label={t('settings.patternAsARegularExpression')}
+            />
+          </SettingRow>
+        </div>
+        {error && (
+          <Notice tone="crit" className="mt-5">
+            {error}
+          </Notice>
+        )}
+        <div className="mt-6 flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button type="submit" variant="primary" loading={saving}>
+            {t('common.save')}
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
