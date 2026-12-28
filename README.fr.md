@@ -236,3 +236,8 @@ Consultez également [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CO
     <img src="https://api.star-history.com/chart?repos=tools-linux/linux-monitor-dashboard&type=date&legend=top-left" alt="Évolution des étoiles">
   </picture>
 </a>
+---
+
+## Licence
+
+Copyright © 2026 **Tools-Linux**. Distribué sous licence [MIT](LICENSE).

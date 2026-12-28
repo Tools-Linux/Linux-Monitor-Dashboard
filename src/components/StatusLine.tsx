@@ -34,6 +34,14 @@ export function StatusLine() {
       <span className="ml-auto shrink-0 xl:ml-0">
         <VersionLink />
       </span>
+      <a
+        href="https://github.com/Tools-Linux"
+        target="_blank"
+        rel="noreferrer"
+        className="hidden shrink-0 text-fg-3 transition-colors hover:text-fg-2 sm:inline"
+      >
+        © 2026 Tools-Linux
+      </a>
     </footer>
   );
 }

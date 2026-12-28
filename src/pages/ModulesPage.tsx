@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowUpCircle,
+  BadgeCheck,
   CheckCircle2,
   ChevronRight,
   Download,
   ExternalLink,
   Loader2,
+  Plug,
   RefreshCw,
   Trash2,
   XCircle,
@@ -19,18 +21,21 @@ import {
   installDockerMonitor,
   installSpeedtest,
   installDiskCleaner,
+  installFail2ban,
   uninstallSshMonitor,
   uninstallBackupRestore,
   uninstallUpdateScheduler,
   uninstallDockerMonitor,
   uninstallSpeedtest,
   uninstallDiskCleaner,
+  uninstallFail2ban,
   updateBackupRestore,
   updateSshMonitor,
   updateUpdateScheduler,
   updateDockerMonitor,
   updateSpeedtest,
   updateDiskCleaner,
+  updateFail2ban,
   type ModuleSummary,
 } from '../lib/apiService';
 import { NAV } from '../lib/nav';
@@ -49,6 +54,8 @@ interface ModuleEntry {
   category: string;
   description: string;
   repo: string;
+  origin: 'official' | 'external';
+  upstream?: { label: string; url: string };
 }
 
 const MODULES: ModuleEntry[] = [
@@ -63,6 +70,7 @@ const MODULES: ModuleEntry[] = [
     description:
       'Surveille les connexions SSH en temps réel, vérifie les IP contre une whitelist et envoie des alertes Discord.',
     repo: 'Tools-Linux/SSH-Monitor',
+    origin: 'official',
   },
   {
     id: 'backup-restore',
@@ -74,6 +82,7 @@ const MODULES: ModuleEntry[] = [
     category: 'Sauvegarde',
     description: 'Sauvegardes planifiées et restauration d’archives depuis le Dashboard, avec rétention configurable.',
     repo: 'Tools-Linux/Linux-Monitor-Backup',
+    origin: 'official',
   },
   {
     id: 'system-updates',
@@ -85,6 +94,7 @@ const MODULES: ModuleEntry[] = [
     category: 'Maintenance',
     description: 'Planifie les mises à jour APT Debian/Ubuntu et redémarre uniquement si le système l’exige.',
     repo: 'Tools-Linux/Linux-Monitor-System-Updates',
+    origin: 'official',
   },
   {
     id: 'docker-monitor',
@@ -97,6 +107,8 @@ const MODULES: ModuleEntry[] = [
     description:
       'Supervisez vos conteneurs Docker (CPU, RAM, ports, états), démarrez/redémarrez/arrêtez-les et consultez leurs logs en direct.',
     repo: 'Tools-Linux/Linux-Monitor-Docker',
+    origin: 'external',
+    upstream: { label: 'moby/moby (Docker)', url: 'https://github.com/moby/moby' },
   },
   {
     id: 'speedtest',
@@ -109,6 +121,7 @@ const MODULES: ModuleEntry[] = [
     description:
       'Mesurez la bande passante (Download, Upload, Ping, Jitter) à la demande ou de façon planifiée avec historique graphique.',
     repo: 'Tools-Linux/Linux-Monitor-Speedtest',
+    origin: 'official',
   },
   {
     id: 'disk-cleaner',
@@ -121,6 +134,21 @@ const MODULES: ModuleEntry[] = [
     description:
       'Analyse le disque, explique ce qui est utile ou supprimable sans risque (caches APT, journaux, /tmp, Docker) et libère de la place en 1 clic.',
     repo: 'Tools-Linux/Linux-Monitor-Cleaner',
+    origin: 'official',
+  },
+  {
+    id: 'fail2ban',
+    run: { install: installFail2ban, update: updateFail2ban, uninstall: uninstallFail2ban },
+    on: 'Fail2ban actif',
+    off: { label: 'Fail2ban inactif', tone: 'warn' },
+    confirm: 'Supprimer le module Fail2ban ? Le service système fail2ban sera conservé.',
+    name: 'Linux-Monitor Fail2ban',
+    category: 'Sécurité',
+    description:
+      'Surveillez Fail2ban en temps réel, débannissez une IP en 1 clic et recevez des alertes multi-canaux lors d’un ban.',
+    repo: 'Tools-Linux/Linux-Monitor-Fail2ban',
+    origin: 'external',
+    upstream: { label: 'fail2ban/fail2ban', url: 'https://github.com/fail2ban/fail2ban' },
   },
 ];
 
@@ -237,22 +265,44 @@ function ModuleRow({
         <div className="flex min-w-0 gap-4">
           <Icon size={20} className={`mt-[3px] shrink-0 ${installed ? 'text-fg' : 'text-fg-3'}`} />
           <div className="min-w-0">
-            <h2 className="flex flex-wrap items-baseline gap-x-2.5 text-lg font-semibold">
+            <h2 className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-lg font-semibold">
               {summary?.name ?? module.name}
               <span className="text-sm font-normal tracking-normal text-fg-3">
                 {summary?.category ?? module.category}
               </span>
+              {module.origin === 'official' ? (
+                <Tag tone="ok">
+                  <BadgeCheck size={12} /> Officiel Tools-Linux
+                </Tag>
+              ) : (
+                <Tag tone="warn">
+                  <Plug size={12} /> Dépend d&apos;un outil externe
+                </Tag>
+              )}
             </h2>
             <p className="mt-1 max-w-[62ch] text-fg-2">{summary?.description ?? module.description}</p>
-            <a
-              href={summary?.repoUrl ?? `https://github.com/${module.repo}`}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-2 inline-flex items-center gap-1.5 break-all text-sm text-fg-2 underline decoration-fg-3/50 underline-offset-[3px] hover:text-fg"
-            >
-              {summary?.repo ?? module.repo}
-              <ExternalLink size={12} className="shrink-0" />
-            </a>
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+              <a
+                href={summary?.repoUrl ?? `https://github.com/${module.repo}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 break-all text-sm text-fg-2 underline decoration-fg-3/50 underline-offset-[3px] hover:text-fg"
+              >
+                {summary?.repo ?? module.repo}
+                <ExternalLink size={12} className="shrink-0" />
+              </a>
+              {module.upstream && (
+                <a
+                  href={module.upstream.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 break-all text-sm text-warn underline decoration-warn/40 underline-offset-[3px] hover:opacity-80"
+                >
+                  Dépôt officiel : {module.upstream.label}
+                  <ExternalLink size={12} className="shrink-0" />
+                </a>
+              )}
+            </div>
           </div>
         </div>
 

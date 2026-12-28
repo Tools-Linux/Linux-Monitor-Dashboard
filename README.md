@@ -236,3 +236,8 @@ Please read [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CON
     <img src="https://api.star-history.com/chart?repos=tools-linux/linux-monitor-dashboard&type=date&legend=top-left" alt="Star History">
   </picture>
 </a>
+---
+
+## License
+
+Copyright © 2026 **Tools-Linux**. Licensed under the [MIT License](LICENSE).

@@ -21,6 +21,7 @@ export type Route =
   | 'docker-monitor'
   | 'speedtest'
   | 'disk-cleaner'
+  | 'fail2ban'
   | 'admin'
   | 'settings';
 
@@ -45,6 +46,7 @@ const ROUTES: Route[] = [
   'docker-monitor',
   'speedtest',
   'disk-cleaner',
+  'fail2ban',
   'admin',
   'settings',
 ];

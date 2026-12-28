@@ -256,6 +256,38 @@ export type DailyDigestConfig = {
   lastSentDate?: string | null;
 };
 
+export type TelegramChannelConfig = {
+  enabled: boolean;
+  botToken: string;
+  chatId: string;
+};
+
+export type NtfyChannelConfig = {
+  enabled: boolean;
+  serverUrl: string;
+  topic: string;
+  accessToken: string;
+};
+
+export type GotifyChannelConfig = {
+  enabled: boolean;
+  serverUrl: string;
+  appToken: string;
+};
+
+export type GenericWebhookChannelConfig = {
+  enabled: boolean;
+  url: string;
+  authHeader: string;
+};
+
+export type NotificationChannelsConfig = {
+  telegram: TelegramChannelConfig;
+  ntfy: NtfyChannelConfig;
+  gotify: GotifyChannelConfig;
+  genericWebhook: GenericWebhookChannelConfig;
+};
+
 export type AlertConfig = {
   enabled: boolean;
   discordWebhookUrl: string;
@@ -263,6 +295,7 @@ export type AlertConfig = {
   thresholds: AlertThresholdsConfig;
   sensitiveCommands?: SensitiveCommandsConfig;
   dailyDigest?: DailyDigestConfig;
+  channels?: NotificationChannelsConfig;
 };
 
 export type MetricHistoryPoint = {
@@ -997,6 +1030,23 @@ export async function testDiscordWebhook(
     credentials: 'include',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ discordWebhookUrl }),
+  });
+  const data = (await response.json()) as { ok?: boolean; message?: string };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Test envoyé !' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+export async function testAlertChannel(
+  channel: 'telegram' | 'ntfy' | 'gotify' | 'webhook',
+  channels?: NotificationChannelsConfig
+): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/alerts/test-channel`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ channel, channels }),
   });
   const data = (await response.json()) as { ok?: boolean; message?: string };
   return {
@@ -2210,4 +2260,56 @@ export async function runDiskCleaner(
     message: d.message ?? (r.ok ? 'Nettoyage terminé.' : `Erreur HTTP ${r.status}`),
     result: d.result,
   };
+}
+
+export type Fail2banJailInfo = {
+  name: string;
+  currentlyFailed: number;
+  totalFailed: number;
+  currentlyBanned: number;
+  totalBanned: number;
+  bannedIps: string[];
+};
+
+export type Fail2banConfig = {
+  notifyOnBan: boolean;
+  discordWebhookUrl: string;
+};
+
+export type Fail2banDetails = {
+  summary: ModuleSummary;
+  config: Fail2banConfig;
+  fail2banInstalled: boolean;
+  fail2banActive: boolean;
+  totalBanned: number;
+  jails: Fail2banJailInfo[];
+  lastError?: string | null;
+};
+
+export function getFail2banDetails(force = false) {
+  return fetchJson<Fail2banDetails>(`/modules/fail2ban${force ? '?force=true' : ''}`);
+}
+
+export function installFail2ban() {
+  return postModuleAction('/modules/fail2ban/install');
+}
+
+export function updateFail2ban() {
+  return postModuleAction('/modules/fail2ban/update');
+}
+
+export function uninstallFail2ban() {
+  return postModuleAction('/modules/fail2ban/uninstall');
+}
+
+export function saveFail2banConfig(config: Fail2banConfig) {
+  return postModuleAction('/modules/fail2ban/config', config);
+}
+
+export function fail2banBanIp(jail: string, ip: string) {
+  return postModuleAction('/modules/fail2ban/ban', { jail, ip });
+}
+
+export function fail2banUnbanIp(jail: string, ip: string) {
+  return postModuleAction('/modules/fail2ban/unban', { jail, ip });
 }

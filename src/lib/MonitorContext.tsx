@@ -798,8 +798,19 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       });
     }
 
+    for (const mod of modules) {
+      if (mod.installed && mod.updateAvailable && mod.latestVersion) {
+        list.push({
+          id: `module-update-${mod.id}`,
+          level: 'warn',
+          title: `Mise à jour disponible : ${mod.name}`,
+          detail: `${mod.installedVersion ?? 'installé'} → ${mod.latestVersion} (onglet Modules)`,
+        });
+      }
+    }
+
     return list;
-  }, [cpu, memory, disk, services, settings.notificationsEnabled, settings.thresholds]);
+  }, [cpu, memory, disk, services, modules, settings.notificationsEnabled, settings.thresholds]);
 
   const activeNode = useMemo(
     () => (activeNodeId ? nodes.find((n) => n.id === activeNodeId) ?? null : null),
