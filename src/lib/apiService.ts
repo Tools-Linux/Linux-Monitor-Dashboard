@@ -256,6 +256,38 @@ export type DailyDigestConfig = {
   lastSentDate?: string | null;
 };
 
+export type TelegramChannelConfig = {
+  enabled: boolean;
+  botToken: string;
+  chatId: string;
+};
+
+export type NtfyChannelConfig = {
+  enabled: boolean;
+  serverUrl: string;
+  topic: string;
+  accessToken: string;
+};
+
+export type GotifyChannelConfig = {
+  enabled: boolean;
+  serverUrl: string;
+  appToken: string;
+};
+
+export type GenericWebhookChannelConfig = {
+  enabled: boolean;
+  url: string;
+  authHeader: string;
+};
+
+export type NotificationChannelsConfig = {
+  telegram: TelegramChannelConfig;
+  ntfy: NtfyChannelConfig;
+  gotify: GotifyChannelConfig;
+  genericWebhook: GenericWebhookChannelConfig;
+};
+
 export type AlertConfig = {
   enabled: boolean;
   discordWebhookUrl: string;
@@ -263,6 +295,7 @@ export type AlertConfig = {
   thresholds: AlertThresholdsConfig;
   sensitiveCommands?: SensitiveCommandsConfig;
   dailyDigest?: DailyDigestConfig;
+  channels?: NotificationChannelsConfig;
 };
 
 export type MetricHistoryPoint = {
@@ -997,6 +1030,23 @@ export async function testDiscordWebhook(
     credentials: 'include',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ discordWebhookUrl }),
+  });
+  const data = (await response.json()) as { ok?: boolean; message?: string };
+  return {
+    ok: response.ok && Boolean(data.ok),
+    message: data.message ?? (response.ok ? 'Test envoyé !' : `Erreur HTTP ${response.status}`),
+  };
+}
+
+export async function testAlertChannel(
+  channel: 'telegram' | 'ntfy' | 'gotify' | 'webhook',
+  channels?: NotificationChannelsConfig
+): Promise<{ ok: boolean; message: string }> {
+  const response = await fetch(`${getApiBaseUrl()}/alerts/test-channel`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ channel, channels }),
   });
   const data = (await response.json()) as { ok?: boolean; message?: string };
   return {
