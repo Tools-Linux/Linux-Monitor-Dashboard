@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, ArrowRight, CheckCircle2, LayoutGrid, Minimize2, Monitor, XCircle } from 'lucide-react';
 import { InteractiveChart } from '../components/Charts';
 import { TickMeter } from '../components/Meters';
+import { OsLogo } from '../components/OsLogo';
 import { ServerGauges } from '../components/ServerGauges';
 import { Button, Rate, Segmented, Select, Status, Tag } from '../components/ui';
 import { getNodes, type NodeSummary } from '../lib/apiService';
@@ -101,6 +102,7 @@ export function NocScreenPage({ onExit }: NocScreenPageProps) {
       <header className="gutter flex flex-wrap items-center justify-between gap-x-8 gap-y-4 py-4">
         <div className="flex min-w-0 flex-1 basis-80 items-center gap-4">
           <img src="/logo-icon-dark.png" alt="Tools-Linux" className="h-12 w-12 shrink-0" />
+          <OsLogo os={headerSnap.cpu?.os || headerSnap.info?.os} size={44} />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <h1 className="truncate text-2xl font-semibold">{serverTitle}</h1>
