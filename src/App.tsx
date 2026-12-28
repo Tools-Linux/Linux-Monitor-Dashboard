@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpCircle, Loader2, Server } from 'lucide-react';
 import { MobileNav } from './components/MobileNav';
+import { HttpExposureModal } from './components/HttpExposureModal';
 import { Sidebar } from './components/Sidebar';
 import { StatusLine } from './components/StatusLine';
 import { TopBar } from './components/TopBar';
@@ -209,6 +210,7 @@ function Shell() {
       </div>
 
       <MobileNav route={route} onOpenNocMode={toggleNocMode} />
+      <HttpExposureModal />
     </div>
   );
 }

@@ -42,6 +42,7 @@ import {
   type UpdateStatusSnapshot,
 } from '../lib/apiService';
 import { getBrowserTimeZone } from '../lib/timezones';
+import { usePwaInstall } from '../lib/usePwaInstall';
 import { CooldownSelect, DigestSchedule, ThresholdSliders } from '../components/AlertFields';
 import { ThemePicker } from '../components/ThemePicker';
 import {
@@ -126,6 +127,7 @@ export function SettingsPage() {
   } = useMonitor();
 
   const activeTab = useSettingsTab();
+  const { canInstall: canInstallPwa, isInstalled: isPwaInstalled, install: installPwa } = usePwaInstall();
   const [apiInput, setApiInput] = useState(settings.apiOrigin);
   const [savedNotice, setSavedNotice] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
@@ -571,13 +573,16 @@ export function SettingsPage() {
     }
   }
 
-  const hasAnyAlertChannel = Boolean(
-    webhookUrl.trim() ||
-      (channels.telegram.enabled && channels.telegram.botToken.trim() && channels.telegram.chatId.trim()) ||
-      (channels.ntfy.enabled && channels.ntfy.topic.trim()) ||
-      (channels.gotify.enabled && channels.gotify.serverUrl.trim() && channels.gotify.appToken.trim()) ||
-      (channels.genericWebhook.enabled && channels.genericWebhook.url.trim())
-  );
+  const activeChannelNames: string[] = [];
+  if (webhookUrl.trim()) activeChannelNames.push('Discord');
+  if (channels.telegram.enabled && channels.telegram.botToken.trim() && channels.telegram.chatId.trim())
+    activeChannelNames.push('Telegram');
+  if (channels.ntfy.enabled && channels.ntfy.topic.trim()) activeChannelNames.push('ntfy');
+  if (channels.gotify.enabled && channels.gotify.serverUrl.trim() && channels.gotify.appToken.trim())
+    activeChannelNames.push('Gotify');
+  if (channels.genericWebhook.enabled && channels.genericWebhook.url.trim()) activeChannelNames.push('Webhook');
+
+  const hasAnyAlertChannel = activeChannelNames.length > 0;
 
   async function handleSaveAuth() {
     setAuthFeedback(null);
@@ -657,6 +662,9 @@ export function SettingsPage() {
       <Tabs
         active={activeTab}
         extra={{
+          discord: activeChannelNames.length > 0 && (
+            <Tag tone="ok">{activeChannelNames.length} actif{activeChannelNames.length > 1 ? 's' : ''}</Tag>
+          ),
           sensitive: rules.length > 0 && (
             <span className="text-sm text-fg-3">
               {activeRuleCount}/{rules.length}
@@ -668,6 +676,34 @@ export function SettingsPage() {
 
       {activeTab === 'general' && (
         <>
+          <Section
+            title="Application installable (PWA)"
+            hint="Installez Linux-Monitor comme une application dédiée sur Windows, macOS, Android ou iOS (fenêtre sans barre d'adresse)."
+          >
+            {isPwaInstalled ? (
+              <Notice tone="ok" icon={CheckCircle2} title="Application installée">
+                Vous utilisez actuellement Linux-Monitor en mode application autonome.
+              </Notice>
+            ) : canInstallPwa ? (
+              <SettingRow
+                title="Installer sur cet appareil"
+                hint="Ajoute un raccourci dans votre menu Démarrer, Dock ou écran d'accueil."
+              >
+                <Button variant="primary" icon={Download} onClick={() => void installPwa()}>
+                  Installer l&apos;application
+                </Button>
+              </SettingRow>
+            ) : (
+              <p className="text-sm text-fg-2">
+                Sur Chrome / Edge (Windows, macOS, Android), cliquez sur l&apos;icône <strong>Installer</strong> dans la
+                barre d&apos;adresse. Sur iOS (Safari), ouvrez <strong>Partager → Sur l&apos;écran d&apos;accueil</strong>.
+                <span className="block pt-1 text-xs text-fg-3">
+                  Note : l&apos;installation directe nécessite HTTPS ou localhost.
+                </span>
+              </p>
+            )}
+          </Section>
+
           <Section title="Apparence" hint="Ces choix sont enregistrés dans ce navigateur.">
             <ThemePicker value={settings.theme} onChange={(theme) => updateSettings({ theme })} />
             <div className="mt-6 border-t border-line pt-4">
@@ -940,6 +976,28 @@ export function SettingsPage() {
 
       {activeTab === 'discord' && (
         <>
+          <Section
+            title="Diffusion multi-canaux simultanée"
+            hint="Vous pouvez activer plusieurs canaux en même temps : chaque alerte du panel et de vos modules est envoyée en parallèle sur tous les canaux actifs."
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              {activeChannelNames.length > 0 ? (
+                <>
+                  <span className="text-sm text-fg-2">Canaux actifs :</span>
+                  {activeChannelNames.map((name) => (
+                    <Tag key={name} tone="ok">
+                      {name}
+                    </Tag>
+                  ))}
+                </>
+              ) : (
+                <span className="text-sm text-fg-3">
+                  Aucun canal configuré pour le moment. Activez Discord, Telegram, ntfy, Gotify et/ou un Webhook ci-dessous.
+                </span>
+              )}
+            </div>
+          </Section>
+
           <Section
             title="Webhook Discord"
             hint="Le salon où arrivent les alertes. L'adresse se crée dans Discord : paramètres du salon, Intégrations, Webhooks."
