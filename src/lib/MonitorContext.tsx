@@ -25,6 +25,7 @@ import {
   type ModuleSummary,
   type NetworkInterface,
   type NodeSummary,
+  type PhysicalDisk,
   type ProcessesSnapshot,
   type ServiceItem,
   type ServicesSnapshot,
@@ -32,6 +33,8 @@ import {
   type SshMonitorDetails,
   type SystemVersionInfo,
 } from './apiService';
+import { apiText } from './apiText';
+import { t, useT } from './i18n';
 
 export type ConnectionStatus = 'connected' | 'connecting' | 'disconnected';
 
@@ -190,10 +193,10 @@ function normalizeDisk(raw: any): DiskSnapshot {
     usedGb: Number(raw.usedGb ?? raw.UsedGb ?? 0),
     freeGb: Number(raw.freeGb ?? raw.FreeGb ?? 0),
     usage: Number(raw.usage ?? raw.Usage ?? 0),
-    physicalDisks: raw.physicalDisks ?? [],
+    physicalDisks: (raw.physicalDisks ?? []).map((d: PhysicalDisk) => ({ ...d, model: apiText(d, 'model') ?? '' })),
     disks: (raw.disks ?? raw.Disks ?? []).map((d: any) => ({
       device: String(d.device ?? d.Device ?? '-'),
-      model: String(d.model ?? d.Model ?? 'Volume Linux'),
+      model: apiText(d, 'model') ?? d.Model ?? t('thresholds.linuxVolume'),
       mount: String(d.mount ?? d.Mount ?? '/'),
       fstype: String(d.fsType ?? d.fstype ?? d.FsType ?? '-'),
       fsType: String(d.fsType ?? d.fstype ?? d.FsType ?? '-'),
@@ -208,7 +211,7 @@ function normalizeDisk(raw: any): DiskSnapshot {
       healthPercent: Number(d.healthPercent ?? d.HealthPercent ?? 100),
       healthReliable: Boolean(d.healthReliable ?? d.HealthReliable ?? false),
       healthSource: String(d.healthSource ?? d.HealthSource ?? 'estimation'),
-      healthNote: d.healthNote ?? d.HealthNote ?? null,
+      healthNote: apiText(d, 'healthNote') ?? d.HealthNote ?? null,
     })),
   };
 }
@@ -228,7 +231,7 @@ function normalizeCpu(raw: any): CpuSnapshot {
     physicalCores: Number(raw.physicalCores ?? raw.PhysicalCores ?? 0),
     sockets: Number(raw.sockets ?? raw.Sockets ?? 1),
     cacheSize: String(raw.cacheSize ?? raw.CacheSize ?? ''),
-    virtualization: String(raw.virtualization ?? raw.Virtualization ?? ''),
+    virtualization: apiText(raw, 'virtualization') ?? String(raw.Virtualization ?? ''),
     governor: String(raw.governor ?? raw.Governor ?? ''),
     avgFreqGHz: raw.avgFreqGHz ?? raw.AvgFreqGHz ?? null,
     maxFreqGHz: raw.maxFreqGHz ?? raw.MaxFreqGHz ?? null,
@@ -318,6 +321,7 @@ function isSemverNewer(latest: string | null | undefined, current: string): bool
 const MonitorContext = createContext<MonitorContextValue | null>(null);
 
 export function MonitorProvider({ children }: { children: React.ReactNode }) {
+  const t = useT();
   const [settings, setSettings] = useState<MonitorSettings>(loadSettings);
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -752,45 +756,45 @@ export function MonitorProvider({ children }: { children: React.ReactNode }) {
       list.push({
         id: 'cpu-high',
         level: cpu.usage >= 95 ? 'critical' : 'warn',
-        title: 'Charge CPU élevée',
-        detail: `${cpu.usage.toFixed(1)}% (seuil ${settings.thresholds.cpu}%)`,
+        title: t('thresholds.highCpuLoad'),
+        detail: t('thresholds.percentDetail', { usage: cpu.usage.toFixed(1), limit: settings.thresholds.cpu }),
       });
     }
     if (memory && memory.usage >= settings.thresholds.memory) {
       list.push({
         id: 'mem-high',
         level: memory.usage >= 95 ? 'critical' : 'warn',
-        title: 'Mémoire RAM élevée',
-        detail: `${memory.usage.toFixed(1)}% (seuil ${settings.thresholds.memory}%)`,
+        title: t('thresholds.highRamUsage'),
+        detail: t('thresholds.percentDetail', { usage: memory.usage.toFixed(1), limit: settings.thresholds.memory }),
       });
     }
     if (disk && disk.usage >= settings.thresholds.disk) {
       list.push({
         id: 'disk-high',
         level: disk.usage >= 90 ? 'critical' : 'warn',
-        title: 'Occupation disque élevée',
-        detail: `${disk.usage.toFixed(1)}% (seuil ${settings.thresholds.disk}%)`,
+        title: t('thresholds.highDiskUsage'),
+        detail: t('thresholds.percentDetail', { usage: disk.usage.toFixed(1), limit: settings.thresholds.disk }),
       });
     }
     if (cpu?.tempCpu != null && cpu.tempCpu >= settings.thresholds.temp) {
       list.push({
         id: 'temp-high',
         level: cpu.tempCpu >= 85 ? 'critical' : 'warn',
-        title: 'Température CPU élevée',
-        detail: `${cpu.tempCpu.toFixed(0)}°C (seuil ${settings.thresholds.temp}°C)`,
+        title: t('thresholds.highCpuTemperature'),
+        detail: t('thresholds.cThresholdC', { tempCpu: cpu.tempCpu.toFixed(0), temp: settings.thresholds.temp }),
       });
     }
     if (services && services.failed > 0) {
       list.push({
         id: 'services-failed',
         level: 'critical',
-        title: `${services.failed} service(s) en échec`,
-        detail: 'Vérifiez l’onglet Services pour diagnostiquer.',
+        title: t('thresholds.failedServices', { count: services.failed }),
+        detail: t('thresholds.checkTheServicesTabTo'),
       });
     }
 
     return list;
-  }, [cpu, memory, disk, services, settings.notificationsEnabled, settings.thresholds]);
+  }, [t, cpu, memory, disk, services, settings.notificationsEnabled, settings.thresholds]);
 
   const activeNode = useMemo(
     () => (activeNodeId ? nodes.find((n) => n.id === activeNodeId) ?? null : null),

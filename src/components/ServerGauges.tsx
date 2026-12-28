@@ -1,12 +1,14 @@
 import { usageLevel } from '../lib/format';
+import { t } from '../lib/i18n';
 import { LEVEL_INK } from '../lib/palette';
 import { TickMeter } from './Meters';
 
-const GAUGES = [
-  { key: 'cpu', label: 'CPU', hue: 'cpu' },
-  { key: 'memory', label: 'RAM', hue: 'mem' },
-  { key: 'disk', label: 'Disque', hue: 'disk' },
-] as const;
+const getGauges = () =>
+  [
+    { key: 'cpu', label: 'CPU', hue: 'cpu' },
+    { key: 'memory', label: 'RAM', hue: 'mem' },
+    { key: 'disk', label: t('common.disk'), hue: 'disk' },
+  ] as const;
 
 interface ServerGaugesProps {
   cpu?: number | null;
@@ -18,7 +20,7 @@ interface ServerGaugesProps {
 export function ServerGauges({ large, ...values }: ServerGaugesProps) {
   return (
     <div className={`grid grid-cols-3 ${large ? 'gap-6' : 'gap-5'}`}>
-      {GAUGES.map(({ key, label, hue }) => {
+      {getGauges().map(({ key, label, hue }) => {
         const value = values[key];
         return (
           <div key={key} className="min-w-0">

@@ -1,8 +1,10 @@
 import { forwardRef, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { ArrowLeft, ArrowRight, Blocks, Check, CheckCircle2, Send } from 'lucide-react';
 import { CooldownSelect, DigestSchedule, ThresholdSliders } from '../components/AlertFields';
+import { LanguageSelect } from '../components/LanguageSelect';
 import { TickMeter } from '../components/Meters';
 import { ThemePicker } from '../components/ThemePicker';
+import { Trans } from '../components/Trans';
 import {
   Button,
   ChoiceCard,
@@ -23,32 +25,35 @@ import {
   type SetupModuleOption,
   type SetupStatusResponse,
 } from '../lib/apiService';
+import { apiText } from '../lib/apiText';
+import { getLanguage, t, useT } from '../lib/i18n';
 import { useMonitor } from '../lib/MonitorContext';
-import { NAV } from '../lib/nav';
+import { navIcon } from '../lib/nav';
 import type { Hue } from '../lib/palette';
 import type { Route } from '../lib/router';
 import { getBrowserTimeZone } from '../lib/timezones';
 
-const STEPS = [
-  { id: 'welcome', label: 'Bienvenue' },
-  { id: 'appearance', label: 'Apparence' },
-  { id: 'security', label: 'Sécurité' },
-  { id: 'discord', label: 'Discord' },
-  { id: 'protection', label: 'Protection' },
-  { id: 'modules', label: 'Modules' },
-  { id: 'ready', label: 'Récapitulatif' },
-] as const;
+const getSteps = () =>
+  [
+    { id: 'welcome', label: t('setup.welcome') },
+    { id: 'appearance', label: t('common.appearance') },
+    { id: 'security', label: t('common.security') },
+    { id: 'discord', label: 'Discord' },
+    { id: 'protection', label: t('setup.protection') },
+    { id: 'modules', label: t('common.modules') },
+    { id: 'ready', label: t('setup.summary') },
+  ] as const;
 
 type ThresholdPreset = 'strict' | 'balanced' | 'relaxed';
 
-const THRESHOLD_PRESETS: Record<
+const getThresholdPresets = (): Record<
   ThresholdPreset,
   { label: string; desc: string; cpu: number; memory: number; disk: number; temp: number }
-> = {
-  strict: { label: 'Prudent', desc: 'Alerte tôt', cpu: 75, memory: 80, disk: 75, temp: 70 },
-  balanced: { label: 'Équilibré', desc: 'Recommandé', cpu: 85, memory: 90, disk: 80, temp: 75 },
-  relaxed: { label: 'Tolérant', desc: 'Serveurs chargés', cpu: 92, memory: 95, disk: 90, temp: 82 },
-};
+> => ({
+  strict: { label: t('setup.cautious'), desc: t('setup.alertsEarly'), cpu: 75, memory: 80, disk: 75, temp: 70 },
+  balanced: { label: t('setup.balanced'), desc: t('setup.recommended'), cpu: 85, memory: 90, disk: 80, temp: 75 },
+  relaxed: { label: t('setup.tolerant'), desc: t('setup.busyServers'), cpu: 92, memory: 95, disk: 90, temp: 82 },
+});
 
 const SENSITIVE_EXAMPLES = ['rm -rf', 'passwd', 'useradd', 'chmod 777', 'sudo su', 'visudo', 'curl | sh', 'ufw disable'];
 
@@ -60,10 +65,10 @@ function evaluatePasswordStrength(pwd: string): { score: number; label: string; 
   if (/[A-Z]/.test(pwd) && /[a-z]/.test(pwd)) score += 1;
   if (/\d/.test(pwd) && /[^A-Za-z0-9]/.test(pwd)) score += 1;
 
-  if (score <= 1) return { score: 1, label: 'Faible', hue: 'crit' };
-  if (score === 2) return { score: 2, label: 'Moyen', hue: 'warn' };
-  if (score === 3) return { score: 3, label: 'Bon', hue: 'ok' };
-  return { score: 4, label: 'Excellent', hue: 'ok' };
+  if (score <= 1) return { score: 1, label: t('setup.weak'), hue: 'crit' };
+  if (score === 2) return { score: 2, label: t('setup.fair'), hue: 'warn' };
+  if (score === 3) return { score: 3, label: t('setup.good'), hue: 'ok' };
+  return { score: 4, label: t('setup.excellent'), hue: 'ok' };
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -74,6 +79,7 @@ interface SetupWizardPageProps {
 }
 
 export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps) {
+  const t = useT();
   const { settings, updateSettings, updateThresholds, refreshAuth, refreshModules } = useMonitor();
 
   const [stepIndex, setStepIndex] = useState(0);
@@ -115,32 +121,29 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
       {
         id: 'ssh-monitor',
         name: 'SSH Monitor',
-        description:
-          'Surveille les connexions SSH en temps réel, compare les adresses IP à votre liste blanche et envoie une alerte Discord dès qu’une adresse inconnue se connecte.',
-        category: 'Sécurité',
+        description: t('setup.sshMonitorDescription'),
+        category: t('common.security'),
         repo: 'Tools-Linux/SSH-Monitor',
         installed: Boolean(setupInfo?.sshMonitorInstalled),
       },
       {
         id: 'backup-restore',
         name: 'Linux-Monitor Backup',
-        description:
-          'Sauvegardes planifiées, chaque jour ou chaque semaine, export et restauration des archives depuis le panel.',
-        category: 'Sauvegarde',
+        description: t('setup.backupDescription'),
+        category: t('common.backup'),
         repo: 'Tools-Linux/Linux-Monitor-Backup',
         installed: false,
       },
       {
         id: 'system-updates',
         name: 'Linux-Monitor System Updates',
-        description:
-          'Planifie les mises à jour APT de Debian et Ubuntu, et ne redémarre que si le système l’exige.',
-        category: 'Maintenance',
+        description: t('setup.systemUpdatesDescription'),
+        category: t('common.maintenance'),
         repo: 'Tools-Linux/Linux-Monitor-System-Updates',
         installed: false,
       },
     ];
-  }, [setupInfo]);
+  }, [t, setupInfo]);
 
   const [selectedModules, setSelectedModules] = useState<string[]>([]);
 
@@ -151,7 +154,7 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
   const [submitting, setSubmitting] = useState(false);
   const [stepError, setStepError] = useState<string | null>(null);
 
-  const pwdStrength = useMemo(() => evaluatePasswordStrength(password), [password]);
+  const pwdStrength = evaluatePasswordStrength(password);
 
   function selectTheme(next: 'dark' | 'midnight') {
     setTheme(next);
@@ -159,34 +162,34 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
   }
 
   function applyPreset(preset: ThresholdPreset) {
-    const p = THRESHOLD_PRESETS[preset];
+    const p = getThresholdPresets()[preset];
     setThresholds({ cpu: p.cpu, memory: p.memory, disk: p.disk, temp: p.temp });
   }
 
   function validateCurrentStep(): string | null {
-    const current = STEPS[stepIndex].id;
+    const current = getSteps()[stepIndex].id;
     if (current === 'security') {
       const name = username.trim();
       if (name.length < 2 || name.length > 64) {
-        return "Le nom d'utilisateur doit contenir entre 2 et 64 caractères.";
+        return t('setup.theUsernameMustBeBetween');
       }
       if (name.includes('|')) {
-        return "Le nom d'utilisateur ne peut pas contenir le caractère « | ».";
+        return t('setup.theUsernameCannotContainThe');
       }
       if (password.length < 8) {
-        return 'Définissez un mot de passe de 8 caractères minimum pour sécuriser le panel.';
+        return t('setup.setAPasswordOfAt');
       }
       if (password !== passwordConfirm) {
-        return 'Les mots de passe ne correspondent pas.';
+        return t('common.thePasswordsDoNotMatch');
       }
     }
     if (current === 'discord') {
       const trimmed = webhookUrl.trim();
       if (trimmed && !/^https:\/\/(canary\.|ptb\.)?discord(app)?\.com\/api\/webhooks\//i.test(trimmed)) {
-        return "L'URL Discord doit commencer par https://discord.com/api/webhooks/…";
+        return t('setup.theDiscordUrlMustStart');
       }
       if (discordEnabled && !trimmed) {
-        return 'Saisissez une URL de webhook Discord ou désactivez les alertes Discord pour continuer.';
+        return t('setup.enterADiscordWebhookUrl');
       }
     }
     return null;
@@ -199,7 +202,7 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
       return;
     }
     setStepError(null);
-    setStepIndex((i) => Math.min(STEPS.length - 1, i + 1));
+    setStepIndex((i) => Math.min(getSteps().length - 1, i + 1));
   }
 
   function goBackTo(index: number) {
@@ -213,12 +216,12 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
     setTestingWebhook(true);
     setWebhookFeedback(null);
     try {
-      const res = await testSetupDiscordWebhook(trimmed);
+      const res = await testSetupDiscordWebhook(trimmed, getLanguage());
       setWebhookFeedback({ ok: res.ok, text: res.message });
     } catch (err) {
       setWebhookFeedback({
         ok: false,
-        text: err instanceof Error ? err.message : "Erreur lors de l'envoi du test.",
+        text: err instanceof Error ? err.message : t('setup.errorWhileSendingTheTest'),
       });
     } finally {
       setTestingWebhook(false);
@@ -246,6 +249,7 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
         },
         discord: {
           enabled: discordEnabled,
+          language: getLanguage(),
           webhookUrl: webhookUrl.trim(),
           cooldownMinutes,
           thresholds: {
@@ -273,13 +277,13 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
       void refreshModules(true);
       onFinished();
     } catch (err) {
-      setStepError(err instanceof Error ? err.message : 'Erreur lors de la sauvegarde finale.');
+      setStepError(err instanceof Error ? err.message : t('setup.errorDuringTheFinalSave'));
     } finally {
       setSubmitting(false);
     }
   }
 
-  const step = STEPS[stepIndex];
+  const step = getSteps()[stepIndex];
 
   const titleRef = useRef<HTMLHeadingElement>(null);
   const shownStep = useRef(stepIndex);
@@ -295,35 +299,37 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
   const names = (modules: SetupModuleOption[]) => modules.map((m) => m.name).join(', ');
 
   const summary: Array<{ label: string; value: string; on: boolean }> = [
-    { label: 'Apparence', value: theme === 'dark' ? 'Sombre' : 'Minuit', on: true },
-    { label: 'Compte administrateur', value: username.trim(), on: true },
+    { label: t('common.appearance'), value: theme === 'dark' ? t('common.dark') : t('common.midnight'), on: true },
+    { label: t('setup.administratorAccount'), value: username.trim(), on: true },
     {
-      label: 'Alertes Discord',
+      label: t('common.discordAlerts'),
       value: !webhookUrl.trim()
-        ? 'Non configurées'
+        ? t('setup.notConfigured')
         : discordEnabled
-          ? `Actives dès ${thresholds.cpu}% de CPU et ${thresholds.memory}% de RAM`
-          : 'Webhook enregistré, seuils désactivés',
+          ? t('setup.activeFromCpuAndRam', { cpu: thresholds.cpu, memory: thresholds.memory })
+          : t('setup.webhookSavedThresholdsDisabled'),
       on: Boolean(webhookUrl.trim()),
     },
     {
-      label: 'Commandes sensibles',
-      value: sensitiveEnabled ? 'Surveillées' : 'Non surveillées',
+      label: t('common.sensitiveCommands'),
+      value: sensitiveEnabled ? t('setup.monitored') : t('setup.notMonitored'),
       on: sensitiveEnabled,
     },
     {
-      label: 'Rapport quotidien',
-      value: digestEnabled ? `À ${pad(digestHour)}:${pad(digestMinute)} (${digestTimeZone})` : 'Désactivé',
+      label: t('common.dailyReport'),
+      value: digestEnabled
+        ? t('setup.at', { pad: pad(digestHour), pad2: pad(digestMinute), digestTimeZone })
+        : t('common.disabled'),
       on: digestEnabled,
     },
     {
-      label: 'Modules',
+      label: t('common.modules'),
       value:
         modulesToInstall.length > 0
-          ? `À installer : ${names(modulesToInstall)}`
+          ? t('setup.toInstall', { names: names(modulesToInstall) })
           : modulesInstalled.length > 0
-            ? `Déjà installés : ${names(modulesInstalled)}`
-            : 'Aucun',
+            ? t('setup.alreadyInstalled', { names: names(modulesInstalled) })
+            : t('setup.none'),
       on: modulesToInstall.length > 0 || modulesInstalled.length > 0,
     },
   ];
@@ -335,20 +341,20 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
           <img src="/logo-icon-dark.png" alt="Tools-Linux" className="h-9 w-9 shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="font-semibold leading-tight [font-stretch:108%]">Linux-Monitor</p>
-            <p className="text-sm text-fg-2">Installation</p>
+            <p className="text-sm text-fg-2">{t('setup.setup')}</p>
           </div>
           <p className="text-sm text-fg-2 md:hidden">
-            Étape {stepIndex + 1} sur {STEPS.length}
+            {t('setup.stepOf', { stepIndex: stepIndex + 1, STEPS: getSteps().length })}
           </p>
         </div>
         <TickMeter
-          value={((stepIndex + 1) / STEPS.length) * 100}
+          value={((stepIndex + 1) / getSteps().length) * 100}
           hue="alt"
           severity={false}
           className="mt-4 h-2 md:hidden"
         />
-        <ol aria-label="Étapes de l'installation" className="mt-7 hidden space-y-0.5 md:block">
-          {STEPS.map((s, i) => {
+        <ol aria-label={t('setup.setupSteps')} className="mt-7 hidden space-y-0.5 md:block">
+          {getSteps().map((s, i) => {
             const current = i === stepIndex;
             const done = i < stepIndex;
             return (
@@ -370,7 +376,7 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
                     {done ? <CheckCircle2 size={17} className="text-ok" /> : i + 1}
                   </span>
                   {s.label}
-                  {done && <span className="sr-only">, étape terminée</span>}
+                  {done && <span className="sr-only">{t('setup.stepCompleted')}</span>}
                 </button>
               </li>
             );
@@ -397,21 +403,19 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
             >
               {step.id === 'welcome' && (
                 <>
+                  <LanguageSelect className="mb-10 w-44" />
                   <h1 ref={titleRef} tabIndex={-1} className="figure text-5xl focus:outline-none md:text-6xl">
-                    Bonjour.
+                    {t('setup.hello')}
                   </h1>
-                  <p className="mt-5 max-w-[52ch] text-lg text-fg-2">
-                    Préparons votre panneau Linux-Monitor : apparence, mot de passe, alertes Discord, commandes sensibles
-                    et modules. Comptez environ une minute.
-                  </p>
+                  <p className="mt-5 max-w-[52ch] text-lg text-fg-2">{t('setup.letsGetYourLinuxMonitor')}</p>
                   <div className="mt-10 border-t border-line pt-6">
                     <FactGrid
                       className="gap-y-5 sm:grid-cols-3"
                       rows={[
-                        { label: 'Serveur détecté', value: setupInfo?.hostname || 'Serveur Linux' },
-                        { label: 'Système', value: setupInfo?.os || 'Linux' },
+                        { label: t('setup.detectedServer'), value: setupInfo?.hostname || t('setup.linuxServer') },
+                        { label: t('common.system'), value: setupInfo?.os || 'Linux' },
                         {
-                          label: 'Versions',
+                          label: t('setup.versions'),
                           value: `Panel ${PANEL_VERSION}, API ${setupInfo?.apiVersion || PANEL_VERSION}`,
                         },
                       ]}
@@ -422,19 +426,16 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
 
               {step.id === 'appearance' && (
                 <>
-                  <StepTitle ref={titleRef} title="Choisissez l'apparence">
-                    L&apos;aperçu s&apos;applique tout de suite. Vous pourrez en changer dans les Paramètres.
+                  <StepTitle ref={titleRef} title={t('setup.chooseTheAppearance')}>
+                    {t('setup.thePreviewAppliesRightAway')}
                   </StepTitle>
                   <ThemePicker value={theme} onChange={selectTheme} />
                   <Group>
-                    <SettingRow
-                      title="Alertes dans le panel"
-                      hint="La cloche signale en direct les seuils dépassés et les services en échec."
-                    >
+                    <SettingRow title={t('common.alertsInThePanel')} hint={t('setup.theBellShowsExceededThresholds')}>
                       <Switch
                         checked={uiNotifications}
                         onChange={setUiNotifications}
-                        label="Afficher les alertes dans le panel"
+                        label={t('common.showAlertsInThePanel')}
                       />
                     </SettingRow>
                   </Group>
@@ -443,12 +444,11 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
 
               {step.id === 'security' && (
                 <>
-                  <StepTitle ref={titleRef} title="Protégez l'accès au panel">
-                    Sans ce mot de passe, personne n&apos;entre. Gardez-le : il est aussi demandé pour redémarrer ou
-                    éteindre le serveur.
+                  <StepTitle ref={titleRef} title={t('setup.protectAccessToThePanel')}>
+                    {t('setup.withoutThisPasswordNobodyGets')}
                   </StepTitle>
                   <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2">
-                    <Field label="Identifiant administrateur" className="sm:col-span-2">
+                    <Field label={t('setup.administratorUsername')} className="sm:col-span-2">
                       <input
                         type="text"
                         autoComplete="username"
@@ -458,7 +458,7 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
                         className="input"
                       />
                     </Field>
-                    <Field label="Mot de passe" hint="8 caractères au minimum">
+                    <Field label={t('common.password')} hint={t('common.atLeast8Characters')}>
                       <PasswordInput
                         autoComplete="new-password"
                         value={password}
@@ -467,7 +467,7 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
                         onVisibleChange={setShowPwd}
                       />
                     </Field>
-                    <Field label="Confirmer le mot de passe">
+                    <Field label={t('common.confirmPassword')}>
                       <input
                         type={showPwd ? 'text' : 'password'}
                         autoComplete="new-password"
@@ -480,7 +480,7 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
                   </div>
                   {password && (
                     <div className="mt-6 flex items-center gap-4" role="status">
-                      <span className="shrink-0 text-sm text-fg-2">Robustesse</span>
+                      <span className="shrink-0 text-sm text-fg-2">{t('setup.strength')}</span>
                       <TickMeter value={pwdStrength.score * 25} hue={pwdStrength.hue} severity={false} className="h-3" />
                       <span className="w-16 shrink-0 text-right text-sm font-semibold">{pwdStrength.label}</span>
                     </div>
@@ -490,10 +490,10 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
 
               {step.id === 'discord' && (
                 <>
-                  <StepTitle ref={titleRef} title="Alertes Discord">
-                    Un message quand le serveur sature, chauffe ou perd un service. Vous pouvez passer cette étape.
+                  <StepTitle ref={titleRef} title={t('common.discordAlerts')}>
+                    {t('setup.aMessageWhenTheServer')}
                   </StepTitle>
-                  <Field label="Adresse du webhook">
+                  <Field label={t('common.webhookAddress')}>
                     <span className="flex gap-2">
                       <input
                         type="url"
@@ -513,7 +513,7 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
                         disabled={!webhookUrl.trim()}
                         onClick={() => void handleTestWebhook()}
                       >
-                        Tester
+                        {t('common.test')}
                       </Button>
                     </span>
                   </Field>
@@ -523,28 +523,38 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
                     </Notice>
                   )}
                   <Group>
-                    <SettingRow title="Seuils dépassés" hint="Processeur, mémoire, disque et température.">
+                    <SettingRow
+                      title={t('common.thresholdsExceeded')}
+                      hint={t('common.processorMemoryDiskAndTemperature')}
+                    >
                       <Switch
                         checked={discordEnabled}
                         onChange={setDiscordEnabled}
-                        label="Alerter quand un seuil est dépassé"
+                        label={t('common.alertWhenAThresholdIs')}
                       />
                     </SettingRow>
-                    <SettingRow title="Services en échec" hint="Dès qu'un service systemd tombe.">
+                    <SettingRow title={t('common.failedServices')} hint={t('setup.asSoonAsASystemd')}>
                       <Switch
                         checked={notifyFailedServices}
                         onChange={setNotifyFailedServices}
-                        label="Alerter si un service systemd échoue"
+                        label={t('common.alertIfASystemdService')}
                       />
                     </SettingRow>
-                    <SettingRow title="Délai entre deux alertes" hint="Évite de recevoir la même alerte en boucle.">
+                    <SettingRow
+                      title={t('common.delayBetweenTwoAlerts')}
+                      hint={t('common.avoidsReceivingTheSameAlert')}
+                    >
                       <CooldownSelect value={cooldownMinutes} onChange={setCooldownMinutes} />
                     </SettingRow>
                   </Group>
-                  <Group title="Seuils">
-                    <div role="group" aria-label="Réglages prêts à l'emploi" className="mb-7 grid gap-3 sm:grid-cols-3">
-                      {(Object.keys(THRESHOLD_PRESETS) as ThresholdPreset[]).map((key) => {
-                        const p = THRESHOLD_PRESETS[key];
+                  <Group title={t('common.thresholds')}>
+                    <div
+                      role="group"
+                      aria-label={t('setup.readyMadeSettings')}
+                      className="mb-7 grid gap-3 sm:grid-cols-3"
+                    >
+                      {(Object.keys(getThresholdPresets()) as ThresholdPreset[]).map((key) => {
+                        const p = getThresholdPresets()[key];
                         return (
                           <ChoiceCard
                             key={key}
@@ -568,23 +578,19 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
 
               {step.id === 'protection' && (
                 <>
-                  <StepTitle ref={titleRef} title="Protection et rapport quotidien">
-                    Le panel surveille les commandes à risque tapées sur la machine, et peut vous envoyer un bilan chaque
-                    jour.
+                  <StepTitle ref={titleRef} title={t('setup.protectionAndDailyReport')}>
+                    {t('setup.thePanelWatchesForRisky')}
                   </StepTitle>
-                  <SettingRow
-                    title="Commandes sensibles"
-                    hint="Chaque commande détectée est inscrite à l'audit et envoyée sur Discord. Mots de passe et jetons sont masqués."
-                  >
+                  <SettingRow title={t('common.sensitiveCommands')} hint={t('setup.eachDetectedCommandIsWritten')}>
                     <Switch
                       checked={sensitiveEnabled}
                       onChange={setSensitiveEnabled}
-                      label="Surveiller les commandes sensibles"
+                      label={t('setup.monitorSensitiveCommands')}
                     />
                   </SettingRow>
                   {sensitiveEnabled && (
                     <>
-                      <p className="flex flex-wrap gap-1.5" aria-label="Exemples de commandes surveillées">
+                      <p className="flex flex-wrap gap-1.5" aria-label={t('setup.examplesOfMonitoredCommands')}>
                         {SENSITIVE_EXAMPLES.map((cmd) => (
                           <code key={cmd} className="code text-xs text-fg-2">
                             {cmd}
@@ -592,16 +598,23 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
                         ))}
                       </p>
                       <div className="mt-5">
-                        <SettingRow title="Tous les comptes Linux" hint="Root compris. Sinon, seulement ceux que vous listez.">
+                        <SettingRow
+                          title={t('setup.allLinuxAccounts')}
+                          hint={t('common.includingRootOtherwiseOnlyThe')}
+                        >
                           <Switch
                             checked={monitorAllAccounts}
                             onChange={setMonitorAllAccounts}
-                            label="Surveiller tous les comptes Linux"
+                            label={t('common.monitorAllLinuxAccounts')}
                           />
                         </SettingRow>
                       </div>
                       {!monitorAllAccounts && (
-                        <Field label="Comptes surveillés" hint="Séparés par des virgules" className="mt-4">
+                        <Field
+                          label={t('common.monitoredAccounts')}
+                          hint={t('common.separatedByCommas')}
+                          className="mt-4"
+                        >
                           <input
                             value={accountsText}
                             onChange={(e) => setAccountsText(e.target.value)}
@@ -613,14 +626,11 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
                     </>
                   )}
                   <Group>
-                    <SettingRow
-                      title="Rapport quotidien sur Discord"
-                      hint="Uptime, pics de CPU et de mémoire sur 24 h, disque libre, paquets apt, SSH Monitor et audit."
-                    >
+                    <SettingRow title={t('setup.dailyReportOnDiscord')} hint={t('setup.uptimeCpuAndMemoryPeaks')}>
                       <Switch
                         checked={digestEnabled}
                         onChange={setDigestEnabled}
-                        label="Envoyer un rapport chaque jour"
+                        label={t('setup.sendAReportEveryDay')}
                       />
                     </SettingRow>
                     {digestEnabled && (
@@ -643,13 +653,12 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
 
               {step.id === 'modules' && (
                 <>
-                  <StepTitle ref={titleRef} title="Modules Tools-Linux">
-                    Ceux que vous cochez s&apos;installent au lancement. Vous pourrez en ajouter ou en retirer à tout
-                    moment depuis la page Modules.
+                  <StepTitle ref={titleRef} title={t('common.toolsLinuxModules')}>
+                    {t('setup.theOnesYouTickAre')}
                   </StepTitle>
-                  <div role="group" aria-label="Modules à installer" className="grid gap-3">
+                  <div role="group" aria-label={t('setup.modulesToInstall')} className="grid gap-3">
                     {availableModules.map((mod) => {
-                      const Icon = NAV[mod.id as Route]?.icon ?? Blocks;
+                      const Icon = navIcon(mod.id as Route) ?? Blocks;
                       return (
                         <ChoiceCard
                           key={mod.id}
@@ -661,13 +670,13 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
                               <Icon size={17} className="shrink-0 text-fg-2" />
                               {mod.name}
                               <Tag tone={mod.installed ? 'ok' : 'neutral'}>
-                                {mod.installed ? 'Déjà installé' : mod.category}
+                                {mod.installed ? t('setup.alreadyInstalled2') : apiText(mod, 'category')}
                               </Tag>
                             </span>
                           }
                           hint={
                             <>
-                              {mod.description}
+                              {apiText(mod, 'description')}
                               <span className="mt-1 block font-mono text-xs text-fg-3">{mod.repo}</span>
                             </>
                           }
@@ -680,8 +689,8 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
 
               {step.id === 'ready' && (
                 <>
-                  <StepTitle ref={titleRef} title="Tout est prêt">
-                    Vérifiez vos choix, puis ouvrez le panel. Tout reste modifiable dans les Paramètres.
+                  <StepTitle ref={titleRef} title={t('setup.everythingIsReady')}>
+                    {t('setup.checkYourChoicesThenOpen')}
                   </StepTitle>
                   <Facts
                     rows={summary.map(({ label, value, on }) => ({
@@ -695,8 +704,10 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
                     }))}
                   />
                   <p className="mt-8 text-sm text-fg-2">
-                    Vos réglages restent sur ce serveur, dans des fichiers que lui seul peut lire (
-                    <code className="code">chmod 600</code>).
+                    <Trans
+                      id="setup.yourSettingsStayOnThis"
+                      tags={{ code: (text) => <code className="code">{text}</code> }}
+                    />
                   </p>
                 </>
               )}
@@ -713,7 +724,7 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
               <div className="flex items-center justify-between gap-3">
                 {step.id === 'welcome' ? (
                   <Status tone="ok" className="text-sm text-fg-2">
-                    Serveur prêt
+                    {t('setup.serverReady')}
                   </Status>
                 ) : (
                   <Button
@@ -723,13 +734,13 @@ export function SetupWizardPage({ setupInfo, onFinished }: SetupWizardPageProps)
                     onClick={() => goBackTo(stepIndex - 1)}
                     className="-ml-3.5"
                   >
-                    Précédent
+                    {t('setup.previous')}
                   </Button>
                 )}
                 <Button type="submit" variant="primary" className="h-10 px-5" loading={submitting}>
-                  {step.id === 'welcome' && 'Commencer'}
-                  {step.id === 'ready' && (submitting ? 'Application…' : 'Terminer et ouvrir le panel')}
-                  {step.id !== 'welcome' && step.id !== 'ready' && 'Continuer'}
+                  {step.id === 'welcome' && t('setup.getStarted')}
+                  {step.id === 'ready' && (submitting ? t('setup.applying') : t('setup.finishAndOpenThePanel'))}
+                  {step.id !== 'welcome' && step.id !== 'ready' && t('setup.continue')}
                   {step.id !== 'ready' && <ArrowRight size={16} />}
                 </Button>
               </div>

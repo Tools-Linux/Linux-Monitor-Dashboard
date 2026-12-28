@@ -1,4 +1,6 @@
 import type { FirewallFamily, FirewallRule, FirewallRulePayload, FirewallSnapshot } from './apiService';
+import { apiText } from './apiText';
+import { t } from './i18n';
 
 type Address = { family: FirewallFamily; bits: number; value: bigint };
 
@@ -51,14 +53,14 @@ export function portError(text: string, protocol: string): string | null {
       range.every((p) => /^\d{1,5}$/.test(p) && Number(p) >= 1 && Number(p) <= 65535) &&
       (range.length === 1 || Number(range[0]) < Number(range[1]))
   );
-  if (!valid) return 'Entrez un port de 1 à 65535, une plage (6000:6007) ou une liste (80,443).';
-  if (parts.flat().length > 15) return 'UFW accepte 15 ports au maximum par règle (une plage compte pour 2).';
-  if (protocol === 'any' && parts.flat().length > 1) return 'Pour une plage ou une liste, choisissez TCP ou UDP.';
+  if (!valid) return t('firewall.enterAPortFrom1');
+  if (parts.flat().length > 15) return t('firewall.ufwAcceptsAtMost15');
+  if (protocol === 'any' && parts.flat().length > 1) return t('firewall.forARangeOrA');
   return null;
 }
 
 export function sourceError(text: string): string | null {
-  return parseNetwork(text.trim()) ? null : 'Entrez une adresse IP ou un réseau, comme 192.168.1.0/24.';
+  return parseNetwork(text.trim()) ? null : t('firewall.enterAnIpAddressOr');
 }
 
 export function isEditable(rule: FirewallRule): boolean {
@@ -66,7 +68,7 @@ export function isEditable(rule: FirewallRule): boolean {
 }
 
 export function portLabel(rule: Pick<FirewallRule, 'port'>): string {
-  return rule.port ? rule.port.replace(/:/g, '-').replace(/,/g, ', ') : 'Tous les ports';
+  return rule.port ? rule.port.replace(/:/g, '-').replace(/,/g, ', ') : t('firewall.allPorts');
 }
 
 function toRule(payload: FirewallRulePayload, id: string): FirewallRule {
@@ -111,7 +113,7 @@ function coversPort(rule: FirewallRule, port: number): boolean {
 }
 
 function whoLabel(rule: FirewallRule): string {
-  return [rule.source, rule.condition].filter(Boolean).join(' ');
+  return [rule.source, apiText(rule, 'condition')].filter(Boolean).join(' ');
 }
 
 // La première règle qui correspond l'emporte, puis la politique par défaut.
@@ -136,7 +138,15 @@ function portAccess(fw: FirewallSnapshot, port: number, family: FirewallFamily):
 function protectedPorts(fw: FirewallSnapshot) {
   return [
     ...fw.sshPorts.map((port) => ({ port, name: `SSH (port ${port})`, comment: 'SSH' })),
-    ...(fw.panelPort ? [{ port: fw.panelPort, name: `Le panel (port ${fw.panelPort})`, comment: 'Linux-Monitor' }] : []),
+    ...(fw.panelPort
+      ? [
+          {
+            port: fw.panelPort,
+            name: t('firewall.thePanelPort', { panelPort: fw.panelPort }),
+            comment: 'Linux-Monitor',
+          },
+        ]
+      : []),
   ];
 }
 
@@ -145,13 +155,14 @@ function families(fw: FirewallSnapshot): FirewallFamily[] {
 }
 
 function describeLoss(before: Access, after: Access, clientIp: string | null): string | null {
-  if (after.level === 'blocked') return before.level === 'blocked' ? null : 'ne sera plus joignable';
+  if (after.level === 'blocked') return before.level === 'blocked' ? null : t('firewall.willNoLongerBeReachable');
   if (after.level === 'limited' && before.level === 'open') {
-    return `ne sera plus joignable que depuis ${after.allowed.map(whoLabel).join(', ')}`;
+    return t('firewall.willOnlyBeReachableFrom', { allowed: after.allowed.map(whoLabel).join(', ') });
   }
   const kept = new Set(after.allowed.map(whoLabel));
   const lost = before.allowed.map(whoLabel).filter((who) => !kept.has(who));
-  if (after.level === 'limited' && lost.length > 0) return `ne sera plus joignable depuis ${lost.join(', ')}`;
+  if (after.level === 'limited' && lost.length > 0)
+    return t('firewall.willNoLongerBeReachable2', { lost: lost.join(', ') });
 
   const alreadyDenied = new Set(before.denied.map(whoLabel));
   const mayBeClient = after.denied.some(
@@ -159,7 +170,7 @@ function describeLoss(before: Access, after: Access, clientIp: string | null): s
       !alreadyDenied.has(whoLabel(rule)) &&
       (!clientIp || (rule.source ? networkContains(rule.source, clientIp) : Boolean(rule.condition)))
   );
-  return mayBeClient ? 'peut ne plus être joignable depuis votre adresse' : null;
+  return mayBeClient ? t('firewall.mayNoLongerBeReachable') : null;
 }
 
 export function lockoutRisks(before: FirewallSnapshot, after: FirewallSnapshot): string[] {

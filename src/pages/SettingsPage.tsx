@@ -17,6 +17,10 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
+import { CUSTOM_CATEGORY, RULE_CATEGORIES, ruleCategory, ruleName } from '../lib/alertRules';
+import { apiText } from '../lib/apiText';
+import { fmtUptime } from '../lib/format';
+import { locale, t } from '../lib/i18n';
 import { useMonitor } from '../lib/MonitorContext';
 import {
   getActiveSessions,
@@ -41,7 +45,9 @@ import {
 } from '../lib/apiService';
 import { getBrowserTimeZone } from '../lib/timezones';
 import { CooldownSelect, DigestSchedule, ThresholdSliders } from '../components/AlertFields';
+import { LanguageSelect } from '../components/LanguageSelect';
 import { ThemePicker } from '../components/ThemePicker';
+import { Trans } from '../components/Trans';
 import {
   Band,
   Button,
@@ -62,28 +68,27 @@ import {
 
 type SettingsTab = 'general' | 'security' | 'discord' | 'sensitive' | 'updates';
 
-const TABS: Array<{ id: SettingsTab; label: string }> = [
-  { id: 'general', label: 'Général' },
-  { id: 'security', label: 'Sécurité' },
-  { id: 'discord', label: 'Alertes Discord' },
-  { id: 'sensitive', label: 'Commandes sensibles' },
-  { id: 'updates', label: 'Mises à jour' },
+const getTabs = (): Array<{ id: SettingsTab; label: string }> => [
+  { id: 'general', label: t('settings.general') },
+  { id: 'security', label: t('common.security') },
+  { id: 'discord', label: t('common.discordAlerts') },
+  { id: 'sensitive', label: t('common.sensitiveCommands') },
+  { id: 'updates', label: t('settings.updates') },
 ];
 
-const RULE_CATEGORIES = [
-  'Destruction',
-  'Comptes & Droits',
-  'Élévation',
-  'Réseau & Pare-feu',
-  'Système',
-  'Personnalisé',
-];
+// L'API enregistre ces mots en français à la connexion
+function deviceName(label: string): string {
+  return label
+    .replace('Navigateur inconnu', t('settings.unknownBrowser'))
+    .replace('Navigateur', t('settings.browser'))
+    .replace('Appareil', t('settings.device'));
+}
 
 type Feedback = { ok: boolean; text: string } | null;
 
 function readTab(): SettingsTab {
   const id = window.location.hash.split('/')[2];
-  return TABS.find((tab) => tab.id === id)?.id ?? 'general';
+  return getTabs().find((tab) => tab.id === id)?.id ?? 'general';
 }
 
 function useSettingsTab(): SettingsTab {
@@ -97,7 +102,7 @@ function useSettingsTab(): SettingsTab {
 }
 
 const shortDate = (iso: string) =>
-  new Date(iso).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  new Date(iso).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -123,6 +128,8 @@ export function SettingsPage() {
 
   const [discordEnabled, setDiscordEnabled] = useState(false);
   const [webhookUrl, setWebhookUrl] = useState('');
+  // undefined tant que l'API n'a pas renvoyé de langue : une API plus ancienne ne gère pas ce réglage
+  const [alertLanguage, setAlertLanguage] = useState<string>();
   const [cooldownMinutes, setCooldownMinutes] = useState(5);
   const [notifyFailedServices, setNotifyFailedServices] = useState(true);
   const [loadingAlerts, setLoadingAlerts] = useState(true);
@@ -134,10 +141,10 @@ export function SettingsPage() {
   const [monitorAllAccounts, setMonitorAllAccounts] = useState(true);
   const [accountsFilterText, setAccountsFilterText] = useState('');
   const [rules, setRules] = useState<SensitiveCommandRule[]>([]);
-  const [ruleCategoryFilter, setRuleCategoryFilter] = useState('Tous');
+  const [ruleCategoryFilter, setRuleCategoryFilter] = useState('all');
 
   const [newRuleName, setNewRuleName] = useState('');
-  const [newRuleCategory, setNewRuleCategory] = useState('Personnalisé');
+  const [newRuleCategory, setNewRuleCategory] = useState(CUSTOM_CATEGORY);
   const [newRulePattern, setNewRulePattern] = useState('');
   const [newRuleSeverity, setNewRuleSeverity] = useState<'critical' | 'warn'>('critical');
   const [newRuleIsRegex, setNewRuleIsRegex] = useState(false);
@@ -222,7 +229,7 @@ export function SettingsPage() {
     } catch (err) {
       setSessionFeedback({
         ok: false,
-        text: err instanceof Error ? err.message : 'Erreur lors de la révocation.',
+        text: err instanceof Error ? err.message : t('settings.errorWhileRevokingTheSession'),
       });
     } finally {
       setRevokingSid(null);
@@ -243,7 +250,7 @@ export function SettingsPage() {
     } catch (err) {
       setSessionFeedback({
         ok: false,
-        text: err instanceof Error ? err.message : 'Erreur lors de la révocation globale.',
+        text: err instanceof Error ? err.message : t('settings.errorWhileRevokingAllSessions'),
       });
     } finally {
       setRevokingAll(false);
@@ -268,7 +275,7 @@ export function SettingsPage() {
     } catch (err) {
       setPowerFeedback({
         ok: false,
-        text: err instanceof Error ? err.message : "Erreur lors de l'action d'alimentation.",
+        text: err instanceof Error ? err.message : t('settings.errorDuringThePowerAction'),
       });
     } finally {
       setPowerBusy(false);
@@ -285,11 +292,11 @@ export function SettingsPage() {
         setUpdateStatus(s);
         if (s.state === 'succeeded') {
           setUpdatingServer(false);
-          setUpdateFeedback({ ok: true, text: 'Mise à jour terminée ! Rechargement du panel…' });
+          setUpdateFeedback({ ok: true, text: t('settings.updateCompleteReloadingThePanel') });
           window.setTimeout(() => window.location.reload(), 2000);
         } else if (s.state === 'failed') {
           setUpdatingServer(false);
-          setUpdateFeedback({ ok: false, text: s.message || 'Échec de la mise à jour.' });
+          setUpdateFeedback({ ok: false, text: apiText(s, 'message') || t('settings.theUpdateFailed') });
         }
       } catch {
         // ignore
@@ -312,6 +319,7 @@ export function SettingsPage() {
     getAlertConfig(controller.signal)
       .then((cfg) => {
         setDiscordEnabled(cfg.enabled);
+        setAlertLanguage(cfg.language);
         setWebhookUrl(cfg.discordWebhookUrl || '');
         setCooldownMinutes(cfg.cooldownMinutes || 5);
         setNotifyFailedServices(cfg.thresholds?.notifyFailedServices ?? true);
@@ -347,12 +355,12 @@ export function SettingsPage() {
   const osname = cpu?.os || info?.os || '—';
   const kernel = cpu?.kernel || info?.kernel || '—';
   const cpuArch = cpu?.arch || info?.arch || '—';
-  const uptime = info?.time || '—';
+  const uptime = info?.uptimeSeconds != null ? fmtUptime(info.uptimeSeconds) : (info?.time ?? '—');
 
   function handleSaveApi() {
     const origin = apiInput.trim();
     if (origin && !/^https?:\/\/\S+$/i.test(origin)) {
-      setApiError('Adresse invalide : elle doit commencer par http:// ou https://.');
+      setApiError(t('settings.invalidAddressItMustStart'));
       return;
     }
     setApiError(null);
@@ -373,6 +381,7 @@ export function SettingsPage() {
     try {
       const res = await saveAlertConfig({
         enabled: discordEnabled,
+        language: alertLanguage,
         discordWebhookUrl: webhookUrl.trim(),
         cooldownMinutes,
         thresholds: {
@@ -406,7 +415,7 @@ export function SettingsPage() {
     } catch (err) {
       setAlertFeedback({
         ok: false,
-        text: err instanceof Error ? err.message : 'Erreur lors de la sauvegarde.',
+        text: err instanceof Error ? err.message : t('common.errorWhileSaving'),
       });
     } finally {
       setSavingAlerts(false);
@@ -417,7 +426,7 @@ export function SettingsPage() {
     const name = newRuleName.trim();
     const pattern = newRulePattern.trim();
     if (!name || pattern.length < 2) {
-      setAlertFeedback({ ok: false, text: 'Saisissez un nom et un motif (min. 2 caractères).' });
+      setAlertFeedback({ ok: false, text: t('settings.enterANameAndA') });
       return;
     }
     const nextRule: SensitiveCommandRule = {
@@ -456,16 +465,23 @@ export function SettingsPage() {
         username: 'root',
         sendDiscord,
       });
+      const message = res.rule
+        ? t('api.rule_matched', {
+            name: ruleName(res.rule),
+            category: ruleCategory(res.rule.category),
+            severity: severityLabel(res.rule.severity).toLowerCase(),
+          })
+        : res.message;
       setTestCmdResult({
         ok: res.ok,
         matched: res.matched,
-        text: res.discordStatus ? `${res.message} — Discord : ${res.discordStatus}` : res.message,
+        text: res.discordStatus ? t('settings.discord', { message, discordStatus: res.discordStatus }) : message,
         redacted: res.redactedCommand,
       });
     } catch (err) {
       setTestCmdResult({
         ok: false,
-        text: err instanceof Error ? err.message : 'Erreur lors du test.',
+        text: err instanceof Error ? err.message : t('settings.errorDuringTheTest'),
       });
     } finally {
       setTestingCmd(false);
@@ -481,7 +497,7 @@ export function SettingsPage() {
     } catch (err) {
       setDigestFeedback({
         ok: false,
-        text: err instanceof Error ? err.message : 'Erreur lors de l’envoi du rapport.',
+        text: err instanceof Error ? err.message : t('settings.errorWhileSendingTheReport'),
       });
     } finally {
       setSendingDigest(false);
@@ -492,12 +508,12 @@ export function SettingsPage() {
     setTestingWebhook(true);
     setAlertFeedback(null);
     try {
-      const res = await testDiscordWebhook(webhookUrl.trim());
+      const res = await testDiscordWebhook(webhookUrl.trim(), alertLanguage);
       setAlertFeedback({ ok: res.ok, text: res.message });
     } catch (err) {
       setAlertFeedback({
         ok: false,
-        text: err instanceof Error ? err.message : 'Erreur lors de l’envoi du test.',
+        text: err instanceof Error ? err.message : t('settings.errorWhileSendingTheTest'),
       });
     } finally {
       setTestingWebhook(false);
@@ -507,11 +523,11 @@ export function SettingsPage() {
   async function handleSaveAuth() {
     setAuthFeedback(null);
     if (loginPassword && loginPassword !== loginPasswordConfirm) {
-      setAuthFeedback({ ok: false, text: 'Les mots de passe ne correspondent pas.' });
+      setAuthFeedback({ ok: false, text: t('common.thePasswordsDoNotMatch') });
       return;
     }
     if (!auth.hasPassword && !loginPassword) {
-      setAuthFeedback({ ok: false, text: 'Définissez un mot de passe.' });
+      setAuthFeedback({ ok: false, text: t('settings.setAPassword') });
       return;
     }
 
@@ -531,7 +547,7 @@ export function SettingsPage() {
     } catch (err) {
       setAuthFeedback({
         ok: false,
-        text: err instanceof Error ? err.message : 'Erreur lors de la mise à jour de la sécurité.',
+        text: err instanceof Error ? err.message : t('settings.errorWhileUpdatingSecuritySettings'),
       });
     } finally {
       setSavingAuth(false);
@@ -550,24 +566,21 @@ export function SettingsPage() {
       setUpdatingServer(false);
       setUpdateFeedback({
         ok: false,
-        text: err instanceof Error ? err.message : 'Erreur lors du lancement de la mise à jour.',
+        text: err instanceof Error ? err.message : t('settings.errorWhileStartingTheUpdate'),
       });
     }
   }
 
-  const visibleRules =
-    ruleCategoryFilter === 'Tous'
-      ? rules
-      : rules.filter((r) => r.category === ruleCategoryFilter);
+  const visibleRules = ruleCategoryFilter === 'all' ? rules : rules.filter((r) => r.category === ruleCategoryFilter);
 
   const activeRuleCount = rules.filter((r) => r.enabled).length;
   const hasUpdate = Boolean(versionInfo?.dashboard.updateAvailable || versionInfo?.api.updateAvailable);
   const canWebUpdate = Boolean(versionInfo?.canWebUpdate || updateStatus?.canWebUpdate);
   const powerWord = powerModal === 'shutdown' ? 'SHUTDOWN' : 'REBOOT';
   const powerLocked = !auth.enabled
-    ? 'Définissez un mot de passe pour déverrouiller ces actions.'
+    ? t('settings.setAPasswordToUnlock')
     : !powerStatus?.canPowerControl
-      ? 'Indisponible dans cet environnement.'
+      ? t('settings.unavailableInThisEnvironment')
       : null;
 
   const openPowerModal = (action: 'reboot' | 'shutdown') => {
@@ -587,41 +600,40 @@ export function SettingsPage() {
               {activeRuleCount}/{rules.length}
             </span>
           ),
-          updates: hasUpdate && <Tag tone="warn">MAJ</Tag>,
+          updates: hasUpdate && <Tag tone="warn">{t('common.updateTag')}</Tag>,
         }}
       />
 
       {activeTab === 'general' && (
         <>
-          <Section title="Apparence" hint="Ces choix sont enregistrés dans ce navigateur.">
+          <Section title={t('common.appearance')} hint={t('settings.theseChoicesAreSavedIn')}>
             <ThemePicker value={settings.theme} onChange={(theme) => updateSettings({ theme })} />
             <div className="mt-6 border-t border-line pt-4">
-              <SettingRow
-                title="Alertes dans le panel"
-                hint="La cloche signale les seuils dépassés et les services en échec."
-              >
+              <SettingRow title={t('common.language')} hint={t('settings.languageHint')}>
+                <LanguageSelect className="w-40" />
+              </SettingRow>
+            </div>
+            <div className="mt-6 border-t border-line pt-4">
+              <SettingRow title={t('common.alertsInThePanel')} hint={t('settings.theBellShowsExceededThresholds')}>
                 <Switch
                   checked={settings.notificationsEnabled}
                   onChange={(v) => updateSettings({ notificationsEnabled: v })}
-                  label="Afficher les alertes dans le panel"
+                  label={t('common.showAlertsInThePanel')}
                 />
               </SettingRow>
             </div>
           </Section>
 
-          <Section
-            title="Adresse de l'API"
-            hint="À remplir seulement si l'API tourne sur une autre machine que le panel."
-          >
+          <Section title={t('common.apiAddress')} hint={t('settings.onlyNeededIfTheApi')}>
             <Field
-              label="Origine de l'API"
+              label={t('settings.apiOrigin')}
               hint={
                 apiError ? (
                   <span className="text-crit-ink">{apiError}</span>
                 ) : settings.apiOrigin ? (
-                  'Adresse personnalisée. Videz le champ pour revenir à la détection automatique.'
+                  t('settings.customAddressClearTheField')
                 ) : (
-                  'Automatique : le panel utilise le serveur qui l’héberge.'
+                  t('settings.automaticThePanelUsesThe')
                 )
               }
             >
@@ -634,20 +646,20 @@ export function SettingsPage() {
                   className="input min-w-0 font-mono text-sm"
                 />
                 <Button icon={savedNotice ? Check : undefined} onClick={handleSaveApi}>
-                  {savedNotice ? 'Appliqué' : 'Appliquer'}
+                  {savedNotice ? t('settings.applied') : t('settings.apply')}
                 </Button>
               </span>
             </Field>
           </Section>
 
-          <Section title="Ce serveur" hint="Informations lues par l'API.">
+          <Section title={t('settings.thisServer')} hint={t('settings.informationReadByTheApi')}>
             <Facts
               rows={[
-                { label: "Nom d'hôte", value: hostname },
-                { label: "Système d'exploitation", value: osname },
-                { label: 'Noyau', value: kernel },
-                { label: 'Architecture', value: cpuArch },
-                { label: 'Allumé depuis', value: uptime },
+                { label: t('settings.hostname'), value: hostname },
+                { label: t('settings.operatingSystem'), value: osname },
+                { label: t('common.kernel'), value: kernel },
+                { label: t('common.architecture'), value: cpuArch },
+                { label: t('common.upFor2'), value: uptime },
               ]}
             />
           </Section>
@@ -657,17 +669,18 @@ export function SettingsPage() {
       {activeTab === 'security' && (
         <>
           <Section
-            title="Connexion au panel"
+            title={t('settings.panelLogin')}
             hint={
               <>
-                Protège le panel, l&apos;API et les flux en direct. Le mot de passe est haché (PBKDF2-SHA256), la
-                session tient dans un cookie HttpOnly et 5 essais ratés bloquent la connexion. Nécessaire aussi pour{' '}
-                <code className="code">apt upgrade</code> et l&apos;alimentation.
+                <Trans
+                  id="settings.protectsThePanelTheApi"
+                  tags={{ code: (text) => <code className="code">{text}</code> }}
+                />
               </>
             }
           >
             <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
-              <Field label="Nom d'utilisateur" className="sm:col-span-2 sm:max-w-[calc(50%-0.75rem)]">
+              <Field label={t('common.username')} className="sm:col-span-2 sm:max-w-[calc(50%-0.75rem)]">
                 <input
                   type="text"
                   autoComplete="username"
@@ -677,7 +690,10 @@ export function SettingsPage() {
                   className="input"
                 />
               </Field>
-              <Field label={auth.hasPassword ? 'Nouveau mot de passe' : 'Mot de passe'} hint="8 caractères au minimum">
+              <Field
+                label={auth.hasPassword ? t('settings.newPassword') : t('common.password')}
+                hint={t('common.atLeast8Characters')}
+              >
                 <input
                   type="password"
                   autoComplete="new-password"
@@ -687,7 +703,7 @@ export function SettingsPage() {
                   className="input"
                 />
               </Field>
-              <Field label="Confirmer le mot de passe">
+              <Field label={t('common.confirmPassword')}>
                 <input
                   type="password"
                   autoComplete="new-password"
@@ -701,24 +717,24 @@ export function SettingsPage() {
             <FeedbackNotice value={authFeedback} className="mt-5" />
             <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
               <Button variant="primary" icon={Save} loading={savingAuth} onClick={() => void handleSaveAuth()}>
-                Enregistrer
+                {t('common.save')}
               </Button>
-              <p className="text-sm text-fg-2">L&apos;assistant d&apos;installation est verrouillé définitivement.</p>
+              <p className="text-sm text-fg-2">{t('settings.theSetupAssistantIsPermanently')}</p>
             </div>
           </Section>
 
           <Section
-            title="Sessions actives"
-            hint="Appareils connectés au panel. Tout déconnecter renouvelle aussi la clé secrète du serveur."
+            title={t('settings.activeSessions')}
+            hint={t('settings.devicesConnectedToThePanel')}
             actions={
               <Button small icon={RefreshCw} loading={loadingSessions} onClick={() => void loadSessions()}>
-                Actualiser
+                {t('common.refresh')}
               </Button>
             }
           >
             <FeedbackNotice value={sessionFeedback} className="mb-5" />
             {!auth.enabled ? (
-              <p className="text-fg-2">Définissez un mot de passe pour suivre et couper les sessions.</p>
+              <p className="text-fg-2">{t('settings.setAPasswordToTrack')}</p>
             ) : (
               <>
                 <ul className="max-h-96 overflow-y-auto">
@@ -732,11 +748,15 @@ export function SettingsPage() {
                         <DeviceIcon size={18} className="shrink-0 text-fg-3" />
                         <div className="min-w-0 flex-1">
                           <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-medium">
-                            {s.deviceLabel}
-                            {s.isCurrent && <Tag tone="ok">Cet appareil</Tag>}
+                            {deviceName(s.deviceLabel)}
+                            {s.isCurrent && <Tag tone="ok">{t('settings.thisDevice')}</Tag>}
                           </p>
                           <p className="mt-0.5 text-sm text-fg-2">
-                            {s.ip}, active le {shortDate(s.lastSeen)}, ouverte le {shortDate(s.createdAt)}
+                            {t('settings.activeOnOpenedOn', {
+                              ip: s.ip,
+                              shortDate: shortDate(s.lastSeen),
+                              shortDate2: shortDate(s.createdAt),
+                            })}
                           </p>
                         </div>
                         {!s.isCurrent && (
@@ -746,21 +766,19 @@ export function SettingsPage() {
                             loading={revokingSid === s.sid}
                             onClick={() => void handleRevokeOne(s.sid)}
                           >
-                            Couper
+                            {t('settings.end')}
                           </Button>
                         )}
                       </li>
                     );
                   })}
                   {!loadingSessions && sessions.length === 0 && (
-                    <li className="text-fg-2">
-                      Aucune session enregistrée. Reconnectez-vous pour enregistrer cet appareil.
-                    </li>
+                    <li className="text-fg-2">{t('settings.noSessionRecordedLogIn')}</li>
                   )}
                 </ul>
                 <div className="mt-5 flex flex-wrap gap-2 border-t border-line pt-5">
                   <Button icon={LogOut} loading={revokingAll} onClick={() => void handleRevokeAll(true)}>
-                    Déconnecter les autres appareils
+                    {t('settings.logOutOtherDevices')}
                   </Button>
                   <Button
                     variant="danger"
@@ -768,27 +786,26 @@ export function SettingsPage() {
                     loading={revokingAll}
                     onClick={() => void handleRevokeAll(false)}
                   >
-                    Tout déconnecter
+                    {t('settings.logOutEverything')}
                   </Button>
                 </div>
               </>
             )}
           </Section>
 
-          <Section
-            title="Alimentation"
-            hint="Chaque action demande votre mot de passe et une confirmation écrite. Elle est inscrite au journal d'audit et signalée sur Discord."
-          >
+          <Section title={t('settings.power')} hint={t('settings.eachActionAsksForYour')}>
             {powerStatus?.rebootRequired ? (
-              <Notice tone="warn" title="Le système demande un redémarrage">
-                {powerStatus.packages.length > 0 && <>Paquets concernés : {powerStatus.packages.join(', ')}</>}
+              <Notice tone="warn" title={t('settings.theSystemRequestsAReboot')}>
+                {powerStatus.packages.length > 0 && (
+                  <>{t('settings.packagesInvolved', { packages: powerStatus.packages.join(', ') })}</>
+                )}
               </Notice>
             ) : (
-              <Status tone="ok">Aucun redémarrage requis</Status>
+              <Status tone="ok">{t('settings.noRebootRequired')}</Status>
             )}
             <div className="mt-5 flex flex-wrap gap-2">
               <Button icon={RotateCcw} disabled={powerLocked !== null} onClick={() => openPowerModal('reboot')}>
-                Redémarrer le serveur
+                {t('settings.rebootTheServer')}
               </Button>
               <Button
                 variant="danger"
@@ -796,7 +813,7 @@ export function SettingsPage() {
                 disabled={powerLocked !== null}
                 onClick={() => openPowerModal('shutdown')}
               >
-                Éteindre le serveur
+                {t('settings.shutDownTheServer')}
               </Button>
             </div>
             {powerLocked && <p className="mt-3 text-sm text-fg-2">{powerLocked}</p>}
@@ -806,16 +823,14 @@ export function SettingsPage() {
           {powerModal && (
             <Modal
               keepOpen
-              title={powerModal === 'shutdown' ? 'Éteindre le serveur ?' : 'Redémarrer le serveur ?'}
+              title={powerModal === 'shutdown' ? t('settings.shutDownTheServer2') : t('settings.rebootTheServer2')}
               description={
-                powerModal === 'shutdown'
-                  ? 'Il faudra le rallumer sur place ou depuis votre hyperviseur (Proxmox, par exemple).'
-                  : 'Il sera indisponible le temps du redémarrage.'
+                powerModal === 'shutdown' ? t('settings.youWillHaveToTurn') : t('settings.itWillBeUnavailableWhile')
               }
               onClose={() => setPowerModal(null)}
             >
               <div className="space-y-5">
-                <Field label={`Mot de passe de ${auth.username || 'admin'}`}>
+                <Field label={t('settings.passwordFor', { username: auth.username || 'admin' })}>
                   <input
                     type="password"
                     autoComplete="current-password"
@@ -828,7 +843,11 @@ export function SettingsPage() {
                 <Field
                   label={
                     <>
-                      Tapez <code className="code">{powerWord}</code> pour confirmer
+                      <Trans
+                        id="settings.typeToConfirm"
+                        params={{ powerWord }}
+                        tags={{ code: (text) => <code className="code">{text}</code> }}
+                      />
                     </>
                   }
                 >
@@ -846,7 +865,7 @@ export function SettingsPage() {
               </div>
               <div className="mt-6 flex justify-end gap-2">
                 <Button variant="ghost" onClick={() => setPowerModal(null)}>
-                  Annuler
+                  {t('common.cancel')}
                 </Button>
                 <Button
                   variant="danger"
@@ -855,7 +874,7 @@ export function SettingsPage() {
                   disabled={!powerPassword || powerConfirmText.trim() !== powerWord}
                   onClick={() => void handleExecutePowerAction()}
                 >
-                  {powerModal === 'shutdown' ? 'Éteindre maintenant' : 'Redémarrer maintenant'}
+                  {powerModal === 'shutdown' ? t('settings.shutDownNow') : t('settings.rebootNow')}
                 </Button>
               </div>
             </Modal>
@@ -865,11 +884,8 @@ export function SettingsPage() {
 
       {activeTab === 'discord' && (
         <>
-          <Section
-            title="Webhook Discord"
-            hint="Le salon où arrivent les alertes. L'adresse se crée dans Discord : paramètres du salon, Intégrations, Webhooks."
-          >
-            <Field label="Adresse du webhook">
+          <Section title={t('common.discordWebhook')} hint={t('settings.theChannelWhereAlertsAre')}>
+            <Field label={t('common.webhookAddress')}>
               <span className="flex gap-2">
                 <input
                   type="url"
@@ -885,38 +901,50 @@ export function SettingsPage() {
                   disabled={!webhookUrl.trim()}
                   onClick={() => void handleTestWebhook()}
                 >
-                  Tester
+                  {t('common.test')}
                 </Button>
               </span>
             </Field>
           </Section>
 
-          <Section title="Alertes" hint="Ce qui déclenche un message sur Discord.">
-            <SettingRow title="Seuils dépassés" hint="Processeur, mémoire, disque et température.">
-              <Switch checked={discordEnabled} onChange={setDiscordEnabled} label="Alerter quand un seuil est dépassé" />
+          <Section title={t('common.alerts')} hint={t('settings.whatTriggersAMessageOn')}>
+            <SettingRow title={t('common.thresholdsExceeded')} hint={t('common.processorMemoryDiskAndTemperature')}>
+              <Switch checked={discordEnabled} onChange={setDiscordEnabled} label={t('common.alertWhenAThresholdIs')} />
             </SettingRow>
-            <SettingRow title="Services en échec" hint="Quand un service systemd tombe.">
+            <SettingRow title={t('common.failedServices')} hint={t('settings.whenASystemdServiceGoes')}>
               <Switch
                 checked={notifyFailedServices}
                 onChange={setNotifyFailedServices}
-                label="Alerter si un service systemd échoue"
+                label={t('common.alertIfASystemdService')}
               />
             </SettingRow>
-            <SettingRow title="Délai entre deux alertes" hint="Évite de recevoir la même alerte en boucle.">
+            <SettingRow title={t('common.delayBetweenTwoAlerts')} hint={t('common.avoidsReceivingTheSameAlert')}>
               <CooldownSelect value={cooldownMinutes} onChange={setCooldownMinutes} />
             </SettingRow>
+            {alertLanguage && (
+              <SettingRow title={t('settings.alertLanguage')} hint={t('settings.alertLanguageHint')}>
+                <LanguageSelect
+                  className="w-40"
+                  label={t('settings.alertLanguage')}
+                  value={alertLanguage}
+                  onChange={setAlertLanguage}
+                />
+              </SettingRow>
+            )}
           </Section>
 
-          <Section title="Seuils" hint="Valables pour Discord et pour les alertes du panel.">
+          <Section title={t('common.thresholds')} hint={t('settings.usedForDiscordAndFor')}>
             <ThresholdSliders values={settings.thresholds} onChange={updateThresholds} />
           </Section>
 
           <Section
-            title="Rapport quotidien"
+            title={t('common.dailyReport')}
             hint={
               <>
-                Un message par jour : uptime, pics de CPU et de mémoire sur 24 h, espace disque libre, paquets{' '}
-                <code className="code">apt</code>, état de SSH Monitor et bilan du journal d&apos;audit.
+                <Trans
+                  id="settings.oneMessageADayUptime"
+                  tags={{ code: (text) => <code className="code">{text}</code> }}
+                />
               </>
             }
             actions={
@@ -927,21 +955,20 @@ export function SettingsPage() {
                 disabled={!webhookUrl.trim()}
                 onClick={() => void handleSendDigestNow()}
               >
-                Envoyer maintenant
+                {t('settings.sendNow')}
               </Button>
             }
           >
             <SettingRow
-              title="Envoi automatique"
-              hint={`Chaque jour à ${pad(digestHour)}:${pad(digestMinute)} (${digestTimeZone}).${
-                digestLastSent ? ` Dernier envoi : ${digestLastSent}.` : ''
-              }`}
+              title={t('settings.automaticSending')}
+              hint={t('settings.everyDayAt', {
+                pad: pad(digestHour),
+                pad2: pad(digestMinute),
+                digestTimeZone,
+                digestLastSent: digestLastSent ? ` ${t('settings.lastSent', { digestLastSent })}` : '',
+              })}
             >
-              <Switch
-                checked={digestEnabled}
-                onChange={setDigestEnabled}
-                label="Envoyer le rapport chaque jour"
-              />
+              <Switch checked={digestEnabled} onChange={setDigestEnabled} label={t('settings.sendTheReportEveryDay')} />
             </SettingRow>
             <div className="mt-4 border-t border-line pt-5">
               <DigestSchedule
@@ -969,26 +996,23 @@ export function SettingsPage() {
 
       {activeTab === 'sensitive' && (
         <>
-          <Section
-            title="Surveillance"
-            hint="Analyse les nouvelles commandes des comptes Linux (bash, zsh, fish, sudo). Les secrets sont masqués, puis la commande est inscrite au journal d'audit et envoyée sur Discord."
-          >
-            <SettingRow title="Détection des commandes sensibles">
+          <Section title={t('settings.monitoring')} hint={t('settings.analyzesNewCommandsFromLinux')}>
+            <SettingRow title={t('settings.sensitiveCommandDetection')}>
               <Switch
                 checked={sensitiveEnabled}
                 onChange={setSensitiveEnabled}
-                label="Activer la détection des commandes sensibles"
+                label={t('settings.turnOnSensitiveCommandDetection')}
               />
             </SettingRow>
-            <SettingRow title="Surveiller tous les comptes" hint="Root compris. Sinon, seulement ceux que vous listez.">
+            <SettingRow title={t('settings.monitorAllAccounts')} hint={t('common.includingRootOtherwiseOnlyThe')}>
               <Switch
                 checked={monitorAllAccounts}
                 onChange={setMonitorAllAccounts}
-                label="Surveiller tous les comptes Linux"
+                label={t('common.monitorAllLinuxAccounts')}
               />
             </SettingRow>
             {!monitorAllAccounts && (
-              <Field label="Comptes surveillés" hint="Séparés par des virgules" className="mt-4">
+              <Field label={t('common.monitoredAccounts')} hint={t('common.separatedByCommas')} className="mt-4">
                 <input
                   value={accountsFilterText}
                   onChange={(e) => setAccountsFilterText(e.target.value)}
@@ -1000,29 +1024,32 @@ export function SettingsPage() {
           </Section>
 
           <Band
-            title="Règles"
-            hint={`${activeRuleCount} actives sur ${rules.length}`}
+            title={t('common.rules')}
+            hint={t('settings.activeOutOf', { activeRuleCount, rules: rules.length })}
             flush
             className="pb-0"
           >
             <div className="gutter pb-4">
               <Segmented
-                label="Catégorie"
+                label={t('common.category')}
                 value={ruleCategoryFilter}
                 onChange={setRuleCategoryFilter}
-                options={['Tous', ...RULE_CATEGORIES].map((c) => ({ value: c, label: c === 'Tous' ? 'Toutes' : c }))}
+                options={[
+                  { value: 'all', label: t('settings.allCategories') },
+                  ...RULE_CATEGORIES.map((c) => ({ value: c, label: ruleCategory(c) })),
+                ]}
               />
             </div>
             <div className="tbl-fit">
               <table className="tbl">
                 <thead>
                   <tr>
-                    <th>Règle</th>
-                    <th className="hidden wide:table-cell">Catégorie</th>
-                    <th className="hidden wide:table-cell">Sévérité</th>
-                    <th>Active</th>
+                    <th>{t('settings.rule')}</th>
+                    <th className="hidden wide:table-cell">{t('common.category')}</th>
+                    <th className="hidden wide:table-cell">{t('common.severity')}</th>
+                    <th>{t('settings.ruleActive')}</th>
                     <th>
-                      <span className="sr-only">Supprimer</span>
+                      <span className="sr-only">{t('common.delete')}</span>
                     </th>
                   </tr>
                 </thead>
@@ -1030,7 +1057,7 @@ export function SettingsPage() {
                   {visibleRules.map((rule) => (
                     <tr key={rule.id}>
                       <td className="w-full min-w-44 max-w-0">
-                        <p className={`truncate font-medium ${rule.enabled ? '' : 'text-fg-3'}`}>{rule.name}</p>
+                        <p className={`truncate font-medium ${rule.enabled ? '' : 'text-fg-3'}`}>{ruleName(rule)}</p>
                         <p className="flex items-center gap-2 text-fg-2">
                           <span className="truncate font-mono text-xs" title={rule.pattern}>
                             {rule.pattern}
@@ -1039,10 +1066,12 @@ export function SettingsPage() {
                         </p>
                         <p className="mt-1.5 flex items-center gap-2 text-xs text-fg-2 wide:hidden">
                           <RuleSeverity value={rule.severity} />
-                          <span className="truncate">{rule.category}</span>
+                          <span className="truncate">{ruleCategory(rule.category)}</span>
                         </p>
                       </td>
-                      <td className="hidden whitespace-nowrap text-fg-2 wide:table-cell">{rule.category}</td>
+                      <td className="hidden whitespace-nowrap text-fg-2 wide:table-cell">
+                        {ruleCategory(rule.category)}
+                      </td>
                       <td className="hidden wide:table-cell">
                         <RuleSeverity value={rule.severity} />
                       </td>
@@ -1050,14 +1079,14 @@ export function SettingsPage() {
                         <Switch
                           checked={rule.enabled}
                           onChange={() => handleToggleRule(rule.id)}
-                          label={`Activer la règle ${rule.name}`}
+                          label={t('settings.turnOnTheRule', { name: ruleName(rule) })}
                         />
                       </td>
                       <td className="num">
                         <IconButton
                           small
                           icon={Trash2}
-                          label={`Supprimer la règle ${rule.name}`}
+                          label={t('settings.deleteTheRule', { name: ruleName(rule) })}
                           onClick={() => handleDeleteRule(rule.id)}
                         />
                       </td>
@@ -1066,7 +1095,7 @@ export function SettingsPage() {
                   {visibleRules.length === 0 && (
                     <tr>
                       <td colSpan={5} className="py-12 text-center text-fg-2">
-                        {loadingAlerts ? 'Chargement des règles…' : 'Aucune règle dans cette catégorie.'}
+                        {loadingAlerts ? t('settings.loadingRules') : t('settings.noRuleInThisCategory')}
                       </td>
                     </tr>
                   )}
@@ -1075,20 +1104,17 @@ export function SettingsPage() {
             </div>
           </Band>
 
-          <Section
-            title="Ajouter une règle"
-            hint="Le motif est cherché dans chaque commande tapée. Avec Regex, il est lu comme une expression régulière."
-          >
+          <Section title={t('common.addARule')} hint={t('settings.thePatternIsSearchedFor')}>
             <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
-              <Field label="Nom">
+              <Field label={t('settings.name')}>
                 <input
                   value={newRuleName}
                   onChange={(e) => setNewRuleName(e.target.value)}
-                  placeholder="Arrêt de Docker"
+                  placeholder={t('settings.stopDocker')}
                   className="input"
                 />
               </Field>
-              <Field label="Motif">
+              <Field label={t('settings.pattern')}>
                 <input
                   value={newRulePattern}
                   onChange={(e) => setNewRulePattern(e.target.value)}
@@ -1096,41 +1122,42 @@ export function SettingsPage() {
                   className="input font-mono text-sm"
                 />
               </Field>
-              <Field label="Catégorie">
+              <Field label={t('common.category')}>
                 <Select value={newRuleCategory} onChange={(e) => setNewRuleCategory(e.target.value)}>
                   {RULE_CATEGORIES.map((c) => (
                     <option key={c} value={c}>
-                      {c}
+                      {ruleCategory(c)}
                     </option>
                   ))}
                 </Select>
               </Field>
-              <Field label="Sévérité">
+              <Field label={t('common.severity')}>
                 <Select
                   value={newRuleSeverity}
                   onChange={(e) => setNewRuleSeverity(e.target.value as 'critical' | 'warn')}
                 >
-                  <option value="critical">Critique</option>
-                  <option value="warn">Attention</option>
+                  <option value="critical">{t('common.critical')}</option>
+                  <option value="warn">{t('common.warning')}</option>
                 </Select>
               </Field>
             </div>
             <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
               <Button icon={Plus} onClick={handleAddRule}>
-                Ajouter la règle
+                {t('common.addTheRule')}
               </Button>
               <label className="flex cursor-pointer items-center gap-2.5 text-sm">
-                <Switch checked={newRuleIsRegex} onChange={setNewRuleIsRegex} label="Motif en expression régulière" />
+                <Switch
+                  checked={newRuleIsRegex}
+                  onChange={setNewRuleIsRegex}
+                  label={t('settings.patternAsARegularExpression')}
+                />
                 Regex
               </label>
             </div>
           </Section>
 
-          <Section
-            title="Simulateur"
-            hint="Indique si une commande déclencherait une alerte. Elle n'est jamais exécutée."
-          >
-            <Field label="Commande à tester">
+          <Section title={t('settings.simulator')} hint={t('settings.showsWhetherACommandWould')}>
+            <Field label={t('settings.commandToTest')}>
               <input
                 value={testCmd}
                 onChange={(e) => setTestCmd(e.target.value)}
@@ -1144,14 +1171,14 @@ export function SettingsPage() {
                 disabled={!testCmd.trim()}
                 onClick={() => void handleTestSensitiveCommand(false)}
               >
-                Tester
+                {t('common.test')}
               </Button>
               <Button
                 icon={Send}
                 disabled={testingCmd || !testCmd.trim() || !webhookUrl.trim()}
                 onClick={() => void handleTestSensitiveCommand(true)}
               >
-                Tester et envoyer sur Discord
+                {t('settings.testAndSendToDiscord')}
               </Button>
             </div>
             {testCmdResult && (
@@ -1162,7 +1189,11 @@ export function SettingsPage() {
                 {testCmdResult.text}
                 {testCmdResult.redacted && (
                   <p className="mt-1 text-sm text-fg-2">
-                    Après masquage des secrets : <code className="code break-all">{testCmdResult.redacted}</code>
+                    <Trans
+                      id="settings.afterMaskingSecrets"
+                      params={{ redacted: testCmdResult.redacted }}
+                      tags={{ code: (text) => <code className="code break-all">{text}</code> }}
+                    />
                   </p>
                 )}
               </Notice>
@@ -1182,14 +1213,14 @@ export function SettingsPage() {
         <>
           <div className="cells sm:grid-cols-2">
             <VersionFigure
-              label="Panel web"
+              label={t('settings.webPanel')}
               current={PANEL_VERSION}
               latest={versionInfo?.dashboard.latest ?? null}
               updateAvailable={Boolean(versionInfo?.dashboard.updateAvailable)}
               releaseUrl={versionInfo?.dashboard.releaseUrl}
             />
             <VersionFigure
-              label="API Linux"
+              label={t('settings.linuxApi')}
               current={versionInfo?.api.current ?? '—'}
               latest={versionInfo?.api.latest ?? null}
               updateAvailable={Boolean(versionInfo?.api.updateAvailable)}
@@ -1198,12 +1229,8 @@ export function SettingsPage() {
           </div>
 
           <Section
-            title="Mettre à jour"
-            hint={
-              canWebUpdate
-                ? 'Installe la dernière release GitHub du panel et de l’API. Le panel se recharge ensuite tout seul.'
-                : 'Disponible quand le panel est installé sur le serveur avec install.sh.'
-            }
+            title={t('common.update')}
+            hint={canWebUpdate ? t('settings.installsTheLatestGithubRelease') : t('settings.availableWhenThePanelIs')}
           >
             <div className="flex flex-wrap gap-2">
               <Button
@@ -1212,7 +1239,7 @@ export function SettingsPage() {
                 loading={updatingServer}
                 onClick={() => void handleWebUpdate()}
               >
-                {hasUpdate ? 'Installer la mise à jour' : 'Mettre à jour le panel et l’API'}
+                {hasUpdate ? t('settings.installTheUpdate') : t('settings.updateThePanelAndThe')}
               </Button>
               <Button
                 variant="ghost"
@@ -1220,31 +1247,31 @@ export function SettingsPage() {
                 loading={checkingVersion}
                 onClick={() => void refreshVersionInfo(true)}
               >
-                Vérifier
+                {t('common.check')}
               </Button>
             </div>
             <FeedbackNotice value={updateFeedback} className="mt-5" />
             {updateStatus?.logTail && <pre className="log mt-5 max-h-64">{updateStatus.logTail}</pre>}
           </Section>
 
-          <Section title="Connexion" hint="Ce que le panel utilise en ce moment.">
+          <Section title={t('settings.connection')} hint={t('settings.whatThePanelIsCurrently')}>
             <Facts
               rows={[
                 {
-                  label: "État de l'API",
+                  label: t('settings.apiStatus'),
                   value: (
                     <Status tone={status === 'connected' ? 'ok' : status === 'connecting' ? 'warn' : 'crit'}>
                       {status === 'connected'
-                        ? 'Connectée, en direct'
+                        ? t('settings.connectedLive')
                         : status === 'connecting'
-                          ? 'Connexion…'
-                          : 'Hors ligne'}
+                          ? t('common.connecting')
+                          : t('common.offline')}
                     </Status>
                   ),
                 },
-                { label: "Adresse de l'API", value: <span className="break-all">{getApiBaseUrl()}</span> },
+                { label: t('common.apiAddress'), value: <span className="break-all">{getApiBaseUrl()}</span> },
                 {
-                  label: 'En SSH',
+                  label: t('settings.overSsh'),
                   value: (
                     <span className="flex flex-wrap justify-end gap-2">
                       <code className="code">linux-monitor version</code>
@@ -1278,10 +1305,10 @@ function Tabs({
   return (
     <nav
       ref={ref}
-      aria-label="Rubriques des paramètres"
+      aria-label={t('settings.settingsSections')}
       className="gutter sticky top-0 z-10 flex gap-7 overflow-x-auto bg-sheet/95 backdrop-blur [scrollbar-width:none]"
     >
-      {TABS.map((tab) => {
+      {getTabs().map((tab) => {
         const current = tab.id === active;
         return (
           <a
@@ -1334,7 +1361,7 @@ function SaveBar({
             {feedback.text}
           </>
         ) : (
-          <span className="text-fg-2">Vos changements s&apos;appliquent une fois enregistrés.</span>
+          <span className="text-fg-2">{t('settings.yourChangesApplyOnceSaved')}</span>
         )}
       </p>
       <Button
@@ -1345,7 +1372,7 @@ function SaveBar({
         onClick={onSave}
         className="w-full sm:w-auto"
       >
-        Enregistrer
+        {t('common.save')}
       </Button>
     </div>
   );
@@ -1371,14 +1398,14 @@ function VersionFigure({
           {label}
           {updateAvailable ? (
             <Tag tone="warn">
-              <ArrowUpCircle size={12} /> Mise à jour disponible
+              <ArrowUpCircle size={12} /> {t('common.updateAvailable')}
             </Tag>
           ) : latest ? (
             <Tag>
-              <CheckCircle2 size={12} className="text-ok" /> À jour
+              <CheckCircle2 size={12} className="text-ok" /> {t('common.upToDate')}
             </Tag>
           ) : (
-            <Tag>Version locale</Tag>
+            <Tag>{t('settings.localVersion')}</Tag>
           )}
         </>
       }
@@ -1386,7 +1413,7 @@ function VersionFigure({
       sub={
         latest && (
           <>
-            Dernière release :{' '}
+            {t('common.latestRelease')}{' '}
             {releaseUrl ? (
               <a href={releaseUrl} target="_blank" rel="noreferrer" className="link inline-flex items-center gap-1">
                 {latest} <ExternalLink size={12} />
@@ -1401,6 +1428,10 @@ function VersionFigure({
   );
 }
 
+function severityLabel(value: string) {
+  return value === 'critical' ? t('common.critical') : t('common.warning');
+}
+
 function RuleSeverity({ value }: { value: string }) {
-  return <Tag tone={value === 'critical' ? 'crit' : 'warn'}>{value === 'critical' ? 'Critique' : 'Attention'}</Tag>;
+  return <Tag tone={value === 'critical' ? 'crit' : 'warn'}>{severityLabel(value)}</Tag>;
 }

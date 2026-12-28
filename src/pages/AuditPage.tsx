@@ -1,46 +1,47 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Lock, RefreshCw, ShieldAlert, XCircle } from 'lucide-react';
-import { count } from '../lib/format';
 import { getAuditLogs, type AuditLogEntry, type AuditStats24h } from '../lib/apiService';
+import { locale, t } from '../lib/i18n';
+import { Trans } from '../components/Trans';
 import { Band, Button, Figure, Notice, SearchInput, Segmented, Select, Tag } from '../components/ui';
 
-const CATEGORIES = [
-  { value: 'all', label: 'Tous' },
-  { value: 'auth', label: 'Connexions' },
-  { value: 'security', label: 'Commandes sensibles' },
-  { value: 'services', label: 'Services' },
-  { value: 'firewall', label: 'Pare-feu' },
-  { value: 'modules', label: 'Modules' },
-  { value: 'system', label: 'Système' },
-  { value: 'alerts', label: 'Alertes' },
+const getCategories = () => [
+  { value: 'all', label: t('common.all') },
+  { value: 'auth', label: t('audit.logins') },
+  { value: 'security', label: t('common.sensitiveCommands') },
+  { value: 'services', label: t('common.services') },
+  { value: 'firewall', label: t('audit.firewall') },
+  { value: 'modules', label: t('common.modules') },
+  { value: 'system', label: t('common.system') },
+  { value: 'alerts', label: t('common.alerts') },
 ];
 
-const CATEGORY_LABEL: Record<string, string> = {
-  auth: 'Connexion',
-  security: 'Sécurité',
-  services: 'Services',
-  firewall: 'Pare-feu',
-  modules: 'Modules',
-  system: 'Système',
-  alerts: 'Alertes',
-};
+const getCategoryLabel = (): Record<string, string> => ({
+  auth: t('audit.login'),
+  security: t('common.security'),
+  services: t('common.services'),
+  firewall: t('audit.firewall'),
+  modules: t('common.modules'),
+  system: t('common.system'),
+  alerts: t('common.alerts'),
+});
 
 function Severity({ value }: { value: string }) {
   if (value === 'critical') {
     return (
       <Tag tone="crit">
-        <ShieldAlert size={12} /> Critique
+        <ShieldAlert size={12} /> {t('common.critical')}
       </Tag>
     );
   }
   if (value === 'warn') {
     return (
       <Tag tone="warn">
-        <AlertTriangle size={12} /> Attention
+        <AlertTriangle size={12} /> {t('common.warning')}
       </Tag>
     );
   }
-  return <span className="text-sm text-fg-2">Info</span>;
+  return <span className="text-sm text-fg-2">{t('audit.info')}</span>;
 }
 
 export function AuditPage() {
@@ -71,7 +72,7 @@ export function AuditPage() {
       setLogs(res.logs);
       setStats(res.stats24h);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur de chargement du journal d’audit.');
+      setError(err instanceof Error ? err.message : t('audit.errorWhileLoadingTheAudit'));
     } finally {
       setLoading(false);
     }
@@ -86,26 +87,26 @@ export function AuditPage() {
   return (
     <>
       <div className="cells grid-cols-2 xl:grid-cols-4">
-        <Figure ready={ready} label="Événements" value={String(stats.total)} sub="Dernières 24 heures" />
+        <Figure ready={ready} label={t('audit.events')} value={String(stats.total)} sub={t('audit.last24Hours')} />
         <Figure
           ready={ready}
-          label="Connexions échouées"
+          label={t('audit.failedLogins')}
           value={String(stats.failedLogins)}
           tone={stats.failedLogins > 0 ? 'crit' : 'ok'}
-          sub="Adresse IP et heure enregistrées"
+          sub={t('audit.ipAddressAndTimeRecorded')}
         />
         <Figure
           ready={ready}
-          label="Commandes sensibles"
+          label={t('common.sensitiveCommands')}
           value={String(stats.sensitiveCommands)}
           tone={stats.sensitiveCommands > 0 ? 'warn' : 'ok'}
-          sub="Détectées sur les comptes Linux"
+          sub={t('audit.detectedOnLinuxAccounts')}
         />
         <Figure
           ready={ready}
-          label="Actions sur les services et modules"
+          label={t('audit.actionsOnServicesAndModules')}
           value={String(stats.serviceActions + stats.moduleActions)}
-          sub={`${count(stats.serviceActions, 'service')} · ${count(stats.moduleActions, 'module')}`}
+          sub={`${t('common.service2', { count: stats.serviceActions })} · ${t('audit.module', { count: stats.moduleActions })}`}
         />
       </div>
 
@@ -114,47 +115,51 @@ export function AuditPage() {
         icon={Lock}
         actions={
           <Button small icon={RefreshCw} loading={loading} onClick={() => void load()}>
-            Actualiser
+            {t('common.refresh')}
           </Button>
         }
       >
         <span className="text-sm text-fg-2">
-          Ce journal est en <strong className="font-semibold text-fg">lecture seule</strong> et reste sur le serveur
-          (SQLite, <code className="code">chmod 600</code>). Rien ne peut y être supprimé, et les mots de passe et
-          jetons y sont masqués.
+          <Trans
+            id="audit.thisLogIsReadOnly"
+            tags={{
+              b: (text) => <strong className="font-semibold text-fg">{text}</strong>,
+              code: (text) => <code className="code">{text}</code>,
+            }}
+          />
         </span>
       </Notice>
 
       <Band
-        title="Historique"
-        hint={ready && count(logs.length, 'entrée')}
+        title={t('common.history')}
+        hint={ready && t('common.entry', { count: logs.length })}
         flush
         className="pb-0"
         actions={
           <>
             <SearchInput
               className="w-screen max-w-full sm:w-80"
-              label="Rechercher dans le journal"
+              label={t('audit.searchTheLog')}
               value={search}
               onChange={setSearch}
-              placeholder="IP, acteur, action, détail…"
+              placeholder={t('audit.ipActorActionDetail')}
             />
             <Select
               className="w-52"
-              aria-label="Sévérité"
+              aria-label={t('common.severity')}
               value={severity}
               onChange={(e) => setSeverity(e.target.value)}
             >
-              <option value="all">Toutes les sévérités</option>
-              <option value="critical">Critique uniquement</option>
-              <option value="warn">Avertissements</option>
-              <option value="info">Informations</option>
+              <option value="all">{t('audit.allSeverities')}</option>
+              <option value="critical">{t('audit.criticalOnly')}</option>
+              <option value="warn">{t('audit.warnings')}</option>
+              <option value="info">{t('audit.information')}</option>
             </Select>
           </>
         }
       >
         <div className="gutter pb-4">
-          <Segmented label="Catégorie" value={category} onChange={setCategory} options={CATEGORIES} />
+          <Segmented label={t('common.category')} value={category} onChange={setCategory} options={getCategories()} />
         </div>
 
         {error && (
@@ -167,19 +172,19 @@ export function AuditPage() {
           <table className="tbl tbl-stack">
             <thead>
               <tr>
-                <th>Date</th>
-                <th>Événement</th>
-                <th>Acteur</th>
-                <th>Catégorie</th>
-                <th>Sévérité</th>
-                <th className="text-right">Résultat</th>
+                <th>{t('common.date')}</th>
+                <th>{t('audit.event')}</th>
+                <th>{t('audit.actor')}</th>
+                <th>{t('common.category')}</th>
+                <th>{t('common.severity')}</th>
+                <th className="text-right">{t('audit.result')}</th>
               </tr>
             </thead>
             <tbody>
               {logs.map((entry) => (
                 <tr key={entry.id}>
                   <td className="whitespace-nowrap text-sm text-fg-2">
-                    {new Date(entry.timestamp).toLocaleString('fr-FR', {
+                    {new Date(entry.timestamp).toLocaleString(locale(), {
                       day: '2-digit',
                       month: '2-digit',
                       hour: '2-digit',
@@ -195,18 +200,18 @@ export function AuditPage() {
                     <p className="font-medium narrow:inline">{entry.actor}</p>
                     <p className="font-mono text-xs text-fg-2 narrow:ml-2 narrow:inline">{entry.ip}</p>
                   </td>
-                  <td className="text-fg-2 narrow:text-sm">{CATEGORY_LABEL[entry.category] ?? entry.category}</td>
+                  <td className="text-fg-2 narrow:text-sm">{getCategoryLabel()[entry.category] ?? entry.category}</td>
                   <td className="narrow:text-sm">
                     <Severity value={entry.severity} />
                   </td>
                   <td className="cell-end whitespace-nowrap text-right text-sm">
                     {entry.success ? (
                       <span className="inline-flex items-center gap-1.5 text-fg-2">
-                        <CheckCircle2 size={15} className="text-ok" /> Réussi
+                        <CheckCircle2 size={15} className="text-ok" /> {t('audit.success')}
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1.5 text-crit-ink">
-                        <XCircle size={15} /> Échoué
+                        <XCircle size={15} /> {t('audit.resultFailed')}
                       </span>
                     )}
                   </td>
@@ -215,7 +220,7 @@ export function AuditPage() {
               {!loading && logs.length === 0 && (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-fg-2">
-                    Aucun événement pour ces filtres.
+                    {t('audit.noEventsForTheseFilters')}
                   </td>
                 </tr>
               )}

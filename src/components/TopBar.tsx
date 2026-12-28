@@ -10,6 +10,7 @@ import {
   Search,
   type LucideIcon,
 } from 'lucide-react';
+import { t, useT } from '../lib/i18n';
 import { useMonitor } from '../lib/MonitorContext';
 import { getServerNote } from '../lib/apiService';
 import type { Route } from '../lib/router';
@@ -25,15 +26,20 @@ interface TopBarProps {
 
 interface SearchResult {
   id: string;
-  kind: 'Service' | 'Processus';
+  kind: string;
   title: string;
   meta: string;
   route: Route;
 }
 
-const SERVICE_STATE: Record<string, string> = { active: 'Actif', inactive: 'Inactif', failed: 'En échec' };
+const getServiceState = (): Record<string, string> => ({
+  active: t('common.active'),
+  inactive: t('common.inactive'),
+  failed: t('common.failed'),
+});
 
 function QuickSearch({ navigate }: { navigate: (r: Route) => void }) {
+  const t = useT();
   const { services, processes } = useMonitor();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
@@ -59,7 +65,13 @@ function QuickSearch({ navigate }: { navigate: (r: Route) => void }) {
     for (const s of services?.list ?? []) {
       if (matches.length >= 4) break;
       if (s.name.toLowerCase().includes(q) || (s.description ?? '').toLowerCase().includes(q)) {
-        matches.push({ id: `svc-${s.name}`, kind: 'Service', title: s.name, meta: SERVICE_STATE[s.state] ?? s.state, route: 'services' });
+        matches.push({
+          id: `svc-${s.name}`,
+          kind: t('common.service'),
+          title: s.name,
+          meta: getServiceState()[s.state] ?? s.state,
+          route: 'services',
+        });
       }
     }
     for (const p of processes?.processes ?? []) {
@@ -67,7 +79,7 @@ function QuickSearch({ navigate }: { navigate: (r: Route) => void }) {
       if (String(p.pid).includes(q) || p.command.toLowerCase().includes(q) || p.user.toLowerCase().includes(q)) {
         matches.push({
           id: `proc-${p.pid}`,
-          kind: 'Processus',
+          kind: t('common.process'),
           title: p.command,
           meta: `PID ${p.pid} · ${p.cpu.toFixed(1)}% CPU`,
           route: 'processes',
@@ -75,7 +87,7 @@ function QuickSearch({ navigate }: { navigate: (r: Route) => void }) {
       }
     }
     return matches;
-  }, [query, services, processes]);
+  }, [t, query, services, processes]);
 
   const choose = (item: SearchResult | undefined) => {
     if (!item) return;
@@ -96,7 +108,7 @@ function QuickSearch({ navigate }: { navigate: (r: Route) => void }) {
         role="combobox"
         aria-expanded={showList}
         aria-controls="recherche-resultats"
-        aria-label="Rechercher un service ou un processus"
+        aria-label={t('shell.searchForAServiceOr')}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onChange={(e) => {
@@ -113,7 +125,7 @@ function QuickSearch({ navigate }: { navigate: (r: Route) => void }) {
           else if (e.key === 'Escape') inputRef.current?.blur();
         }}
         className="input w-60 pl-9 pr-9 xl:w-80"
-        placeholder="Service, PID, commande…"
+        placeholder={t('shell.servicePidCommand')}
       />
       <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-line-strong px-1.5 font-sans text-xs text-fg-3">
         /
@@ -122,7 +134,7 @@ function QuickSearch({ navigate }: { navigate: (r: Route) => void }) {
       {showList && (
         <div id="recherche-resultats" role="listbox" className="popover absolute right-0 mt-2 w-[26rem] overflow-hidden p-1.5">
           {results.length === 0 ? (
-            <p className="px-3 py-3 text-sm text-fg-2">Aucun résultat pour « {query} »</p>
+            <p className="px-3 py-3 text-sm text-fg-2">{t('shell.noResultsFor', { query })}</p>
           ) : (
             results.map((item, i) => (
               <button
@@ -239,14 +251,14 @@ export function TopBar({ title, subtitle, navigate, onOpenNocMode }: TopBarProps
       <div className="flex items-center gap-0.5">
         <IconButton
           icon={RefreshCw}
-          label="Actualiser maintenant"
+          label={t('shell.refreshNow')}
           onClick={() => void refreshNow()}
           disabled={isRefreshing}
           className={`hidden sm:inline-flex ${isRefreshing ? '[&>svg]:animate-spin' : ''}`}
         />
         <PopoverButton
           icon={NotebookText}
-          label={hasNote ? 'Bloc-notes du serveur (une note enregistrée)' : 'Bloc-notes du serveur'}
+          label={hasNote ? t('shell.serverNotesOneNoteSaved') : t('shell.serverNotes')}
           open={panel === 'note'}
           onToggle={() => toggle('note')}
           onClose={() => setPanel(null)}
@@ -257,13 +269,13 @@ export function TopBar({ title, subtitle, navigate, onOpenNocMode }: TopBarProps
         </PopoverButton>
         <IconButton
           icon={Monitor}
-          label="Écran de supervision (TV ou second écran)"
+          label={t('shell.monitoringScreenTvOrSecond')}
           onClick={onOpenNocMode}
           className="hidden sm:inline-flex"
         />
         <PopoverButton
           icon={Bell}
-          label={alerts.length > 0 ? `Alertes : ${alerts.length} en cours` : 'Alertes : aucune'}
+          label={alerts.length > 0 ? t('shell.alertsActive', { count: alerts.length }) : t('shell.alertsNone')}
           open={panel === 'alerts'}
           onToggle={() => toggle('alerts')}
           onClose={() => setPanel(null)}
@@ -271,16 +283,16 @@ export function TopBar({ title, subtitle, navigate, onOpenNocMode }: TopBarProps
         >
           <div className="flex items-center justify-between border-b border-line-strong py-3 pl-4 pr-4">
             <p className="font-semibold">
-              Alertes en cours <span className="ml-1 text-fg-2">{alerts.length}</span>
+              {t('shell.activeAlerts')} <span className="ml-1 text-fg-2">{alerts.length}</span>
             </p>
             <a href="#/settings/discord" className="link text-sm" onClick={() => setPanel(null)}>
-              Régler les seuils
+              {t('shell.adjustThresholds')}
             </a>
           </div>
           {alerts.length === 0 ? (
             <p className="flex items-center gap-2.5 px-4 py-5 text-fg-2">
               <CheckCircle2 size={17} className="shrink-0 text-ok" />
-              Tous les indicateurs sont sous leurs seuils.
+              {t('common.allIndicatorsAreBelowTheir')}
             </p>
           ) : (
             <ul className="max-h-96 overflow-y-auto">
@@ -302,7 +314,7 @@ export function TopBar({ title, subtitle, navigate, onOpenNocMode }: TopBarProps
         {auth.enabled && (
           <IconButton
             icon={LogOut}
-            label={`Se déconnecter (${auth.username ?? 'admin'})`}
+            label={t('shell.logOut', { username: auth.username ?? 'admin' })}
             onClick={() => void logoutUser()}
             className="hidden sm:inline-flex"
           />

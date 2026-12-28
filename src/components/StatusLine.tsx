@@ -1,4 +1,5 @@
 import { fmtMbps, fmtUptime } from '../lib/format';
+import { locale, t } from '../lib/i18n';
 import { useMonitor } from '../lib/MonitorContext';
 import { useServerStatus } from '../lib/useServerStatus';
 import { VersionLink } from './Navigation';
@@ -15,21 +16,26 @@ export function StatusLine() {
       </Status>
       {cpu && (
         <>
-          <span title="Charge moyenne sur 1, 5 et 15 minutes" className="hidden min-w-[8.25rem] shrink-0 lg:inline">
-            Charge <span className="font-semibold text-fg">{load[0].toFixed(2)}</span> {load[1].toFixed(2)}{' '}
+          <span title={t('common.loadAverageOver15')} className="hidden min-w-[8.25rem] shrink-0 lg:inline">
+            {t('common.load')} <span className="font-semibold text-fg">{load[0].toFixed(2)}</span> {load[1].toFixed(2)}{' '}
             {load[2].toFixed(2)}
           </span>
-          <span title="Trafic réseau reçu et envoyé" className="flex shrink-0 gap-3 font-semibold text-fg *:min-w-[5.5rem]">
+          <span
+            title={t('shell.networkTrafficReceivedAndSent')}
+            className="flex shrink-0 gap-3 font-semibold text-fg *:min-w-[5.5rem]"
+          >
             <Rate dir="in">{fmtMbps(totalRxMbps)}</Rate>
             <Rate dir="out">{fmtMbps(totalTxMbps)}</Rate>
           </span>
         </>
       )}
       {info?.uptimeSeconds !== undefined && (
-        <span className="hidden min-w-0 truncate xl:inline">Allumé depuis {fmtUptime(info.uptimeSeconds)}</span>
+        <span className="hidden min-w-0 truncate xl:inline">
+          {t('common.upFor', { uptimeSeconds: fmtUptime(info.uptimeSeconds) })}
+        </span>
       )}
       <span className="ml-auto hidden shrink-0 xl:inline">
-        {lastUpdated && `Dernière mesure à ${lastUpdated.toLocaleTimeString('fr-FR')}`}
+        {lastUpdated && t('shell.lastReadingAt', { lastUpdated: lastUpdated.toLocaleTimeString(locale()) })}
       </span>
       <span className="ml-auto shrink-0 xl:ml-0">
         <VersionLink />

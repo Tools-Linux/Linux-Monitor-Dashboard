@@ -10,7 +10,8 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
-import { count } from '../lib/format';
+import { apiText } from '../lib/apiText';
+import { t } from '../lib/i18n';
 import { useMonitor } from '../lib/MonitorContext';
 import {
   installSshMonitor,
@@ -30,7 +31,7 @@ import {
   updateSpeedtest,
   type ModuleSummary,
 } from '../lib/apiService';
-import { NAV } from '../lib/nav';
+import { navIcon } from '../lib/nav';
 import type { Route } from '../lib/router';
 import { Band, Button, Confirm, IconButton, Notice, Status, Tag, type Tone } from '../components/ui';
 
@@ -48,63 +49,60 @@ interface ModuleEntry {
   repo: string;
 }
 
-const MODULES: ModuleEntry[] = [
+const getModules = (): ModuleEntry[] => [
   {
     id: 'ssh-monitor',
     run: { install: installSshMonitor, update: updateSshMonitor, uninstall: uninstallSshMonitor },
-    on: 'Actif',
-    off: { label: 'Arrêté', tone: 'off' },
-    confirm: 'Supprimer SSH Monitor ?',
+    on: t('common.active'),
+    off: { label: t('common.stopped'), tone: 'off' },
+    confirm: t('modules.deleteSshMonitor'),
     name: 'SSH Monitor',
-    category: 'Sécurité',
-    description:
-      'Surveille les connexions SSH en temps réel, vérifie les IP contre une whitelist et envoie des alertes Discord.',
+    category: t('common.security'),
+    description: t('modules.sshMonitorDescription'),
     repo: 'Tools-Linux/SSH-Monitor',
   },
   {
     id: 'backup-restore',
     run: { install: installBackupRestore, update: updateBackupRestore, uninstall: uninstallBackupRestore },
-    on: 'Planification active',
-    off: { label: 'Minuteur inactif', tone: 'off' },
-    confirm: 'Supprimer le module ? Vos archives restent sur le serveur.',
+    on: t('modules.scheduleActive'),
+    off: { label: t('modules.timerInactive'), tone: 'off' },
+    confirm: t('modules.deleteTheModuleYourArchives'),
     name: 'Linux-Monitor Backup',
-    category: 'Sauvegarde',
-    description: 'Sauvegardes planifiées et restauration d’archives depuis le Dashboard, avec rétention configurable.',
+    category: t('common.backup'),
+    description: t('modules.backupDescription'),
     repo: 'Tools-Linux/Linux-Monitor-Backup',
   },
   {
     id: 'system-updates',
     run: { install: installUpdateScheduler, update: updateUpdateScheduler, uninstall: uninstallUpdateScheduler },
-    on: 'Planification active',
-    off: { label: 'Minuteur inactif', tone: 'off' },
-    confirm: 'Supprimer le planificateur ?',
+    on: t('modules.scheduleActive'),
+    off: { label: t('modules.timerInactive'), tone: 'off' },
+    confirm: t('modules.deleteTheScheduler'),
     name: 'Linux-Monitor System Updates',
-    category: 'Maintenance',
-    description: 'Planifie les mises à jour APT Debian/Ubuntu et redémarre uniquement si le système l’exige.',
+    category: t('common.maintenance'),
+    description: t('modules.systemUpdatesDescription'),
     repo: 'Tools-Linux/Linux-Monitor-System-Updates',
   },
   {
     id: 'docker-monitor',
     run: { install: installDockerMonitor, update: updateDockerMonitor, uninstall: uninstallDockerMonitor },
-    on: 'Docker actif',
-    off: { label: 'Docker inactif', tone: 'warn' },
-    confirm: 'Supprimer le module Docker ?',
+    on: t('modules.dockerActive'),
+    off: { label: t('modules.dockerInactive'), tone: 'warn' },
+    confirm: t('modules.deleteTheDockerModule'),
     name: 'Linux-Monitor Docker',
-    category: 'Conteneurs',
-    description:
-      'Supervisez vos conteneurs Docker (CPU, RAM, ports, états), démarrez/redémarrez/arrêtez-les et consultez leurs logs en direct.',
+    category: t('modules.containers'),
+    description: t('modules.dockerDescription'),
     repo: 'Tools-Linux/Linux-Monitor-Docker',
   },
   {
     id: 'speedtest',
     run: { install: installSpeedtest, update: updateSpeedtest, uninstall: uninstallSpeedtest },
-    on: 'Tests planifiés',
-    off: { label: 'Sans planification', tone: 'off' },
-    confirm: 'Supprimer Speedtest ?',
+    on: t('modules.scheduledTests'),
+    off: { label: t('modules.noSchedule'), tone: 'off' },
+    confirm: t('modules.deleteSpeedtest'),
     name: 'Linux-Monitor Speedtest',
-    category: 'Réseau',
-    description:
-      'Mesurez la bande passante (Download, Upload, Ping, Jitter) à la demande ou de façon planifiée avec historique graphique.',
+    category: t('common.network'),
+    description: t('modules.speedtestDescription'),
     repo: 'Tools-Linux/Linux-Monitor-Speedtest',
   },
 ];
@@ -116,7 +114,7 @@ export function ModulesPage({ navigate }: { navigate: (r: Route) => void }) {
   const [confirming, setConfirming] = useState<Route | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const rows = MODULES.map((module) => ({
+  const rows = getModules().map((module) => ({
     module,
     summary:
       module.id === 'ssh-monitor'
@@ -160,13 +158,16 @@ export function ModulesPage({ navigate }: { navigate: (r: Route) => void }) {
       <Band
         title={
           modules.length > 0 || installedCount > 0
-            ? `${count(installedCount, 'module installé', 'modules installés')} sur ${MODULES.length}`
-            : 'Modules Tools-Linux'
+            ? t('modules.of', {
+                installedCount: t('modules.moduleInstalled', { count: installedCount }),
+                MODULES: getModules().length,
+              })
+            : t('common.toolsLinuxModules')
         }
-        hint="Un module installé a sa propre page, dans le menu de gauche."
+        hint={t('modules.anInstalledModuleHasIts')}
         actions={
           <Button icon={RefreshCw} loading={refreshing} onClick={() => void handleRefresh()}>
-            Vérifier les mises à jour
+            {t('modules.checkForUpdates')}
           </Button>
         }
       />
@@ -210,7 +211,7 @@ function ModuleRow({
   onAction: (action: Action) => void;
   onOpen: () => void;
 }) {
-  const Icon = NAV[module.id].icon;
+  const Icon = navIcon(module.id);
   const installed = Boolean(summary?.installed);
   const updateAvailable = installed && Boolean(summary?.updateAvailable);
   const working = (action: Action) => Boolean(summary?.busy && summary.busyAction === action);
@@ -225,10 +226,10 @@ function ModuleRow({
             <h2 className="flex flex-wrap items-baseline gap-x-2.5 text-lg font-semibold">
               {summary?.name ?? module.name}
               <span className="text-sm font-normal tracking-normal text-fg-3">
-                {summary?.category ?? module.category}
+                {apiText(summary, 'category') ?? module.category}
               </span>
             </h2>
-            <p className="mt-1 max-w-[62ch] text-fg-2">{summary?.description ?? module.description}</p>
+            <p className="mt-1 max-w-[62ch] text-fg-2">{apiText(summary, 'description') ?? module.description}</p>
             <a
               href={summary?.repoUrl ?? `https://github.com/${module.repo}`}
               target="_blank"
@@ -247,18 +248,18 @@ function ModuleRow({
               {summary?.running ? module.on : module.off.label}
             </Status>
           ) : (
-            <span className="text-fg-3">Non installé</span>
+            <span className="text-fg-3">{t('modules.notInstalled')}</span>
           )}
           <dl className="mt-1.5 space-y-0.5 text-sm text-fg-2">
             {installed && (
               <div>
-                <dt className="inline">Installée : </dt>
-                <dd className="inline text-fg">{summary?.installedVersion ?? 'inconnue'}</dd>
+                <dt className="inline">{t('modules.installed')} </dt>
+                <dd className="inline text-fg">{summary?.installedVersion ?? t('modules.unknown')}</dd>
               </div>
             )}
             {latest && (
               <div>
-                <dt className="inline">Dernière release : </dt>
+                <dt className="inline">{t('common.latestRelease')} </dt>
                 <dd className="inline text-fg">
                   {summary.releaseUrl ? (
                     <a href={summary.releaseUrl} target="_blank" rel="noreferrer" className="link font-normal">
@@ -275,11 +276,11 @@ function ModuleRow({
             <div className="mt-2.5">
               {updateAvailable ? (
                 <Tag tone="warn">
-                  <ArrowUpCircle size={12} /> Mise à jour disponible
+                  <ArrowUpCircle size={12} /> {t('common.updateAvailable')}
                 </Tag>
               ) : (
                 <Tag>
-                  <CheckCircle2 size={12} className="text-ok" /> À jour
+                  <CheckCircle2 size={12} className="text-ok" /> {t('common.upToDate')}
                 </Tag>
               )}
             </div>
@@ -291,7 +292,7 @@ function ModuleRow({
             <Confirm
               danger
               question={module.confirm}
-              confirmLabel="Supprimer"
+              confirmLabel={t('common.delete')}
               onConfirm={() => onAction('uninstall')}
               onCancel={() => onConfirming(false)}
             />
@@ -305,15 +306,15 @@ function ModuleRow({
                   disabled={locked}
                   onClick={() => onAction('update')}
                 >
-                  {working('update') ? 'Mise à jour…' : 'Mettre à jour'}
+                  {working('update') ? t('common.updating') : t('common.update')}
                 </Button>
               )}
               <Button onClick={onOpen}>
-                Ouvrir <ChevronRight size={15} className="-mr-1" />
+                {t('modules.open')} <ChevronRight size={15} className="-mr-1" />
               </Button>
               <IconButton
                 icon={Trash2}
-                label={`Supprimer ${summary?.name ?? module.name}`}
+                label={t('modules.delete', { name: summary?.name ?? module.name })}
                 loading={working('uninstall')}
                 disabled={locked}
                 onClick={() => onConfirming(true)}
@@ -327,7 +328,7 @@ function ModuleRow({
               disabled={locked}
               onClick={() => onAction('install')}
             >
-              {working('install') ? 'Installation…' : 'Installer'}
+              {working('install') ? t('modules.installing') : t('modules.install')}
             </Button>
           )}
         </div>
@@ -344,7 +345,7 @@ function TaskReport({ summary }: { summary: ModuleSummary }) {
       <div className="mt-5 xl:pl-9" role="status">
         <p className="flex items-center gap-2.5 font-medium">
           <Loader2 size={15} className="shrink-0 animate-spin" />
-          {summary.lastTaskMessage}
+          {apiText(summary, 'lastTaskMessage')}
         </p>
         {summary.lastTaskLog && <pre className="log mt-3 max-h-44">{summary.lastTaskLog}</pre>}
       </div>
@@ -356,9 +357,9 @@ function TaskReport({ summary }: { summary: ModuleSummary }) {
     <details className="group mt-4 pl-9">
       <summary className="inline-flex cursor-pointer list-none items-center gap-2 rounded-md text-sm text-fg-2 hover:text-fg [&::-webkit-details-marker]:hidden">
         {ok ? <CheckCircle2 size={14} className="text-ok" /> : <XCircle size={14} className="text-crit" />}
-        {summary.lastTaskMessage || 'Dernière tâche'}
+        {apiText(summary, 'lastTaskMessage') || t('modules.lastTask')}
         <span className="inline-flex items-center gap-0.5 text-fg-3">
-          Journal <ChevronRight size={14} className="transition-transform group-open:rotate-90" />
+          {t('modules.log')} <ChevronRight size={14} className="transition-transform group-open:rotate-90" />
         </span>
       </summary>
       <pre className="log mt-3 max-h-44">{summary.lastTaskLog}</pre>

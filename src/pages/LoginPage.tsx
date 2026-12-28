@@ -3,6 +3,7 @@ import { Lock } from 'lucide-react';
 import { AccessCard } from '../components/AccessCard';
 import { Button, Field, Notice, PasswordInput } from '../components/ui';
 import { login } from '../lib/apiService';
+import { t } from '../lib/i18n';
 import { useMonitor } from '../lib/MonitorContext';
 
 export function LoginPage() {
@@ -25,16 +26,16 @@ export function LoginPage() {
         setError(res.message);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur de connexion au serveur.');
+      setError(err instanceof Error ? err.message : t('login.couldNotConnectToThe'));
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <AccessCard title="Linux-Monitor" subtitle="Connectez-vous pour superviser ce serveur.">
+    <AccessCard title="Linux-Monitor" subtitle={t('login.logInToMonitorThis')}>
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
-        <Field label="Nom d'utilisateur">
+        <Field label={t('common.username')}>
           <input
             type="text"
             autoComplete="username"
@@ -45,7 +46,7 @@ export function LoginPage() {
             className="input"
           />
         </Field>
-        <Field label="Mot de passe">
+        <Field label={t('common.password')}>
           <PasswordInput
             autoComplete="current-password"
             required
@@ -57,7 +58,7 @@ export function LoginPage() {
         </Field>
         {error && <Notice tone="crit">{error}</Notice>}
         <Button type="submit" variant="primary" icon={Lock} loading={submitting} className="h-10 w-full">
-          Se connecter
+          {t('login.logIn')}
         </Button>
       </form>
     </AccessCard>

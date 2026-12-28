@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { getServerNote, saveServerNote } from '../lib/apiService';
+import { locale, t } from '../lib/i18n';
 import { useMonitor } from '../lib/MonitorContext';
 import { Button, IconButton, Loading } from './ui';
 
@@ -50,7 +51,7 @@ export function ServerNoteCard({ onClose, onHasNoteChange }: ServerNotePopoverPr
         setSavedContent(content);
         if (res.note?.updatedAt) setUpdatedAt(res.note.updatedAt);
         onHasNoteChange?.(content.trim().length > 0);
-        setStatusMsg({ ok: true, text: 'Enregistré' });
+        setStatusMsg({ ok: true, text: t('note.saved') });
         window.setTimeout(() => setStatusMsg(null), 2200);
       } else {
         setStatusMsg({ ok: false, text: res.message });
@@ -58,25 +59,27 @@ export function ServerNoteCard({ onClose, onHasNoteChange }: ServerNotePopoverPr
     } catch (err) {
       setStatusMsg({
         ok: false,
-        text: err instanceof Error ? err.message : 'Erreur lors de la sauvegarde.',
+        text: err instanceof Error ? err.message : t('common.errorWhileSaving'),
       });
     } finally {
       setSaving(false);
     }
   }
 
-  const serverLabel = activeNode?.name || cpu?.host || 'Serveur local';
+  const serverLabel = activeNode?.name || cpu?.host || t('note.localServer');
 
   return (
     <div>
       <div className="flex items-start justify-between gap-3 border-b border-line-strong py-2.5 pl-4 pr-2">
         <div className="min-w-0 py-0.5">
-          <p className="truncate font-semibold">Bloc-notes de {serverLabel}</p>
+          <p className="truncate font-semibold">{t('note.notesFor', { serverLabel })}</p>
           <p className="text-xs text-fg-2">
-            {updatedAt ? `Modifié le ${new Date(updatedAt).toLocaleString('fr-FR')}` : 'Aucune note enregistrée'}
+            {updatedAt
+              ? t('note.editedOn', { updatedAt: new Date(updatedAt).toLocaleString(locale()) })
+              : t('note.noNoteSaved')}
           </p>
         </div>
-        {onClose && <IconButton icon={X} label="Fermer" small onClick={onClose} />}
+        {onClose && <IconButton icon={X} label={t('common.close')} small onClick={onClose} />}
       </div>
 
       {loading ? (
@@ -88,8 +91,8 @@ export function ServerNoteCard({ onClose, onHasNoteChange }: ServerNotePopoverPr
             maxLength={4000}
             value={content}
             onChange={(e) => setContent(e.target.value)}
-            aria-label="Contenu de la note"
-            placeholder="Ce qu'il faut savoir sur ce serveur : ce qu'il héberge, les jours de maintenance…"
+            aria-label={t('note.noteContent')}
+            placeholder={t('note.whatToKnowAboutThis')}
             className="input resize-y"
           />
           <div className="mt-3 flex items-center justify-between gap-3 pl-1">
@@ -104,7 +107,7 @@ export function ServerNoteCard({ onClose, onHasNoteChange }: ServerNotePopoverPr
               )}
             </span>
             <Button variant="primary" small loading={saving} disabled={!dirty} onClick={() => void handleSave()}>
-              Enregistrer
+              {t('common.save')}
             </Button>
           </div>
         </div>

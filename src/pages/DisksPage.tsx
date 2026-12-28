@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronRight, CornerLeftUp, FileText, Folder, RefreshCw } from 'lucide-react';
+import { apiText } from '../lib/apiText';
+import { locale, t, useT } from '../lib/i18n';
 import { useMonitor } from '../lib/MonitorContext';
 import {
   getDiskFolders,
@@ -8,21 +10,22 @@ import {
   type DiskItem,
   type DiskPrediction,
 } from '../lib/apiService';
-import { count, fmtBytes, pct, type Level, usageLevel } from '../lib/format';
-import { historyLabel, RANGE_OPTIONS, useMetricsHistory, type HistoryRange } from '../lib/history';
+import { fmtBytes, pct, type Level, usageLevel } from '../lib/format';
+import { historyLabel, getRangeOptions, useMetricsHistory, type HistoryRange } from '../lib/history';
 import { LEVEL_INK, hue } from '../lib/palette';
 import { InteractiveChart } from '../components/Charts';
 import { TickMeter } from '../components/Meters';
+import { Trans } from '../components/Trans';
 import { Band, Button, Empty, Figure, Loading, Notice, Rate, Segmented, Select, Stats, Tag } from '../components/ui';
 
-const HEALTH: Record<string, { tone: 'neutral' | 'warn' | 'crit'; text: string }> = {
-  ok: { tone: 'neutral', text: 'Sain' },
-  warn: { tone: 'warn', text: 'Attention' },
-  critical: { tone: 'crit', text: 'Critique' },
-  unknown: { tone: 'neutral', text: 'Inconnue' },
-};
+const getHealth = (): Record<string, { tone: 'neutral' | 'warn' | 'crit'; text: string }> => ({
+  ok: { tone: 'neutral', text: t('common.healthy') },
+  warn: { tone: 'warn', text: t('common.warning') },
+  critical: { tone: 'crit', text: t('common.critical') },
+  unknown: { tone: 'neutral', text: t('common.unknown') },
+});
 
-const CONFIDENCE: Record<string, string> = { high: 'Haute', medium: 'Moyenne' };
+const getConfidence = (): Record<string, string> => ({ high: t('disks.high'), medium: t('disks.medium') });
 
 const QUICK_PATHS = ['/', '/var', '/usr', '/home', '/opt', '/root', '/tmp'];
 const EMPTY_DISKS: DiskItem[] = [];
@@ -30,7 +33,7 @@ const EMPTY_DISKS: DiskItem[] = [];
 const healthLevel = (p: number): Level => (p < 50 ? 'crit' : p < 80 ? 'warn' : 'ok');
 
 function HealthTag({ health, percent }: { health: string; percent?: number | null }) {
-  const meta = HEALTH[health] ?? { tone: 'neutral' as const, text: health };
+  const meta = getHealth()[health] ?? { tone: 'neutral' as const, text: health };
   return (
     <Tag tone={meta.tone}>
       <span
@@ -50,6 +53,7 @@ function fmtSizeFromBytes(bytes: number): string {
 }
 
 export function DisksPage() {
+  const t = useT();
   const { disk, activeNodeId } = useMonitor();
 
   const [scanPath, setScanPath] = useState('/');
@@ -67,23 +71,26 @@ export function DisksPage() {
   const selectedDisk =
     disks.find((item) => `${item.device}|${item.mount}` === selectedDiskId) ?? disks[0] ?? null;
 
-  const loadFolders = useCallback(async (targetPath: string) => {
-    setLoadingFolders(true);
-    setFolderError(null);
-    try {
-      const res = await getDiskFolders(targetPath, 100);
-      setFoldersData(res);
-      setScanPath(res.path);
-    } catch (err) {
-      if (err instanceof Error && err.message === 'HTTP 403') {
-        setFolderError('Accès bloqué : ce node distant est en mode Lecture seule strict.');
-      } else {
-        setFolderError(err instanceof Error ? err.message : "Impossible d'analyser ce dossier.");
+  const loadFolders = useCallback(
+    async (targetPath: string) => {
+      setLoadingFolders(true);
+      setFolderError(null);
+      try {
+        const res = await getDiskFolders(targetPath, 100);
+        setFoldersData(res);
+        setScanPath(res.path);
+      } catch (err) {
+        if (err instanceof Error && err.message === 'HTTP 403') {
+          setFolderError(t('disks.accessBlockedThisRemoteNode'));
+        } else {
+          setFolderError(err instanceof Error ? err.message : t('disks.couldNotAnalyzeThisFolder'));
+        }
+      } finally {
+        setLoadingFolders(false);
       }
-    } finally {
-      setLoadingFolders(false);
-    }
-  }, []);
+    },
+    [t]
+  );
 
   useEffect(() => {
     setFoldersData(null);
@@ -104,7 +111,7 @@ export function DisksPage() {
       return;
     }
     setSelectedDiskId((current) => current || id);
-    const nowLabel = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const nowLabel = new Date().toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     setIoHistory((current) => [
       ...current.slice(-59),
       { time: nowLabel, read: selectedDisk.readMBps, write: selectedDisk.writeMBps },
@@ -126,8 +133,14 @@ export function DisksPage() {
       return {
         labels: ioHistory.map((s) => s.time),
         series: [
-          { id: 'read', label: 'Lecture', color: hue('disk'), values: ioHistory.map((s) => s.read) },
-          { id: 'write', label: 'Écriture', color: hue('alt'), fill: false, values: ioHistory.map((s) => s.write) },
+          { id: 'read', label: t('common.read'), color: hue('disk'), values: ioHistory.map((s) => s.read) },
+          {
+            id: 'write',
+            label: t('common.write'),
+            color: hue('alt'),
+            fill: false,
+            values: ioHistory.map((s) => s.write),
+          },
         ],
         max: undefined as number | undefined,
         unit: ' MB/s',
@@ -136,11 +149,11 @@ export function DisksPage() {
     const pts = historyData?.points ?? [];
     return {
       labels: pts.map((p) => historyLabel(p.timestamp, chartRange)),
-      series: [{ id: 'disk', label: 'Occupation disque', color: hue('disk'), values: pts.map((p) => p.disk) }],
+      series: [{ id: 'disk', label: t('disks.diskUsage'), color: hue('disk'), values: pts.map((p) => p.disk) }],
       max: 100,
       unit: '%',
     };
-  }, [chartRange, ioHistory, historyData]);
+  }, [t, chartRange, ioHistory, historyData]);
 
   const daysLeft = prediction?.status === 'filling' ? (prediction.daysUntilFull ?? 999) : null;
   const predictionTone = daysLeft === null || daysLeft > 45 ? 'neutral' : daysLeft <= 14 ? 'crit' : 'warn';
@@ -152,40 +165,39 @@ export function DisksPage() {
       <div className="cells grid-cols-2 xl:grid-cols-4">
         <Figure
           ready={disk != null}
-          label="Capacité totale"
+          label={t('disks.totalCapacity')}
           value={fmtBytes(totalGb)}
-          sub={count(disks.length, 'volume monté', 'volumes montés')}
+          sub={t('disks.mountedVolume', { count: disks.length })}
         />
         <Figure
           ready={disk != null}
-          label="Espace utilisé"
+          label={t('disks.usedSpace')}
           value={fmtBytes(usedGb)}
           tone={usageLevel(usage)}
-          sub={`${usage.toFixed(1)}% de la capacité`}
+          sub={t('disks.ofCapacity', { usage: usage.toFixed(1) })}
         />
         <Figure
           ready={disk != null}
-          label="Espace libre"
+          label={t('disks.freeSpace')}
           value={fmtBytes(freeGb)}
-          sub={`${(100 - usage).toFixed(1)}% de la capacité`}
+          sub={t('disks.ofCapacity', { usage: (100 - usage).toFixed(1) })}
         />
         <Figure
           ready={disk != null}
-          label="Santé globale"
+          label={t('disks.overallHealth')}
           value={disks.length > 0 ? `${avgHealth}%` : '—'}
           tone={disks.length > 0 ? healthLevel(avgHealth) : 'ok'}
-          sub={disks.length > 0 ? (hasUnreliableHealth ? 'Estimation' : 'Mesurée par S.M.A.R.T.') : undefined}
+          sub={disks.length > 0 ? (hasUnreliableHealth ? t('disks.estimate') : t('disks.measuredBySMA')) : undefined}
         />
       </div>
 
       <div className="gutter py-6">
-        <TickMeter value={usage} hue="disk" className="h-14" label="Occupation de tout le stockage" />
+        <TickMeter value={usage} hue="disk" className="h-14" label={t('disks.usageOfAllStorage')} />
       </div>
 
       {hasUnreliableHealth && (
-        <Notice band tone="warn" title="La santé d'au moins un disque est une estimation">
-          Les capteurs S.M.A.R.T. n&apos;y sont pas accessibles (volume virtuel, conteneur, ou outil{' '}
-          <code className="code">smartctl</code> absent). Le pourcentage affiché n&apos;est donc pas fiable à 100 %.
+        <Notice band tone="warn" title={t('disks.theHealthOfAtLeast')}>
+          <Trans id="disks.sMART" tags={{ code: (text) => <code className="code">{text}</code> }} />
         </Notice>
       )}
 
@@ -193,37 +205,44 @@ export function DisksPage() {
         <Band
           title={
             <>
-              Prévision de remplissage
+              {t('disks.fillForecast')}
               <Tag tone={predictionTone}>
                 {prediction.status === 'filling' && prediction.daysUntilFull != null
-                  ? `Plein dans environ ${count(Math.round(prediction.daysUntilFull), 'jour')}`
+                  ? t('disks.fullInAbout', {
+                      daysUntilFull: t('disks.day', { count: Math.round(prediction.daysUntilFull) }),
+                    })
                   : prediction.status === 'stable'
-                    ? 'Tendance stable'
-                    : 'Collecte en cours'}
+                    ? t('disks.stableTrend')
+                    : t('disks.collectingData')}
               </Tag>
             </>
           }
-          hint={prediction.summary}
+          hint={apiText(prediction, 'summary')}
         >
           {prediction.status !== 'insufficient_data' && (
             <Stats
               items={[
                 {
-                  label: 'Rythme',
-                  value: `${prediction.dailyGrowthGb >= 0 ? '+' : ''}${prediction.dailyGrowthGb.toFixed(2)} GB/j`,
+                  label: t('disks.growthRate'),
+                  value: t('disks.growthPerDay', {
+                    dailyGrowthGb: prediction.dailyGrowthGb >= 0 ? '+' : '',
+                    dailyGrowthGb2: prediction.dailyGrowthGb.toFixed(2),
+                  }),
                 },
                 ...(prediction.daysUntil90Pct != null && prediction.status === 'filling'
                   ? [
                       {
-                        label: 'Seuil de 90 %',
+                        label: t('disks.n90Threshold'),
                         value:
-                          prediction.daysUntil90Pct <= 0 ? 'Dépassé' : count(Math.round(prediction.daysUntil90Pct), 'jour'),
+                          prediction.daysUntil90Pct <= 0
+                            ? t('disks.exceeded')
+                            : t('disks.day', { count: Math.round(prediction.daysUntil90Pct) }),
                         tone: (prediction.daysUntil90Pct <= 45 ? 'warn' : 'ok') as Level,
                       },
                     ]
                   : []),
-                { label: 'Durée observée', value: `${prediction.observationHours.toFixed(1)} h` },
-                { label: 'Confiance', value: CONFIDENCE[prediction.confidence] ?? 'Faible' },
+                { label: t('disks.observedOver'), value: `${prediction.observationHours.toFixed(1)} h` },
+                { label: t('disks.confidence'), value: getConfidence()[prediction.confidence] ?? t('disks.low') },
               ]}
             />
           )}
@@ -231,13 +250,13 @@ export function DisksPage() {
       )}
 
       <Band
-        title={chartRange === 'live' ? 'Lecture et écriture' : "Historique d'occupation"}
+        title={chartRange === 'live' ? t('disks.readAndWrite') : t('disks.usageHistory')}
         hint={
           chartRange === 'live'
             ? selectedDisk
-              ? `${selectedDisk.model}, monté sur ${selectedDisk.mount}`
-              : 'Débit du disque choisi'
-            : 'Occupation de tout le stockage'
+              ? t('disks.mountedOn', { model: selectedDisk.model, mount: selectedDisk.mount })
+              : t('disks.throughputOfTheSelectedDisk')
+            : t('disks.usageOfAllStorage')
         }
         flush
         actions={
@@ -245,7 +264,7 @@ export function DisksPage() {
             {chartRange === 'live' && disks.length > 0 && (
               <Select
                 className="w-64 max-w-full"
-                aria-label="Disque affiché"
+                aria-label={t('disks.displayedDisk')}
                 value={selectedDisk ? `${selectedDisk.device}|${selectedDisk.mount}` : ''}
                 onChange={(event) => {
                   setIoHistory([]);
@@ -262,7 +281,12 @@ export function DisksPage() {
                 })}
               </Select>
             )}
-            <Segmented label="Période" value={chartRange} onChange={setChartRange} options={RANGE_OPTIONS} />
+            <Segmented
+              label={t('common.period')}
+              value={chartRange}
+              onChange={setChartRange}
+              options={getRangeOptions()}
+            />
           </>
         }
       >
@@ -280,8 +304,8 @@ export function DisksPage() {
 
       {physicalDisks.length > 0 && (
         <Band
-          title={`Disques physiques (${physicalDisks.length})`}
-          hint="Tous les disques branchés, même ceux sans volume monté (machines virtuelles, LVM…)."
+          title={t('disks.physicalDisks', { physicalDisks: physicalDisks.length })}
+          hint={t('disks.allConnectedDisksEvenThose')}
           flush
           className="pb-0"
         >
@@ -289,12 +313,12 @@ export function DisksPage() {
             <table className="tbl tbl-stack">
               <thead>
                 <tr>
-                  <th>Disque</th>
-                  <th className="num">Capacité</th>
-                  <th className="num">Température</th>
-                  <th className="num">Lecture</th>
-                  <th className="num">Écriture</th>
-                  <th className="num">Santé S.M.A.R.T.</th>
+                  <th>{t('common.disk')}</th>
+                  <th className="num">{t('disks.capacity')}</th>
+                  <th className="num">{t('common.temperature')}</th>
+                  <th className="num">{t('common.read')}</th>
+                  <th className="num">{t('common.write')}</th>
+                  <th className="num">{t('disks.sMART2')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -325,16 +349,16 @@ export function DisksPage() {
         </Band>
       )}
 
-      <Band title="Volumes et partitions" flush className="pb-0">
+      <Band title={t('disks.volumesAndPartitions')} flush className="pb-0">
         <div className="tbl-fit">
           <table className="tbl tbl-stack">
             <thead>
               <tr>
-                <th>Volume</th>
-                <th>Montage</th>
-                <th>Occupation</th>
-                <th className="num">Lecture / écriture</th>
-                <th>Santé</th>
+                <th>{t('disks.volume')}</th>
+                <th>{t('disks.mountPoint')}</th>
+                <th>{t('disks.usage')}</th>
+                <th className="num">{t('disks.readWrite')}</th>
+                <th>{t('disks.health')}</th>
               </tr>
             </thead>
             <tbody>
@@ -358,7 +382,7 @@ export function DisksPage() {
                         </span>
                         <span className={`font-semibold ${LEVEL_INK[usageLevel(p)]}`}>{p.toFixed(1)}%</span>
                       </div>
-                      <TickMeter value={p} hue="disk" className="h-3" label={`Occupation de ${d.mount}`} />
+                      <TickMeter value={p} hue="disk" className="h-3" label={t('common.usageOf', { mount: d.mount })} />
                     </td>
                     <td className="num text-sm text-fg-2">
                       <p className="narrow:inline">
@@ -372,14 +396,12 @@ export function DisksPage() {
                       className="cell-end whitespace-nowrap narrow:max-w-36 narrow:whitespace-normal narrow:text-right"
                       title={
                         d.healthNote ??
-                        (d.healthReliable
-                          ? 'Valeur issue des capteurs S.M.A.R.T. matériels'
-                          : 'Estimation sans S.M.A.R.T., valeur non fiable à 100 %')
+                        (d.healthReliable ? t('disks.valueFromTheHardwareS') : t('disks.estimateWithoutSMA'))
                       }
                     >
                       <HealthTag health={d.health} percent={health} />
                       <p className={`mt-1 text-xs ${d.healthReliable ? 'text-fg-2' : 'text-warn-ink'}`}>
-                        {d.healthReliable ? 'Vérifiée par S.M.A.R.T.' : 'Estimation, non fiable à 100 %'}
+                        {d.healthReliable ? t('disks.verifiedBySMA') : t('disks.estimateNotFullyReliable')}
                       </p>
                     </td>
                   </tr>
@@ -388,7 +410,7 @@ export function DisksPage() {
               {disks.length === 0 && (
                 <tr>
                   <td colSpan={5} className="py-10 text-center text-fg-2">
-                    En attente des mesures de stockage…
+                    {t('disks.waitingForStorageReadings')}
                   </td>
                 </tr>
               )}
@@ -398,8 +420,8 @@ export function DisksPage() {
       </Band>
 
       <Band
-        title="Explorateur de dossiers"
-        hint="Ce qui prend de la place, du plus gros au plus petit. Cliquez sur un dossier pour l'ouvrir."
+        title={t('disks.folderExplorer')}
+        hint={t('disks.whatTakesUpSpaceFrom')}
         flush
         className="pb-0"
         actions={
@@ -412,17 +434,20 @@ export function DisksPage() {
                 disabled={loadingFolders}
                 onClick={() => void loadFolders(foldersData.parentPath!)}
               >
-                Dossier parent
+                {t('disks.parentFolder')}
               </Button>
             )}
             <Button small icon={RefreshCw} loading={loadingFolders} onClick={() => void loadFolders(scanPath)}>
-              Analyser
+              {t('disks.analyze')}
             </Button>
           </>
         }
       >
         <div className="gutter flex flex-wrap items-center justify-between gap-x-6 gap-y-3 pb-4">
-          <nav aria-label="Dossier ouvert" className="flex min-w-0 flex-wrap items-center gap-0.5 font-mono text-sm">
+          <nav
+            aria-label={t('disks.openFolder')}
+            className="flex min-w-0 flex-wrap items-center gap-0.5 font-mono text-sm"
+          >
             {breadcrumbs.map((segment, idx) => {
               const target = idx === 0 ? '/' : `/${breadcrumbs.slice(1, idx + 1).join('/')}`;
               const isLast = idx === breadcrumbs.length - 1;
@@ -445,12 +470,12 @@ export function DisksPage() {
             })}
             {foldersData && (
               <span className="ml-3 font-sans text-fg-2">
-                {fmtSizeFromBytes(foldersData.totalBytes)} au total
+                {t('disks.inTotal', { totalBytes: fmtSizeFromBytes(foldersData.totalBytes) })}
               </span>
             )}
           </nav>
           <Segmented
-            label="Accès rapides"
+            label={t('disks.quickAccess')}
             value={scanPath}
             onChange={(p) => void loadFolders(p)}
             options={QUICK_PATHS.map((p) => ({ value: p, label: <span className="font-mono">{p}</span> }))}
@@ -464,7 +489,7 @@ export function DisksPage() {
         )}
 
         {loadingFolders && !foldersData ? (
-          <Loading>Analyse de {scanPath} en cours…</Loading>
+          <Loading>{t('disks.analyzing', { scanPath })}</Loading>
         ) : (
           <ul className={loadingFolders ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
             {(foldersData?.folders ?? []).map((f) => {
@@ -509,13 +534,15 @@ export function DisksPage() {
         )}
 
         {foldersData?.truncated && (
-          <p className="gutter border-t border-line py-4 text-sm text-fg-2">
-            Seules les 100 premières entrées sont affichées. Ouvrez un sous-dossier pour aller plus loin.
-          </p>
+          <p className="gutter border-t border-line py-4 text-sm text-fg-2">{t('disks.onlyTheFirst100Entries')}</p>
         )}
         {!loadingFolders && (foldersData?.folders.length ?? 0) === 0 && !folderError && (
-          <Empty title="Dossier vide">
-            Rien à afficher dans <code className="font-mono">{scanPath}</code>.
+          <Empty title={t('disks.emptyFolder')}>
+            <Trans
+              id="disks.nothingToShowIn"
+              params={{ scanPath }}
+              tags={{ code: (text) => <code className="font-mono">{text}</code> }}
+            />
           </Empty>
         )}
       </Band>

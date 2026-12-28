@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { ArrowUpCircle } from 'lucide-react';
 import { PANEL_VERSION } from '../lib/apiService';
+import { t } from '../lib/i18n';
 import { useMonitor } from '../lib/MonitorContext';
-import { MODULE_ROUTES, NAV, NAV_GROUPS } from '../lib/nav';
+import { MODULE_ROUTES, NAV_GROUPS, navIcon, navLabel } from '../lib/nav';
 import type { Hue } from '../lib/palette';
 import type { Route } from '../lib/router';
 import { TickMeter } from './Meters';
@@ -17,7 +18,7 @@ export function Brand() {
       <div className="min-w-0">
         <p className="font-semibold leading-tight [font-stretch:108%]">Linux-Monitor</p>
         <Status tone={tone} pulse={status === 'connecting'} className="max-w-full text-sm text-fg-2">
-          {cpu?.host || 'Connexion…'}
+          {cpu?.host || t('common.connecting')}
         </Status>
       </div>
     </div>
@@ -29,11 +30,11 @@ export function ServerSelect() {
   if (nodes.length === 0) return null;
   return (
     <Select
-      aria-label="Serveur affiché"
+      aria-label={t('common.displayedServer')}
       value={activeNodeId ?? 'local'}
       onChange={(e) => selectNode(e.target.value === 'local' ? null : e.target.value)}
     >
-      <option value="local">Serveur local (Master)</option>
+      <option value="local">{t('common.localServerMaster')}</option>
       {nodes.map((n) => (
         <option key={n.id} value={n.id}>
           {n.name} ({n.group})
@@ -54,7 +55,7 @@ function NavLink({
   onSelect?: () => void;
   children?: ReactNode;
 }) {
-  const { icon: Icon, label } = NAV[id];
+  const Icon = navIcon(id);
   return (
     <a
       href={`#/${id}`}
@@ -65,7 +66,7 @@ function NavLink({
       }`}
     >
       <Icon size={17} strokeWidth={1.9} className={`shrink-0 ${active ? '' : 'text-fg-3 group-hover:text-fg-2'}`} />
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="min-w-0 flex-1 truncate">{navLabel(id)}</span>
       {children}
     </a>
   );
@@ -90,14 +91,14 @@ export function NavList({ route, onSelect }: { route: Route; onSelect?: () => vo
     cpu: cpu && <NavGauge value={cpu.usage} hue="cpu" />,
     memory: memory && <NavGauge value={memory.usage} hue="mem" />,
     disks: disk && <NavGauge value={disk.usage} hue="disk" />,
-    modules: installed.some((m) => m.updateAvailable) && <Tag tone="warn">MAJ</Tag>,
+    modules: installed.some((m) => m.updateAvailable) && <Tag tone="warn">{t('common.updateTag')}</Tag>,
   };
 
   return (
-    <nav aria-label="Pages du panel" className="space-y-4">
+    <nav aria-label={t('nav.panelPages')} className="space-y-4">
       {NAV_GROUPS.map((group) => (
-        <div key={group.label ?? 'accueil'}>
-          {group.label && <p className="mb-1 px-2.5 text-xs font-medium text-fg-3">{group.label}</p>}
+        <div key={group.id ?? 'home'}>
+          {group.id && <p className="mb-1 px-2.5 text-xs font-medium text-fg-3">{t(`navGroup.${group.id}`)}</p>}
           {group.items
             .filter((id) => id !== 'gpu' || gpu?.available)
             .map((id) => (
@@ -110,15 +111,15 @@ export function NavList({ route, onSelect }: { route: Route; onSelect?: () => vo
 
       {installed.length > 0 && (
         <div>
-          <p className="mb-1 px-2.5 text-xs font-medium text-fg-3">Modules installés</p>
+          <p className="mb-1 px-2.5 text-xs font-medium text-fg-3">{t('nav.installedModules')}</p>
           {installed.map((m) => (
             <NavLink key={m.id} id={m.id as Route} active={route === m.id} onSelect={onSelect}>
-              {m.updateAvailable && <Tag tone="warn">MAJ</Tag>}
+              {m.updateAvailable && <Tag tone="warn">{t('common.updateTag')}</Tag>}
               <span
-                title={m.running ? 'Actif' : 'Arrêté'}
+                title={m.running ? t('nav.running') : t('common.stopped')}
                 className={`mr-1 h-2 w-2 rounded-full ${m.running ? 'bg-ok' : 'bg-line-strong'}`}
               >
-                <span className="sr-only">{m.running ? 'actif' : 'arrêté'}</span>
+                <span className="sr-only">{m.running ? t('nav.runningLower') : t('nav.stoppedLower')}</span>
               </span>
             </NavLink>
           ))}
@@ -135,14 +136,14 @@ export function VersionLink({ onSelect }: { onSelect?: () => void }) {
     <a
       href="#/settings/updates"
       onClick={onSelect}
-      title="Voir les versions et les mises à jour"
+      title={t('nav.viewVersionsAndUpdates')}
       className="inline-flex items-center gap-2 whitespace-nowrap transition-colors hover:text-fg"
     >
       Panel {PANEL_VERSION}
       {versionInfo?.api.current ? ` · API ${versionInfo.api.current}` : ''}
       {outdated && (
         <span className="inline-flex items-center gap-1 font-medium text-warn-ink">
-          <ArrowUpCircle size={13} /> MAJ
+          <ArrowUpCircle size={13} /> {t('common.updateTag')}
         </span>
       )}
     </a>

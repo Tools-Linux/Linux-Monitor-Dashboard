@@ -8,6 +8,8 @@ import {
   saveBackupRestoreConfig,
   type BackupRestoreDetails,
 } from '../lib/apiService';
+import { apiText } from '../lib/apiText';
+import { locale, t } from '../lib/i18n';
 import {
   Band,
   Button,
@@ -23,26 +25,26 @@ import {
   Switch,
 } from '../components/ui';
 
-const GOOD_TO_KNOW = [
+const getGoodToKnow = () => [
   {
-    title: 'Ce qui est sauvegardé',
-    text: 'Uniquement les chemins listés, par défaut /etc et /home s’ils existent. La racine / est interdite et les disques montés sous ces chemins sont ignorés.',
+    title: t('backup.whatIsBackedUp'),
+    text: t('backup.onlyTheListedPathsBy'),
   },
   {
-    title: 'Où vont les archives',
-    text: 'Dans des fichiers .tar.gz sur ce serveur. Rien n’est envoyé vers un cloud et rien n’est chiffré.',
+    title: t('backup.whereArchivesGo'),
+    text: t('backup.intoTarGzFilesOn'),
   },
   {
-    title: 'Données sensibles',
-    text: 'Certains chemins, notamment /etc, en contiennent : protégez le disque et les archives exportées.',
+    title: t('backup.sensitiveData'),
+    text: t('backup.somePathsEtcInParticular'),
   },
   {
-    title: 'Rétention',
-    text: 'Contenu, propriétaires et permissions sont conservés. Au-delà de la limite, les archives les plus anciennes sont supprimées.',
+    title: t('backup.retention'),
+    text: t('backup.contentOwnersAndPermissionsAre'),
   },
   {
-    title: 'Export et restauration',
-    text: 'L’export télécharge une copie et laisse l’archive sur le serveur. La restauration réécrit les fichiers à leur emplacement d’origine et peut remplacer leur contenu actuel.',
+    title: t('backup.exportAndRestore'),
+    text: t('backup.exportDownloadsACopyAnd'),
   },
 ];
 
@@ -85,7 +87,7 @@ export function BackupRestorePage() {
     } catch (error) {
       setFeedback({
         ok: false,
-        message: error instanceof Error ? error.message : 'Impossible de charger le module de sauvegarde.',
+        message: error instanceof Error ? error.message : t('backup.couldNotLoadTheBackup'),
       });
     } finally {
       setLoading(false);
@@ -107,7 +109,7 @@ export function BackupRestorePage() {
     } catch (error) {
       setFeedback({
         ok: false,
-        message: error instanceof Error ? error.message : 'Impossible de lancer la sauvegarde.',
+        message: error instanceof Error ? error.message : t('backup.couldNotStartTheBackup'),
       });
     }
   }
@@ -122,7 +124,7 @@ export function BackupRestorePage() {
     } catch (error) {
       setFeedback({
         ok: false,
-        message: error instanceof Error ? error.message : 'Impossible de lancer la restauration.',
+        message: error instanceof Error ? error.message : t('backup.couldNotStartTheRestore'),
       });
     }
   }
@@ -132,11 +134,11 @@ export function BackupRestorePage() {
     setFeedback(null);
     try {
       await exportBackup(backupId);
-      setFeedback({ ok: true, message: `Archive ${backupId} téléchargée.` });
+      setFeedback({ ok: true, message: t('backup.archiveDownloaded', { backupId }) });
     } catch (error) {
       setFeedback({
         ok: false,
-        message: error instanceof Error ? error.message : 'Impossible d’exporter cette archive.',
+        message: error instanceof Error ? error.message : t('backup.couldNotExportThisArchive'),
       });
     } finally {
       setExportingBackupId(null);
@@ -165,7 +167,7 @@ export function BackupRestorePage() {
     } catch (error) {
       setFeedback({
         ok: false,
-        message: error instanceof Error ? error.message : 'Impossible d’enregistrer la configuration.',
+        message: error instanceof Error ? error.message : t('backup.couldNotSaveTheConfiguration'),
       });
     } finally {
       setSaving(false);
@@ -176,7 +178,7 @@ export function BackupRestorePage() {
   const busy = Boolean(details?.summary.busy);
   const configuredAutomaticEnabled = details?.config.enabled ?? true;
 
-  if (loading && !details) return <Loading>Chargement des sauvegardes…</Loading>;
+  if (loading && !details) return <Loading>{t('backup.loadingBackups')}</Loading>;
 
   const notice = feedback && (
     <Notice band tone={feedback.ok ? 'ok' : 'crit'} onDismiss={() => setFeedback(null)}>
@@ -188,10 +190,10 @@ export function BackupRestorePage() {
     return (
       <>
         {notice}
-        <Empty icon={Archive} title="Le module de sauvegarde n'est pas installé">
-          <p>Installez Linux-Monitor Backup depuis le catalogue pour planifier vos sauvegardes.</p>
+        <Empty icon={Archive} title={t('backup.theBackupModuleIsNot')}>
+          <p>{t('backup.installLinuxMonitorBackupFrom')}</p>
           <a href="#/modules" className="btn btn-primary mt-5">
-            <Blocks size={15} /> Ouvrir les modules
+            <Blocks size={15} /> {t('common.openModules')}
           </a>
         </Empty>
       </>
@@ -199,7 +201,8 @@ export function BackupRestorePage() {
   }
 
   const totalSize = details.backups.reduce((sum, backup) => sum + backup.sizeBytes, 0);
-  const { lastTaskState, lastTaskMessage } = details.summary;
+  const { lastTaskState } = details.summary;
+  const lastTaskMessage = apiText(details.summary, 'lastTaskMessage');
   const timerOk = !configuredAutomaticEnabled || details.timerStatus === 'active';
 
   return (
@@ -208,44 +211,48 @@ export function BackupRestorePage() {
 
       <div className="cells sm:grid-cols-3">
         <Figure
-          label="Archives disponibles"
+          label={t('backup.availableArchives')}
           value={String(details.backups.length)}
-          sub={details.backups.length > 0 ? `${formatBytes(totalSize)} au total` : 'Aucune pour le moment'}
+          sub={
+            details.backups.length > 0
+              ? t('backup.inTotal', { totalSize: formatBytes(totalSize) })
+              : t('backup.noneYet')
+          }
         />
         <Figure
-          label="Fréquence"
+          label={t('common.frequency')}
           value={
             !configuredAutomaticEnabled
-              ? 'Manuelle'
+              ? t('backup.manual')
               : details.config.schedule === 'weekly'
-                ? 'Hebdomadaire'
-                : 'Quotidienne'
+                ? t('common.weekly')
+                : t('common.daily')
           }
           sub={
             !configuredAutomaticEnabled
-              ? 'Sauvegardes automatiques désactivées'
+              ? t('backup.automaticBackupsAreOff')
               : details.config.schedule === 'weekly'
-                ? 'Le lundi à 02:00'
-                : 'Chaque nuit à 02:00'
+                ? t('backup.mondaysAt0200')
+                : t('backup.everyNightAt0200')
           }
         />
         <Figure
-          label="Minuteur systemd"
+          label={t('common.systemdTimer')}
           value={
             !configuredAutomaticEnabled
-              ? 'Désactivé'
+              ? t('common.disabled')
               : details.timerStatus === 'active'
-                ? 'Actif'
+                ? t('common.active')
                 : details.timerStatus
           }
           tone={timerOk ? 'ok' : 'warn'}
-          sub={timerOk ? undefined : 'Les sauvegardes automatiques ne partiront pas'}
+          sub={timerOk ? undefined : t('backup.automaticBackupsWillNotRun')}
         />
       </div>
 
       <Band
-        title="Archives"
-        hint="Une restauration remplace les fichiers actuels du serveur. Vérifiez l'archive et les chemins avant de confirmer."
+        title={t('backup.archives')}
+        hint={t('backup.aRestoreReplacesTheServers')}
         flush
         className="pb-0"
         actions={
@@ -257,9 +264,9 @@ export function BackupRestorePage() {
               disabled={busy}
               onClick={() => void handleBackup()}
             >
-              Lancer une sauvegarde
+              {t('backup.startABackup')}
             </Button>
-            <IconButton icon={RefreshCw} label="Actualiser" onClick={() => void refresh()} />
+            <IconButton icon={RefreshCw} label={t('common.refresh')} onClick={() => void refresh()} />
           </>
         }
       >
@@ -282,9 +289,7 @@ export function BackupRestorePage() {
         )}
 
         {details.backups.length === 0 ? (
-          <p className="border-t border-line px-6 py-12 text-center text-fg-2">
-            Aucune archive. Lancez une sauvegarde ou attendez le prochain passage planifié.
-          </p>
+          <p className="border-t border-line px-6 py-12 text-center text-fg-2">{t('backup.noArchivesStartABackup')}</p>
         ) : (
           <ul>
             {details.backups.map((backup) => (
@@ -295,14 +300,14 @@ export function BackupRestorePage() {
                 <div className="min-w-0">
                   <p className="break-all font-mono text-sm font-medium">{backup.id}</p>
                   <p className="mt-0.5 text-sm text-fg-2">
-                    {new Date(backup.createdAt).toLocaleString('fr-FR')}, {formatBytes(backup.sizeBytes)}
+                    {new Date(backup.createdAt).toLocaleString(locale())}, {formatBytes(backup.sizeBytes)}
                   </p>
                 </div>
                 {confirmRestore === backup.id ? (
                   <Confirm
                     danger
-                    question="Remplacer les fichiers actuels ?"
-                    confirmLabel="Restaurer"
+                    question={t('backup.replaceTheCurrentFiles')}
+                    confirmLabel={t('backup.restore')}
                     onConfirm={() => void handleRestore(backup.id)}
                     onCancel={() => setConfirmRestore(null)}
                   />
@@ -316,10 +321,10 @@ export function BackupRestorePage() {
                       disabled={busy || exportingBackupId !== null}
                       onClick={() => void handleExport(backup.id)}
                     >
-                      Exporter
+                      {t('backup.export')}
                     </Button>
                     <Button small icon={RotateCcw} disabled={busy} onClick={() => setConfirmRestore(backup.id)}>
-                      Restaurer
+                      {t('backup.restore')}
                     </Button>
                   </div>
                 )}
@@ -330,30 +335,27 @@ export function BackupRestorePage() {
       </Band>
 
       <div className="cells xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-        <Band title="Planification et rétention">
-          <SettingRow
-            title="Sauvegardes automatiques"
-            hint="À 02:00, par un minuteur systemd. Désactivées, les sauvegardes manuelles restent possibles."
-          >
+        <Band title={t('backup.scheduleAndRetention')}>
+          <SettingRow title={t('backup.automaticBackups')} hint={t('backup.at0200UsingA')}>
             <Switch
               checked={automaticEnabled}
               onChange={setAutomaticEnabled}
-              label="Activer les sauvegardes automatiques"
+              label={t('backup.turnOnAutomaticBackups')}
               disabled={busy}
             />
           </SettingRow>
           <div className="grid gap-x-6 gap-y-5 border-t border-line pt-5 sm:grid-cols-2">
-            <Field label="Fréquence">
+            <Field label={t('common.frequency')}>
               <Select
                 value={schedule}
                 onChange={(event) => setSchedule(event.target.value as 'daily' | 'weekly')}
                 disabled={busy}
               >
-                <option value="daily">Tous les jours à 02:00</option>
-                <option value="weekly">Chaque lundi à 02:00</option>
+                <option value="daily">{t('backup.everyDayAt0200')}</option>
+                <option value="weekly">{t('backup.everyMondayAt0200')}</option>
               </Select>
             </Field>
-            <Field label="Archives à conserver (1 à 365)">
+            <Field label={t('backup.archivesToKeep1To')}>
               <input
                 className="input"
                 type="number"
@@ -366,8 +368,8 @@ export function BackupRestorePage() {
             </Field>
             <Field
               className="sm:col-span-2"
-              label="Chemins à sauvegarder"
-              hint="Un chemin absolu par ligne. La racine / n'est pas acceptée."
+              label={t('backup.pathsToBackUp')}
+              hint={t('backup.oneAbsolutePathPerLine')}
             >
               <textarea
                 className="input min-h-24 font-mono text-sm"
@@ -377,7 +379,7 @@ export function BackupRestorePage() {
                 placeholder="/etc&#10;/home"
               />
             </Field>
-            <Field className="sm:col-span-2" label="Dossier des archives">
+            <Field className="sm:col-span-2" label={t('backup.archiveFolder')}>
               <input
                 className="input font-mono text-sm"
                 value={destination}
@@ -388,22 +390,19 @@ export function BackupRestorePage() {
           </div>
 
           <div className="mt-5 border-t border-line pt-4">
-            <SettingRow
-              title="Alertes Discord"
-              hint="Envoie un embed lors d'une sauvegarde réussie, d'un échec ou d'une restauration d'archive."
-            >
+            <SettingRow title={t('common.discordAlerts')} hint={t('backup.sendsAnEmbedAfterA')}>
               <Switch
                 checked={notifyDiscord}
                 onChange={setNotifyDiscord}
-                label="Activer les alertes Discord pour les sauvegardes"
+                label={t('backup.turnOnDiscordAlertsFor')}
                 disabled={busy}
               />
             </SettingRow>
             {notifyDiscord && (
               <Field
                 className="mt-3"
-                label="Webhook Discord spécifique (optionnel)"
-                hint="Laissez vide pour utiliser le webhook global configuré dans les Paramètres."
+                label={t('common.specificDiscordWebhookOptional')}
+                hint={t('common.leaveEmptyToUseThe')}
               >
                 <input
                   type="url"
@@ -425,13 +424,13 @@ export function BackupRestorePage() {
             disabled={busy}
             onClick={() => void handleSave()}
           >
-            Enregistrer la planification
+            {t('common.saveTheSchedule')}
           </Button>
         </Band>
 
-        <Band title="Bon à savoir">
+        <Band title={t('backup.goodToKnow')}>
           <dl className="space-y-4">
-            {GOOD_TO_KNOW.map((item) => (
+            {getGoodToKnow().map((item) => (
               <div key={item.title}>
                 <dt className="font-medium">{item.title}</dt>
                 <dd className="mt-0.5 max-w-[60ch] text-sm text-fg-2">{item.text}</dd>

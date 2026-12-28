@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, Radar, RefreshCw } from 'lucide-react';
+import { apiText } from '../lib/apiText';
+import { locale, useT } from '../lib/i18n';
 import { useMonitor } from '../lib/MonitorContext';
 import {
   getDdosStatus,
@@ -11,7 +13,7 @@ import {
   type ListeningPortInfo,
   type PingResult,
 } from '../lib/apiService';
-import { count, fmtMbps } from '../lib/format';
+import { fmtMbps } from '../lib/format';
 import { liveLabels } from '../lib/history';
 import { hue } from '../lib/palette';
 import { InteractiveChart } from '../components/Charts';
@@ -37,6 +39,7 @@ function fmtGB(bytes: number) {
 const DDOS_TONE = { normal: 'neutral', warning: 'warn', critical: 'crit' } as const;
 
 export function NetworkPage() {
+  const t = useT();
   const { network, netRxHistory, netTxHistory, totalRxMbps, totalTxMbps } = useMonitor();
 
   const [ports, setPorts] = useState<ListeningPortInfo[]>([]);
@@ -82,29 +85,32 @@ export function NetworkPage() {
     return () => window.clearInterval(ddosTimer);
   }, [loadPorts]);
 
-  const executeSinglePing = useCallback(async (target: string) => {
-    if (pingBusyRef.current) return;
-    pingBusyRef.current = true;
-    setPingLoading(true);
-    try {
-      const res = await runPing(target);
-      setPingHistory((prev) => [...prev.slice(-59), res]);
-    } catch (err) {
-      setPingHistory((prev) => [
-        ...prev.slice(-59),
-        {
-          target,
-          success: false,
-          method: 'error',
-          timestamp: new Date().toISOString(),
-          error: err instanceof Error ? err.message : 'Erreur ping',
-        },
-      ]);
-    } finally {
-      setPingLoading(false);
-      pingBusyRef.current = false;
-    }
-  }, []);
+  const executeSinglePing = useCallback(
+    async (target: string) => {
+      if (pingBusyRef.current) return;
+      pingBusyRef.current = true;
+      setPingLoading(true);
+      try {
+        const res = await runPing(target);
+        setPingHistory((prev) => [...prev.slice(-59), res]);
+      } catch (err) {
+        setPingHistory((prev) => [
+          ...prev.slice(-59),
+          {
+            target,
+            success: false,
+            method: 'error',
+            timestamp: new Date().toISOString(),
+            error: err instanceof Error ? err.message : t('network.pingError'),
+          },
+        ]);
+      } finally {
+        setPingLoading(false);
+        pingBusyRef.current = false;
+      }
+    },
+    [t]
+  );
 
   useEffect(() => {
     if (!pingRunning) return;
@@ -113,10 +119,10 @@ export function NetworkPage() {
     return () => window.clearInterval(id);
   }, [pingRunning, pingTarget, executeSinglePing]);
 
-  function selectTarget(t: string) {
-    setPingTarget(t);
+  function selectTarget(target: string) {
+    setPingTarget(target);
     setPingHistory([]);
-    void executeSinglePing(t);
+    void executeSinglePing(target);
   }
 
   const nonLo = network.filter((n) => n.name !== 'lo');
@@ -127,7 +133,7 @@ export function NetworkPage() {
   const totalRxBytes = activeSet.reduce((a, n) => a + n.rxBytes, 0);
   const totalTxBytes = activeSet.reduce((a, n) => a + n.txBytes, 0);
 
-  const netLabels = useMemo(() => liveLabels(netRxHistory.length), [netRxHistory.length]);
+  const netLabels = useMemo(() => liveLabels(t, netRxHistory.length), [t, netRxHistory.length]);
 
   const filteredPorts = useMemo(() => {
     const q = portSearch.trim().toLowerCase();
@@ -165,7 +171,7 @@ export function NetworkPage() {
   const presets = [
     { value: '1.1.1.1', label: 'Cloudflare (1.1.1.1)' },
     { value: '8.8.8.8', label: 'Google (8.8.8.8)' },
-    ...(gateway.gateway ? [{ value: 'gateway', label: `Passerelle (${gateway.gateway})` }] : []),
+    ...(gateway.gateway ? [{ value: 'gateway', label: t('network.gateway', { gateway: gateway.gateway }) }] : []),
   ];
   const latest = pingStats.latest;
 
@@ -174,37 +180,43 @@ export function NetworkPage() {
       <div className="cells grid-cols-2 xl:grid-cols-4">
         <Figure
           ready={network.length > 0}
-          label="Téléchargement"
+          label={t('network.download')}
           value={fmtMbps(totalRxMbps)}
-          sub={`${fmtGB(totalRxBytes)} reçus au total`}
+          sub={t('network.receivedInTotal', { totalRxBytes: fmtGB(totalRxBytes) })}
         />
         <Figure
           ready={network.length > 0}
-          label="Envoi"
+          label={t('network.upload')}
           value={fmtMbps(totalTxMbps)}
-          sub={`${fmtGB(totalTxBytes)} émis au total`}
+          sub={t('network.sentInTotal', { totalTxBytes: fmtGB(totalTxBytes) })}
         />
         <Figure
           ready={network.length > 0}
-          label="Interfaces actives"
+          label={t('network.activeInterfaces')}
           value={`${upIfaces.length}/${network.length}`}
-          sub={gateway.gateway ? `Passerelle ${gateway.gateway}` : 'Interfaces UP'}
+          sub={gateway.gateway ? t('network.gateway2', { gateway: gateway.gateway }) : t('network.interfacesUp')}
         />
         <Figure
           ready={!loadingPorts || ports.length > 0}
-          label="Ports en écoute"
+          label={t('network.listeningPorts')}
           value={String(ports.length)}
-          sub={`Lus par ${portsSource === 'ss' ? 'ss -tulpn' : '/proc/net'}`}
+          sub={t('network.readWith', { portsSource: portsSource === 'ss' ? 'ss -tulpn' : '/proc/net' })}
         />
       </div>
 
       <div className="cells lg:grid-cols-3">
-        <Band fill className="lg:col-span-2" title="Trafic global" hint="En direct. Glissez pour zoomer." flush>
+        <Band
+          fill
+          className="lg:col-span-2"
+          title={t('network.overallTraffic')}
+          hint={t('common.liveDragToZoom')}
+          flush
+        >
           <InteractiveChart
             labels={netLabels}
             series={[
-              { id: 'rx', label: 'Reçu', color: hue('net'), values: netRxHistory },
-              { id: 'tx', label: 'Émis', color: hue('alt'), values: netTxHistory, fill: false },
+              { id: 'rx', label: t('common.received'), color: hue('net'), values: netRxHistory },
+              { id: 'tx', label: t('common.sent'), color: hue('alt'), values: netTxHistory, fill: false },
             ]}
             unit=" Mbps"
             height="fill"
@@ -214,15 +226,15 @@ export function NetworkPage() {
         </Band>
 
         <div className="bands">
-          <Band ready={network.length > 0} title="Totaux et passerelle">
+          <Band ready={network.length > 0} title={t('network.totalsAndGateway')}>
             <Facts
               rows={[
-                { label: 'Reçu', value: fmtGB(totalRxBytes) },
-                { label: 'Émis', value: fmtGB(totalTxBytes) },
-                { label: 'Vitesse du lien', value: `${totalSpeed} Mbps` },
+                { label: t('common.received'), value: fmtGB(totalRxBytes) },
+                { label: t('common.sent'), value: fmtGB(totalTxBytes) },
+                { label: t('network.linkSpeed'), value: `${totalSpeed} Mbps` },
                 {
-                  label: 'Passerelle',
-                  value: gateway.gateway ? `${gateway.gateway} (${gateway.interface ?? ''})` : 'Inconnue',
+                  label: t('network.gateway3'),
+                  value: gateway.gateway ? `${gateway.gateway} (${gateway.interface ?? ''})` : t('common.unknown'),
                 },
               ]}
             />
@@ -231,34 +243,36 @@ export function NetworkPage() {
             <Band
               title={
                 <>
-                  Analyse du trafic
+                  {t('network.trafficAnalysis')}
                   <Tag tone={ddosStatus.detected ? DDOS_TONE[ddosStatus.level] : 'ok'}>
-                    {ddosStatus.detected ? 'Anomalie détectée' : 'Trafic normal'}
+                    {ddosStatus.detected ? t('network.anomalyDetected') : t('network.normalTraffic')}
                   </Tag>
                 </>
               }
-              hint={ddosStatus.summary}
+              hint={apiText(ddosStatus, 'summary')}
             >
               <p className="mb-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
                 <Rate dir="in">{ddosStatus.rxMbps.toFixed(1)} Mbps</Rate>
-                <span>{count(ddosStatus.synRecvConnections, 'connexion')} SYN_RECV</span>
+                <span>
+                  {t('network.synRecv', {
+                    synRecvConnections: t('network.connection', { count: ddosStatus.synRecvConnections }),
+                  })}
+                </span>
               </p>
-              <p className="text-sm text-fg-2">
-                Le panel signale les anomalies, il ne bloque rien. Les alertes Discord se règlent dans Paramètres.
-              </p>
+              <p className="text-sm text-fg-2">{t('network.thePanelReportsAnomaliesIt')}</p>
             </Band>
           )}
         </div>
       </div>
 
       <Band
-        title="Latence"
-        hint="Ping vers Internet, la passerelle ou l'hôte de votre choix"
+        title={t('network.latency')}
+        hint={t('network.pingToTheInternetThe')}
         flush
         actions={
           <>
             <Button small icon={Radar} loading={pingLoading} onClick={() => void executeSinglePing(pingTarget)}>
-              Tester une fois
+              {t('network.testOnce')}
             </Button>
             <Button
               small
@@ -267,13 +281,13 @@ export function NetworkPage() {
               aria-pressed={pingRunning}
               onClick={() => setPingRunning((r) => !r)}
             >
-              {pingRunning ? 'Arrêter le suivi' : 'Suivi continu (2 s)'}
+              {pingRunning ? t('network.stopTracking') : t('network.continuousTracking2S')}
             </Button>
           </>
         }
       >
         <div className="gutter mb-6 flex flex-wrap items-center gap-3">
-          <Segmented label="Cible du ping" value={pingTarget} onChange={selectTarget} options={presets} />
+          <Segmented label={t('network.pingTarget')} value={pingTarget} onChange={selectTarget} options={presets} />
           <form
             className="flex items-center gap-2"
             onSubmit={(e) => {
@@ -284,8 +298,8 @@ export function NetworkPage() {
             <input
               value={customTarget}
               onChange={(e) => setCustomTarget(e.target.value)}
-              aria-label="Autre hôte ou adresse IP"
-              placeholder="Autre hôte ou IP"
+              aria-label={t('network.otherHostOrIpAddress')}
+              placeholder={t('network.otherHostOrIp')}
               className="input w-48"
             />
             <Button type="submit">Ping</Button>
@@ -296,31 +310,32 @@ export function NetworkPage() {
           className="gutter mb-6"
           items={[
             {
-              label: 'Actuel',
-              value: latest?.latencyMs != null ? `${latest.latencyMs.toFixed(1)} ms` : latest ? 'Échec' : '—',
+              label: t('network.current'),
+              value:
+                latest?.latencyMs != null ? `${latest.latencyMs.toFixed(1)} ms` : latest ? t('common.pingFailed') : '—',
               tone: latest && !latest.success ? 'crit' : 'ok',
             },
-            { label: 'Min', value: pingStats.min != null ? `${pingStats.min.toFixed(1)} ms` : '—' },
-            { label: 'Moyenne', value: pingStats.avg != null ? `${pingStats.avg.toFixed(1)} ms` : '—' },
-            { label: 'Max', value: pingStats.max != null ? `${pingStats.max.toFixed(1)} ms` : '—' },
+            { label: t('network.min'), value: pingStats.min != null ? `${pingStats.min.toFixed(1)} ms` : '—' },
+            { label: t('network.average'), value: pingStats.avg != null ? `${pingStats.avg.toFixed(1)} ms` : '—' },
+            { label: t('network.max'), value: pingStats.max != null ? `${pingStats.max.toFixed(1)} ms` : '—' },
             {
-              label: 'Paquets perdus',
+              label: t('network.packetsLost'),
               value: pingHistory.length > 0 ? `${pingStats.lossPct.toFixed(0)}%` : '—',
               tone: pingStats.lossPct > 0 ? 'crit' : 'ok',
             },
-            { label: `Cible (${latest?.method ?? '—'})`, value: latest?.resolvedIp ?? pingTarget },
+            { label: t('network.target', { method: latest?.method ?? '—' }), value: latest?.resolvedIp ?? pingTarget },
           ]}
         />
 
         {latest && !latest.success && latest.error && (
           <div className="gutter mb-5">
-            <Notice tone="crit">{latest.error}</Notice>
+            <Notice tone="crit">{apiText(latest, 'error')}</Notice>
           </div>
         )}
 
         <InteractiveChart
           labels={pingHistory.map((p) =>
-            new Date(p.timestamp).toLocaleTimeString('fr-FR', {
+            new Date(p.timestamp).toLocaleTimeString(locale(), {
               hour: '2-digit',
               minute: '2-digit',
               second: '2-digit',
@@ -329,7 +344,7 @@ export function NetworkPage() {
           series={[
             {
               id: 'latency',
-              label: `Latence (${pingTarget})`,
+              label: t('network.latency2', { pingTarget }),
               color: hue('net'),
               values: pingHistory.map((p) => (p.success && p.latencyMs != null ? p.latencyMs : null)),
             },
@@ -337,37 +352,37 @@ export function NetworkPage() {
           unit=" ms"
           height={200}
           bleed
-          emptyText="Lancez un test ou le suivi continu pour voir la latence."
+          emptyText={t('network.runATestOrTurn')}
         />
       </Band>
 
       <Band
-        title="Ports ouverts"
-        hint="Ce qui écoute sur ce serveur, et d'où c'est joignable"
+        title={t('network.openPorts')}
+        hint={t('network.whatIsListeningOnThis')}
         flush
         className="pb-0"
         actions={
           <>
             <Segmented
-              label="Protocole"
+              label={t('common.protocol')}
               value={protoFilter}
               onChange={setProtoFilter}
               options={[
-                { value: 'all', label: 'Tous' },
+                { value: 'all', label: t('common.all') },
                 { value: 'tcp', label: 'TCP' },
                 { value: 'udp', label: 'UDP' },
               ]}
             />
             <SearchInput
               className="w-56"
-              label="Rechercher un port"
+              label={t('network.searchForAPort')}
               value={portSearch}
               onChange={setPortSearch}
-              placeholder="Port, processus, PID…"
+              placeholder={t('network.portProcessPid')}
             />
             <IconButton
               icon={RefreshCw}
-              label="Actualiser les ports"
+              label={t('network.refreshPorts')}
               loading={loadingPorts}
               onClick={() => void loadPorts()}
             />
@@ -378,11 +393,11 @@ export function NetworkPage() {
           <table className="tbl tbl-stack">
             <thead>
               <tr>
-                <th>Port</th>
-                <th>Processus</th>
-                <th>Adresse d&apos;écoute</th>
+                <th>{t('common.port')}</th>
+                <th>{t('common.processesCount')}</th>
+                <th>{t('network.listeningAddress')}</th>
                 <th className="num">PID</th>
-                <th className="num">Joignable depuis</th>
+                <th className="num">{t('network.reachableFrom')}</th>
               </tr>
             </thead>
             <tbody>
@@ -402,9 +417,9 @@ export function NetworkPage() {
                     </td>
                     <td className="cell-end text-right">
                       {isLocalOnly ? (
-                        <span className="text-sm text-fg-2">Ce serveur seulement</span>
+                        <span className="text-sm text-fg-2">{t('network.thisServerOnly')}</span>
                       ) : (
-                        <Tag>Réseau</Tag>
+                        <Tag>{t('common.network')}</Tag>
                       )}
                     </td>
                   </tr>
@@ -413,7 +428,7 @@ export function NetworkPage() {
               {!loadingPorts && filteredPorts.length === 0 && (
                 <tr>
                   <td colSpan={5} className="py-10 text-center text-fg-2">
-                    Aucun port en écoute trouvé.
+                    {t('network.noListeningPortFound')}
                   </td>
                 </tr>
               )}
@@ -422,17 +437,17 @@ export function NetworkPage() {
         </div>
       </Band>
 
-      <Band title="Interfaces réseau" flush className="pb-0">
+      <Band title={t('network.networkInterfaces')} flush className="pb-0">
         <div className="tbl-fit">
           <table className="tbl tbl-stack">
             <thead>
               <tr>
-                <th>Interface</th>
-                <th>État</th>
-                <th>Adresses IP et MAC</th>
-                <th className="num">Débit</th>
-                <th className="num">Reçu</th>
-                <th className="num">Émis</th>
+                <th>{t('network.interface')}</th>
+                <th>{t('common.state')}</th>
+                <th>{t('network.ipAndMacAddresses')}</th>
+                <th className="num">{t('network.throughput')}</th>
+                <th className="num">{t('common.received')}</th>
+                <th className="num">{t('common.sent')}</th>
               </tr>
             </thead>
             <tbody>
@@ -453,11 +468,11 @@ export function NetworkPage() {
                     </span>
                   </td>
                   <td className="num text-fg-2 narrow:text-sm">
-                    <span className="hidden narrow:inline">Reçu </span>
+                    <span className="hidden narrow:inline">{t('common.received')} </span>
                     {fmtGB(n.rxBytes)}
                   </td>
                   <td className="num text-fg-2 narrow:text-sm">
-                    <span className="hidden narrow:inline">Émis </span>
+                    <span className="hidden narrow:inline">{t('common.sent')} </span>
                     {fmtGB(n.txBytes)}
                   </td>
                 </tr>
@@ -465,7 +480,7 @@ export function NetworkPage() {
               {network.length === 0 && (
                 <tr>
                   <td colSpan={6} className="py-10 text-center text-fg-2">
-                    En attente des mesures du réseau…
+                    {t('network.waitingForNetworkReadings')}
                   </td>
                 </tr>
               )}

@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
+import { useT } from '../lib/i18n';
 import { useMonitor } from '../lib/MonitorContext';
-import { count, type Level, usageLevel } from '../lib/format';
-import { historyLabel, liveLabels, RANGE_OPTIONS, useMetricsHistory, type HistoryRange } from '../lib/history';
+import { type Level, usageLevel } from '../lib/format';
+import { historyLabel, liveLabels, getRangeOptions, useMetricsHistory, type HistoryRange } from '../lib/history';
 import { LEVEL_INK, hue } from '../lib/palette';
 import type { Route } from '../lib/router';
 import { InteractiveChart } from '../components/Charts';
@@ -12,6 +13,7 @@ import { Band, Facts, Figure, Notice, Segmented, Stats } from '../components/ui'
 type ChartMode = 'usage' | 'load';
 
 export function CpuPage({ navigate }: { navigate?: (r: Route) => void }) {
+  const t = useT();
   const { cpu, cpuHistory, processes } = useMonitor();
 
   const [range, setRange] = useState<HistoryRange>('live');
@@ -37,10 +39,10 @@ export function CpuPage({ navigate }: { navigate?: (r: Route) => void }) {
   const loadRatio = cores > 0 ? load[0] / cores : 0;
   const loadStatus =
     loadRatio >= 1.2
-      ? { label: 'Saturé', tone: 'crit' as const }
+      ? { label: t('cpu.saturated'), tone: 'crit' as const, useT }
       : loadRatio >= 0.75
-        ? { label: 'Chargé', tone: 'warn' as const }
-        : { label: 'Fluide', tone: 'ok' as const };
+        ? { label: t('cpu.busy'), tone: 'warn' as const, useT }
+        : { label: t('cpu.smooth'), tone: 'ok' as const, useT };
   const tempLevel: Level = temp == null || temp < 65 ? 'ok' : temp >= 80 ? 'crit' : 'warn';
 
   const topCpuProcesses = useMemo(() => {
@@ -53,8 +55,8 @@ export function CpuPage({ navigate }: { navigate?: (r: Route) => void }) {
     if (range === 'live') {
       return {
         ...usage,
-        labels: liveLabels(cpuHistory.length),
-        series: [{ id: 'cpu', label: 'Charge CPU', color: hue('cpu'), values: cpuHistory }],
+        labels: liveLabels(t, cpuHistory.length),
+        series: [{ id: 'cpu', label: t('cpu.cpuLoad'), color: hue('cpu'), values: cpuHistory }],
       };
     }
     const pts = historyData?.points ?? [];
@@ -64,17 +66,15 @@ export function CpuPage({ navigate }: { navigate?: (r: Route) => void }) {
         labels,
         unit: '',
         max: undefined,
-        series: [
-          { id: 'load1', label: 'Charge moyenne (1 min)', color: hue('cpu'), values: pts.map((p) => p.load1) },
-        ],
+        series: [{ id: 'load1', label: t('cpu.loadAverage1Min'), color: hue('cpu'), values: pts.map((p) => p.load1) }],
       };
     }
     return {
       ...usage,
       labels,
-      series: [{ id: 'cpu', label: 'Charge CPU', color: hue('cpu'), values: pts.map((p) => p.cpu) }],
+      series: [{ id: 'cpu', label: t('cpu.cpuLoad'), color: hue('cpu'), values: pts.map((p) => p.cpu) }],
     };
-  }, [range, chartMode, cpuHistory, historyData]);
+  }, [t, range, chartMode, cpuHistory, historyData]);
 
   const busiestCore = useMemo(() => {
     if (charge.length === 0) return null;
@@ -82,10 +82,15 @@ export function CpuPage({ navigate }: { navigate?: (r: Route) => void }) {
   }, [charge]);
 
   const parts = [
-    { id: 'user', label: 'Applications', value: userPct, className: 'bg-cpu' },
-    { id: 'system', label: 'Noyau', value: systemPct, className: 'bg-cpu-2' },
-    { id: 'iowait', label: 'Attente disque (I/O wait)', value: iowaitPct, className: 'bg-cpu-3' },
-    { id: 'steal', label: 'Pris par l’hôte (steal)', value: stealPct, className: stealPct >= 5 ? 'bg-crit' : 'bg-alt' },
+    { id: 'user', label: t('cpu.applications'), value: userPct, className: 'bg-cpu' },
+    { id: 'system', label: t('common.kernel'), value: systemPct, className: 'bg-cpu-2' },
+    { id: 'iowait', label: t('cpu.diskWaitIOWait'), value: iowaitPct, className: 'bg-cpu-3' },
+    {
+      id: 'steal',
+      label: t('cpu.takenByTheHostSteal'),
+      value: stealPct,
+      className: stealPct >= 5 ? 'bg-crit' : 'bg-alt',
+    },
   ];
 
   return (
@@ -93,57 +98,66 @@ export function CpuPage({ navigate }: { navigate?: (r: Route) => void }) {
       <div className="cells grid-cols-2 xl:grid-cols-4">
         <Figure
           ready={cpu != null}
-          label="Charge globale"
+          label={t('cpu.overallLoad')}
           value={`${cpuPct.toFixed(1)}%`}
           tone={usageLevel(cpuPct)}
           sub={
             busiestCore
-              ? `Pic : ${busiestCore.core.toUpperCase()} à ${busiestCore.usage.toFixed(0)}%`
-              : count(cores, 'cœur logique', 'cœurs logiques')
+              ? t('cpu.peakAt', { core: busiestCore.core.toUpperCase(), usage: busiestCore.usage.toFixed(0) })
+              : t('common.logicalCore', { count: cores })
           }
         />
         <Figure
           ready={cpu != null}
-          label="Fréquence moyenne"
+          label={t('cpu.averageFrequency')}
           value={avgFreq != null ? `${avgFreq.toFixed(2)} GHz` : '—'}
           sub={
             <>
-              {maxFreq != null ? `Max ${maxFreq.toFixed(2)} GHz · ` : ''}
-              {cpu?.governor ? `governor ${cpu.governor}` : `${physicalCores} physiques, ${cores} logiques`}
+              {maxFreq != null ? `${t('cpu.maxGhz', { maxFreq: maxFreq.toFixed(2) })} ` : ''}
+              {cpu?.governor ? `governor ${cpu.governor}` : t('cpu.physicalLogical', { physicalCores, cores })}
             </>
           }
         />
         <Figure
           ready={cpu != null}
-          label="Charge moyenne"
+          label={t('cpu.loadAverage')}
           value={load[0].toFixed(2)}
           tone={loadStatus.tone}
-          sub={`${loadStatus.label} · 5 min ${load[1].toFixed(2)} · 15 min ${load[2].toFixed(2)} · seuil ${cores}`}
+          sub={t('cpu.n5Min15MinThreshold', {
+            label: loadStatus.label,
+            load: load[1].toFixed(2),
+            load2: load[2].toFixed(2),
+            cores,
+          })}
         />
         <Figure
           ready={cpu != null}
-          label="Température"
+          label={t('common.temperature')}
           value={temp != null ? `${temp.toFixed(1)}°C` : 'N/A'}
           tone={tempLevel}
-          sub={`${watts != null ? `${watts.toFixed(1)} W · ` : ''}${cpu?.processes ?? 0} processus, ${cpu?.threads ?? 0} threads`}
+          sub={t('cpu.processesThreads', {
+            watts: watts != null ? `${watts.toFixed(1)} W · ` : '',
+            processes: cpu?.processes ?? 0,
+            threads: cpu?.threads ?? 0,
+          })}
         />
       </div>
 
       <div className="cells lg:grid-cols-3">
         <Band
           className="lg:col-span-2"
-          title="Historique"
+          title={t('common.history')}
           hint={
             range === 'live'
-              ? 'En direct. Glissez pour zoomer.'
-              : `${historyData?.stats.sampleCount ?? 0} relevés enregistrés`
+              ? t('common.liveDragToZoom')
+              : t('common.readingsRecorded', { sampleCount: historyData?.stats.sampleCount ?? 0 })
           }
           flush
           actions={
             <>
               {range !== 'live' && (
                 <Segmented
-                  label="Mesure affichée"
+                  label={t('common.displayedMetric')}
                   value={chartMode}
                   onChange={setChartMode}
                   options={[
@@ -152,7 +166,7 @@ export function CpuPage({ navigate }: { navigate?: (r: Route) => void }) {
                   ]}
                 />
               )}
-              <Segmented label="Période" value={range} onChange={setRange} options={RANGE_OPTIONS} />
+              <Segmented label={t('common.period')} value={range} onChange={setRange} options={getRangeOptions()} />
             </>
           }
         >
@@ -170,14 +184,14 @@ export function CpuPage({ navigate }: { navigate?: (r: Route) => void }) {
             <Stats
               className="gutter mt-5"
               items={[
-                { label: 'CPU moyen', value: `${historyData.stats.avgCpu.toFixed(1)}%` },
+                { label: t('common.averageCpu'), value: `${historyData.stats.avgCpu.toFixed(1)}%` },
                 {
-                  label: 'Pic CPU',
+                  label: t('common.peakCpu'),
                   value: `${historyData.stats.maxCpu.toFixed(1)}%`,
                   tone: usageLevel(historyData.stats.maxCpu),
                 },
                 {
-                  label: 'Pic de température',
+                  label: t('cpu.peakTemperature'),
                   value: historyData.stats.maxTemp != null ? `${historyData.stats.maxTemp.toFixed(1)}°C` : 'N/A',
                 },
               ]}
@@ -185,7 +199,7 @@ export function CpuPage({ navigate }: { navigate?: (r: Route) => void }) {
           )}
         </Band>
 
-        <Band ready={cpu != null} title="À quoi sert le processeur" hint="Répartition du temps CPU">
+        <Band ready={cpu != null} title={t('cpu.whatTheProcessorIsUsed')} hint={t('cpu.breakdownOfCpuTime')}>
           <SplitMeter
             className="h-14"
             total={100}
@@ -204,15 +218,15 @@ export function CpuPage({ navigate }: { navigate?: (r: Route) => void }) {
                   ),
                 })),
                 {
-                  label: <Swatch className="bg-line-strong">Inactif</Swatch>,
+                  label: <Swatch className="bg-line-strong">{t('cpu.idle')}</Swatch>,
                   value: `${idlePct.toFixed(1)}%`,
                 },
               ]}
             />
           </div>
           {stealPct >= 5 && (
-            <Notice tone="crit" title="Steal élevé" className="mt-5">
-              D&apos;autres machines virtuelles prennent du temps CPU sur l&apos;hyperviseur.
+            <Notice tone="crit" title={t('cpu.highSteal')} className="mt-5">
+              {t('cpu.otherVirtualMachinesAreTaking')}
             </Notice>
           )}
         </Band>
@@ -220,8 +234,8 @@ export function CpuPage({ navigate }: { navigate?: (r: Route) => void }) {
 
       <Band
         ready={charge.length > 0}
-        title="Charge par cœur"
-        hint={`${count(charge.length, 'cœur logique', 'cœurs logiques')}${avgFreq != null ? `, ${avgFreq.toFixed(2)} GHz en moyenne` : ''}`}
+        title={t('common.loadPerCore')}
+        hint={`${t('common.logicalCore', { count: charge.length })}${avgFreq != null ? t('cpu.ghzOnAverage', { avgFreq: avgFreq.toFixed(2) }) : ''}`}
       >
         <ol className="grid gap-x-10 gap-y-3 sm:grid-cols-2 2xl:grid-cols-4">
           {charge.map((c, i) => {
@@ -245,34 +259,34 @@ export function CpuPage({ navigate }: { navigate?: (r: Route) => void }) {
       <div className="cells lg:grid-cols-5">
         <TopProcesses
           className="lg:col-span-3"
-          title="Processus les plus gourmands"
+          title={t('common.topProcesses')}
           processes={topCpuProcesses}
           navigate={navigate}
           columns={[
             { label: 'CPU', render: (p) => <span className="font-semibold">{p.cpu.toFixed(1)}%</span> },
           ]}
         />
-        <Band ready={cpu != null} title="Fiche matérielle" className="lg:col-span-2">
+        <Band ready={cpu != null} title={t('cpu.hardwareDetails')} className="lg:col-span-2">
           <Facts
             rows={[
-              { label: 'Modèle', value: cpu?.name || '—' },
-              { label: 'Fabricant', value: cpu?.vendor || '—' },
-              { label: 'Architecture', value: cpu?.arch || '—' },
+              { label: t('cpu.model'), value: cpu?.name || '—' },
+              { label: t('cpu.vendor'), value: cpu?.vendor || '—' },
+              { label: t('common.architecture'), value: cpu?.arch || '—' },
               {
-                label: 'Topologie',
-                value: `${cpu?.sockets ?? 1} socket · ${physicalCores} physiques, ${cores} logiques`,
+                label: t('cpu.topology'),
+                value: t('cpu.topologyValue', { sockets: cpu?.sockets ?? 1, physicalCores, cores }),
               },
-              { label: 'Cache L2/L3', value: cpu?.cacheSize || '—' },
+              { label: t('cpu.l2L3Cache'), value: cpu?.cacheSize || '—' },
               {
-                label: 'Fréquence moy. / max',
+                label: t('cpu.avgMaxFrequency'),
                 value:
                   avgFreq != null
                     ? `${avgFreq.toFixed(2)} GHz${maxFreq != null ? ` / ${maxFreq.toFixed(2)} GHz` : ''}`
                     : '—',
               },
-              { label: 'Governor', value: cpu?.governor || 'Non exposé (VM ou conteneur)' },
-              { label: 'Virtualisation', value: cpu?.virtualization || '—' },
-              { label: 'Noyau Linux', value: cpu?.kernel || '—' },
+              { label: 'Governor', value: cpu?.governor || t('cpu.notExposedVmOrContainer') },
+              { label: t('cpu.virtualization'), value: cpu?.virtualization || '—' },
+              { label: t('cpu.linuxKernel'), value: cpu?.kernel || '—' },
             ]}
           />
         </Band>

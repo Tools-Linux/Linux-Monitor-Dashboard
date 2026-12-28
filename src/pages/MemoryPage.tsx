@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
+import { useT } from '../lib/i18n';
 import { useMonitor } from '../lib/MonitorContext';
 import { usageLevel } from '../lib/format';
-import { historyLabel, liveLabels, RANGE_OPTIONS, useMetricsHistory, type HistoryRange } from '../lib/history';
+import { historyLabel, liveLabels, getRangeOptions, useMetricsHistory, type HistoryRange } from '../lib/history';
 import { hue } from '../lib/palette';
 import type { Route } from '../lib/router';
 import { InteractiveChart } from '../components/Charts';
@@ -17,6 +18,7 @@ function fmtMemMB(mb: number): string {
 const gb = (value: number) => `${value.toFixed(2)} GB`;
 
 export function MemoryPage({ navigate }: { navigate?: (r: Route) => void }) {
+  const t = useT();
   const { memory, memHistory, processes } = useMonitor();
 
   const [range, setRange] = useState<HistoryRange>('live');
@@ -42,59 +44,77 @@ export function MemoryPage({ navigate }: { navigate?: (r: Route) => void }) {
   }, [processes]);
 
   const chart = useMemo(() => {
-    if (range === 'live') return { labels: liveLabels(memHistory.length), values: memHistory };
+    if (range === 'live') return { labels: liveLabels(t, memHistory.length), values: memHistory };
     const pts = historyData?.points ?? [];
     return { labels: pts.map((p) => historyLabel(p.timestamp, range)), values: pts.map((p) => p.mem) };
-  }, [range, memHistory, historyData]);
+  }, [t, range, memHistory, historyData]);
 
   return (
     <>
       <div className="cells grid-cols-2 xl:grid-cols-4">
         <Figure
           ready={memory != null}
-          label="RAM utilisée"
+          label={t('memory.ramUsed')}
           value={gb(usedGb)}
           tone={usageLevel(usagePct)}
-          sub={`${usagePct.toFixed(1)}% de ${gb(totalGb)}`}
+          sub={t('memory.of', { usagePct: usagePct.toFixed(1), gb: gb(totalGb) })}
         />
         <Figure
           ready={memory != null}
-          label="RAM disponible"
+          label={t('memory.ramAvailable')}
           value={gb(freeGb)}
-          sub={`Dont ${gb(memFreeRawGb)} vraiment libres, le reste est du cache libérable`}
+          sub={t('memory.includingTrulyFreeTheRest', { gb: gb(memFreeRawGb) })}
         />
         <Figure
           ready={memory != null}
-          label="Cache et buffers"
+          label={t('memory.cacheAndBuffers')}
           value={gb(cachedGb)}
-          sub={`Cache ${gb(pageCacheGb)} · buffers ${gb(buffersGb)}`}
+          sub={t('memory.cacheBuffers', { gb: gb(pageCacheGb), gb2: gb(buffersGb) })}
         />
         <Figure
           ready={memory != null}
           label="Swap"
-          value={swapTotalGb > 0 ? `${swapUsage.toFixed(1)}%` : 'Désactivé'}
+          value={swapTotalGb > 0 ? `${swapUsage.toFixed(1)}%` : t('common.disabled')}
           tone={usageLevel(swapUsage)}
-          sub={`${swapTotalGb > 0 ? `${swapUsedGb.toFixed(2)} sur ${gb(swapTotalGb)}` : '0 GB configuré'}${
+          sub={`${swapTotalGb > 0 ? t('memory.of2', { swapUsedGb: swapUsedGb.toFixed(2), gb: gb(swapTotalGb) }) : t('memory.n0GbConfigured')}${
             memory?.swappiness != null ? ` · swappiness ${memory.swappiness}` : ''
           }`}
         />
       </div>
 
-      <Band ready={memory != null} title="Répartition de la mémoire" hint={`${gb(totalGb)} de mémoire physique`}>
+      <Band
+        ready={memory != null}
+        title={t('memory.memoryBreakdown')}
+        hint={t('memory.ofPhysicalMemory', { gb: gb(totalGb) })}
+      >
         <SplitMeter
           className="h-16"
           total={totalGb}
           parts={[
-            { id: 'used', label: `Applications et système : ${gb(usedGb)}`, value: usedGb, className: 'bg-mem' },
-            { id: 'cache', label: `Cache et buffers : ${gb(cachedGb)}`, value: cachedGb, className: 'bg-mem-2' },
+            {
+              id: 'used',
+              label: t('memory.applicationsAndSystem', { gb: gb(usedGb) }),
+              value: usedGb,
+              className: 'bg-mem',
+            },
+            {
+              id: 'cache',
+              label: t('memory.cacheAndBuffers2', { gb: gb(cachedGb) }),
+              value: cachedGb,
+              className: 'bg-mem-2',
+            },
           ]}
-          label={`Applications et système ${gb(usedGb)}, cache et buffers ${gb(cachedGb)}, libre ${gb(memFreeRawGb)}`}
+          label={t('memory.applicationsAndSystemCacheAnd', {
+            gb: gb(usedGb),
+            gb2: gb(cachedGb),
+            gb3: gb(memFreeRawGb),
+          })}
         />
         <dl className="mt-5 flex flex-wrap gap-x-12 gap-y-4">
           {[
-            { swatch: 'bg-mem', label: 'Applications et système', value: gb(usedGb) },
-            { swatch: 'bg-mem-2', label: 'Cache et buffers (libérable)', value: gb(cachedGb) },
-            { swatch: 'bg-line-strong', label: 'Libre', value: gb(memFreeRawGb) },
+            { swatch: 'bg-mem', label: t('memory.applicationsAndSystem2'), value: gb(usedGb) },
+            { swatch: 'bg-mem-2', label: t('memory.cacheAndBuffersReclaimable'), value: gb(cachedGb) },
+            { swatch: 'bg-line-strong', label: t('memory.free'), value: gb(memFreeRawGb) },
           ].map((item) => (
             <div key={item.label}>
               <dt className="text-sm text-fg-2">
@@ -109,19 +129,21 @@ export function MemoryPage({ navigate }: { navigate?: (r: Route) => void }) {
       <div className="cells lg:grid-cols-3">
         <Band
           className="lg:col-span-2"
-          title="Historique"
+          title={t('common.history')}
           hint={
             range === 'live'
-              ? 'En direct. Glissez pour zoomer.'
-              : `${historyData?.stats.sampleCount ?? 0} relevés enregistrés`
+              ? t('common.liveDragToZoom')
+              : t('common.readingsRecorded', { sampleCount: historyData?.stats.sampleCount ?? 0 })
           }
           flush
-          actions={<Segmented label="Période" value={range} onChange={setRange} options={RANGE_OPTIONS} />}
+          actions={
+            <Segmented label={t('common.period')} value={range} onChange={setRange} options={getRangeOptions()} />
+          }
         >
           <InteractiveChart
             key={range}
             labels={chart.labels}
-            series={[{ id: 'mem', label: 'Mémoire RAM', color: hue('mem'), values: chart.values }]}
+            series={[{ id: 'mem', label: t('common.ram'), color: hue('mem'), values: chart.values }]}
             max={100}
             unit="%"
             height={280}
@@ -132,9 +154,9 @@ export function MemoryPage({ navigate }: { navigate?: (r: Route) => void }) {
             <Stats
               className="gutter mt-5"
               items={[
-                { label: 'RAM moyenne', value: `${historyData.stats.avgMem.toFixed(1)}%` },
+                { label: t('common.averageRam'), value: `${historyData.stats.avgMem.toFixed(1)}%` },
                 {
-                  label: 'Pic RAM',
+                  label: t('common.peakRam'),
                   value: `${historyData.stats.maxMem.toFixed(1)}%`,
                   tone: usageLevel(historyData.stats.maxMem),
                 },
@@ -143,26 +165,28 @@ export function MemoryPage({ navigate }: { navigate?: (r: Route) => void }) {
           )}
         </Band>
 
-        <Band ready={memory != null} title="RAM et swap">
+        <Band ready={memory != null} title={t('memory.ramAndSwap')}>
           <div className="space-y-6">
             <div>
               <p className="mb-2 flex items-baseline justify-between">
                 <span className="text-fg-2">RAM</span>
                 <span className="figure text-xl">{usagePct.toFixed(1)}%</span>
               </p>
-              <TickMeter value={usagePct} hue="mem" className="h-8" label="RAM utilisée" />
+              <TickMeter value={usagePct} hue="mem" className="h-8" label={t('memory.ramUsed')} />
             </div>
             <div>
               <p className="mb-2 flex items-baseline justify-between">
                 <span className="text-fg-2">Swap</span>
-                <span className="figure text-xl">{swapTotalGb > 0 ? `${swapUsage.toFixed(1)}%` : 'Désactivé'}</span>
+                <span className="figure text-xl">
+                  {swapTotalGb > 0 ? `${swapUsage.toFixed(1)}%` : t('common.disabled')}
+                </span>
               </p>
-              <TickMeter value={swapUsage} hue="mem" className="h-8" label="Swap utilisé" />
+              <TickMeter value={swapUsage} hue="mem" className="h-8" label={t('memory.swapUsed')} />
             </div>
             <Facts
               rows={[
-                { label: 'Swap utilisé', value: gb(swapUsedGb) },
-                { label: 'Swap libre', value: gb(swapFreeGb) },
+                { label: t('memory.swapUsed'), value: gb(swapUsedGb) },
+                { label: t('memory.swapFree'), value: gb(swapFreeGb) },
               ]}
             />
           </div>
@@ -172,13 +196,13 @@ export function MemoryPage({ navigate }: { navigate?: (r: Route) => void }) {
       <div className="cells lg:grid-cols-5">
         <TopProcesses
           className="lg:col-span-3"
-          title="Processus les plus gourmands"
+          title={t('common.topProcesses')}
           processes={topMemProcesses}
           navigate={navigate}
           columns={[
-            { label: 'Mémoire', render: (p) => <span className="font-semibold">{fmtMemMB(p.memMB)}</span> },
+            { label: t('common.memory'), render: (p) => <span className="font-semibold">{fmtMemMB(p.memMB)}</span> },
             {
-              label: 'Part',
+              label: t('memory.share'),
               render: (p) => (
                 <span className="text-fg-2">
                   {(memory?.totalMb ? (p.memMB / memory.totalMb) * 100 : 0).toFixed(1)}%
@@ -189,24 +213,24 @@ export function MemoryPage({ navigate }: { navigate?: (r: Route) => void }) {
         />
         <Band
           ready={memory != null}
-          title="Détails du noyau"
+          title={t('memory.kernelDetails')}
           hint={<code className="font-mono text-xs">/proc/meminfo</code>}
           className="lg:col-span-2"
         >
           <Facts
             rows={[
-              { label: 'Page cache', value: gb(pageCacheGb) },
-              { label: 'Buffers disque', value: gb(buffersGb) },
-              { label: 'Slab noyau', value: gb(memory?.slabGb ?? 0) },
-              { label: 'Mémoire partagée (shmem)', value: gb(memory?.shmemGb ?? 0) },
-              { label: 'Écriture en attente (dirty)', value: `${((memory?.dirtyGb ?? 0) * 1024).toFixed(1)} MB` },
+              { label: t('memory.pageCache'), value: gb(pageCacheGb) },
+              { label: t('memory.diskBuffers'), value: gb(buffersGb) },
+              { label: t('memory.kernelSlab'), value: gb(memory?.slabGb ?? 0) },
+              { label: t('memory.sharedMemoryShmem'), value: gb(memory?.shmemGb ?? 0) },
+              { label: t('memory.pendingWritesDirty'), value: `${((memory?.dirtyGb ?? 0) * 1024).toFixed(1)} MB` },
               {
-                label: 'Active / inactive',
+                label: t('memory.activeInactive'),
                 value: `${(memory?.activeGb ?? 0).toFixed(2)} / ${gb(memory?.inactiveGb ?? 0)}`,
               },
               { label: 'vm.swappiness', value: memory?.swappiness != null ? String(memory.swappiness) : '—' },
               {
-                label: 'HugePages (libres / total)',
+                label: t('memory.hugepagesFreeTotal'),
                 value: `${memory?.hugePagesFree ?? 0} / ${memory?.hugePagesTotal ?? 0}`,
               },
             ]}

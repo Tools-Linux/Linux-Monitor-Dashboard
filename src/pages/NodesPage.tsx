@@ -28,11 +28,13 @@ import {
   type NodeSummary,
   type SystemUpdatesSnapshot,
 } from '../lib/apiService';
-import { count } from '../lib/format';
+import { apiText } from '../lib/apiText';
+import { t } from '../lib/i18n';
 import { useMonitor } from '../lib/MonitorContext';
 import { nodeState } from '../lib/nodes';
 import type { Route } from '../lib/router';
 import { ServerGauges } from '../components/ServerGauges';
+import { Trans } from '../components/Trans';
 import {
   Band,
   Button,
@@ -56,16 +58,16 @@ interface NodesPageProps {
   navigate: (r: Route) => void;
 }
 
-const ACCESS_LEVELS = [
+const getAccessLevels = () => [
   {
     id: 'readonly',
-    label: 'Lecture seule',
-    hint: 'Mesures du processeur, de la mémoire, des disques et du réseau. Journaux, comptes, audit, fichiers, webhooks Discord et actions sont bloqués.',
+    label: t('nodes.readOnly'),
+    hint: t('nodes.processorMemoryDiskAndNetwork'),
   },
   {
     id: 'full',
-    label: 'Contrôle complet',
-    hint: 'Tout le panel : journaux, comptes, audit, dossiers, services, apt upgrade, modules et redémarrage.',
+    label: t('nodes.fullControl'),
+    hint: t('nodes.theWholePanelLogsAccounts'),
   },
 ] as const;
 
@@ -114,7 +116,7 @@ export function NodesPage({ navigate }: NodesPageProps) {
     } catch (err) {
       setFeedback({
         ok: false,
-        text: err instanceof Error ? err.message : 'Erreur lors du chargement des nodes.',
+        text: err instanceof Error ? err.message : t('nodes.errorWhileLoadingNodes'),
       });
     } finally {
       setLoading(false);
@@ -178,7 +180,7 @@ export function NodesPage({ navigate }: NodesPageProps) {
         await loadAll(true);
       }
     } catch (err) {
-      setFeedback({ ok: false, text: err instanceof Error ? err.message : 'Erreur réseau.' });
+      setFeedback({ ok: false, text: err instanceof Error ? err.message : t('nodes.networkError') });
     } finally {
       setSavingForm(false);
     }
@@ -281,19 +283,19 @@ export function NodesPage({ navigate }: NodesPageProps) {
         <Notice
           band
           icon={Wifi}
-          title={connections.length > 1 ? 'Des Masters supervisent cette machine' : 'Un Master supervise cette machine'}
+          title={connections.length > 1 ? t('nodes.mastersAreMonitoringThisMachine') : t('nodes.aMasterIsMonitoringThis')}
           actions={
             confirming === 'revoke' ? (
               <Confirm
                 danger
-                question="La clé actuelle cessera de fonctionner."
-                confirmLabel="Couper l'accès"
+                question={t('nodes.theCurrentKeyWillStop')}
+                confirmLabel={t('nodes.cutOffAccess')}
                 onConfirm={() => void handleRotateKey()}
                 onCancel={() => setConfirming(null)}
               />
             ) : (
               <Button small variant="danger" loading={rotatingKey} onClick={() => askRotate('revoke')}>
-                Couper l&apos;accès
+                {t('nodes.cutOffAccess')}
               </Button>
             )
           }
@@ -304,11 +306,13 @@ export function NodesPage({ navigate }: NodesPageProps) {
                 <span className="font-medium text-fg">{conn.masterHost}</span>
                 <span className="font-mono text-xs">{conn.masterIp}</span>
                 <Tag tone={conn.permission === 'full' ? 'warn' : 'neutral'}>
-                  {conn.permission === 'full' ? 'Contrôle complet' : 'Lecture seule'}
+                  {conn.permission === 'full' ? t('nodes.fullControl') : t('nodes.readOnly')}
                 </Tag>
                 <span>
-                  vu il y a {conn.secondsAgo < 5 ? 'quelques secondes' : `${conn.secondsAgo} s`}, {conn.requestCount}{' '}
-                  requêtes
+                  {t('nodes.seenAgoRequests', {
+                    secondsAgo: conn.secondsAgo < 5 ? t('nodes.aFewSeconds') : `${conn.secondsAgo} s`,
+                    requestCount: conn.requestCount,
+                  })}
                 </span>
               </li>
             ))}
@@ -325,46 +329,46 @@ export function NodesPage({ navigate }: NodesPageProps) {
       <div className="cells grid-cols-2 xl:grid-cols-4">
         <Figure
           ready={!loading || nodes.length > 0}
-          label="Serveurs en ligne"
+          label={t('nodes.serversOnline')}
           value={String(onlineCount + 1)}
           tone={onlineCount < nodes.length ? 'warn' : 'ok'}
-          sub={`sur ${nodes.length + 1}, celui-ci compris`}
+          sub={t('nodes.ofIncludingThisOne', { nodes: nodes.length + 1 })}
         />
         <Figure
           ready={!loading || nodes.length > 0}
-          label="Paquets à mettre à jour"
+          label={t('nodes.packagesToUpdate')}
           value={String(totalAptPending)}
           tone={totalAptPending > 0 ? 'warn' : 'ok'}
-          sub={totalAptPending > 0 ? 'sur tout le parc' : 'Tout est à jour'}
+          sub={totalAptPending > 0 ? t('nodes.acrossAllServers') : t('nodes.everythingIsUpToDate')}
         />
         <Figure
           ready={!loading || nodes.length > 0}
-          label="Correctifs de sécurité"
+          label={t('nodes.securityFixes')}
           value={String(totalAptSecurity)}
           tone={totalAptSecurity > 0 ? 'crit' : 'ok'}
-          sub={totalAptSecurity > 0 ? 'à installer en priorité' : 'Aucun en attente'}
+          sub={totalAptSecurity > 0 ? t('nodes.installTheseFirst') : t('nodes.nonePending')}
         />
         <Figure
           ready={!loading || nodes.length > 0}
-          label="Linux-Monitor à mettre à jour"
+          label={t('nodes.linuxMonitorToUpdate')}
           value={String(serversWithLmUpdate)}
           tone={serversWithLmUpdate > 0 ? 'warn' : 'ok'}
-          sub={serversWithLmUpdate > 0 ? (serversWithLmUpdate > 1 ? 'serveurs' : 'serveur') : 'Tous à jour'}
+          sub={serversWithLmUpdate > 0 ? (serversWithLmUpdate > 1 ? t('nodes.servers') : t('nodes.server')) : t('nodes.allUpToDate')}
         />
       </div>
 
       <Band
-        title="Vos serveurs"
-        hint="Celui qui héberge le panel (le Master) et ceux qu'il supervise à distance (les nodes)."
+        title={t('nodes.yourServers')}
+        hint={t('nodes.theOneHostingThePanel')}
         flush
         className="pb-0"
         actions={
           <>
             <Button icon={RefreshCw} loading={loading} onClick={() => void loadAll(true)}>
-              Actualiser
+              {t('common.refresh')}
             </Button>
             <Button variant="primary" icon={Plus} onClick={openAddModal}>
-              Ajouter un node
+              {t('nodes.addANode')}
             </Button>
           </>
         }
@@ -373,10 +377,10 @@ export function NodesPage({ navigate }: NodesPageProps) {
           <ServerRow
             name="Serveur local"
             tags={<Tag>Master</Tag>}
-            address={!activeNodeId ? cpu?.host || 'localhost' : 'Machine qui héberge ce panel'}
+            address={!activeNodeId ? cpu?.host || 'localhost' : t('common.machineHostingThisPanel')}
             state={
               <Status tone={activeNodeId || status === 'connected' ? 'ok' : 'warn'}>
-                {activeNodeId || status === 'connected' ? 'En ligne' : 'Connexion…'}
+                {activeNodeId || status === 'connected' ? t('common.online') : t('common.connecting')}
               </Status>
             }
             shown={!activeNodeId}
@@ -386,7 +390,7 @@ export function NodesPage({ navigate }: NodesPageProps) {
               <UpdateTags
                 pending={masterUpdates?.totalCount}
                 security={masterUpdates?.securityCount}
-                release={masterHasLmUpdate ? versionInfo?.api.latest || 'à mettre à jour' : null}
+                release={masterHasLmUpdate ? versionInfo?.api.latest || t('nodes.toUpdate') : null}
               />
             }
             actions={<PilotButton shown={!activeNodeId} onClick={() => pilotNode(null)} />}
@@ -394,7 +398,7 @@ export function NodesPage({ navigate }: NodesPageProps) {
             {!activeNodeId ? (
               <ServerGauges cpu={cpu?.usage} memory={memory?.usage} disk={disk?.usage} />
             ) : (
-              <p className="text-sm text-fg-2">Ses mesures reviennent quand vous l&apos;affichez.</p>
+              <p className="text-sm text-fg-2">{t('common.itsReadingsComeBackWhen')}</p>
             )}
           </ServerRow>
 
@@ -419,7 +423,7 @@ export function NodesPage({ navigate }: NodesPageProps) {
                       security={node.aptSecurityCount}
                       release={
                         node.apiUpdateAvailable || node.dashboardUpdateAvailable
-                          ? node.apiLatestVersion || 'à mettre à jour'
+                          ? node.apiLatestVersion || t('nodes.toUpdate')
                           : null
                       }
                     />
@@ -429,8 +433,8 @@ export function NodesPage({ navigate }: NodesPageProps) {
                   confirming === node.id ? (
                     <Confirm
                       danger
-                      question={`Retirer ${node.name} de la liste ?`}
-                      confirmLabel="Retirer"
+                      question={t('nodes.removeFromTheList', { name: node.name })}
+                      confirmLabel={t('nodes.remove')}
                       onConfirm={() => void handleDeleteNode(node)}
                       onCancel={() => setConfirming(null)}
                     />
@@ -438,14 +442,14 @@ export function NodesPage({ navigate }: NodesPageProps) {
                     <>
                       <IconButton
                         icon={Activity}
-                        label={`Tester la connexion à ${node.name}`}
+                        label={t('nodes.testTheConnectionTo', { name: node.name })}
                         loading={probingId === node.id}
                         onClick={() => void handleTestNode(node)}
                       />
-                      <IconButton icon={Edit3} label={`Modifier ${node.name}`} onClick={() => openEditModal(node)} />
+                      <IconButton icon={Edit3} label={t('nodes.edit', { name: node.name })} onClick={() => openEditModal(node)} />
                       <IconButton
                         icon={Trash2}
-                        label={`Retirer ${node.name}`}
+                        label={t('nodes.remove2', { name: node.name })}
                         onClick={() => setConfirming(node.id)}
                       />
                       <PilotButton
@@ -465,7 +469,7 @@ export function NodesPage({ navigate }: NodesPageProps) {
                       size={16}
                       className={`mt-[3px] shrink-0 ${tone === 'warn' ? 'text-warn' : 'text-crit'}`}
                     />
-                    {node.error || 'Serveur distant injoignable.'}
+                    {apiText(node, 'error') || t('nodes.remoteServerUnreachable')}
                   </p>
                 )}
               </ServerRow>
@@ -476,45 +480,43 @@ export function NodesPage({ navigate }: NodesPageProps) {
         {nodes.length === 0 &&
           (loading ? (
             <div className="border-t border-line">
-              <Loading>Recherche des nodes…</Loading>
+              <Loading>{t('nodes.lookingForNodes')}</Loading>
             </div>
           ) : (
             <div className="border-t border-line">
-              <Empty icon={Server} title="Aucun node pour l'instant">
-                Installez Linux-Monitor sur une autre machine, activez-y le mode Node Agent, puis ajoutez-la ici avec
-                son adresse et sa clé.
+              <Empty icon={Server} title={t('nodes.noNodesYet')}>
+                {t('nodes.installLinuxMonitorOnAnother')}
               </Empty>
             </div>
           ))}
       </Band>
 
       <Section
-        title="Mode Node Agent"
+        title={t('nodes.nodeAgentMode')}
         hint={
           <>
-            Autorise un autre serveur Linux-Monitor à superviser cette machine à distance, avec une clé dédiée (
-            <code className="code">X-Node-Api-Key</code>). Désactivé par défaut.
+            <Trans id="nodes.allowsAnotherLinuxMonitorServer" tags={{ code: (text) => <code className="code">{text}</code> }} />
           </>
         }
       >
         <SettingRow
-          title="Superviser cette machine depuis un autre Master"
-          hint={agent?.enabled ? 'Activé : un Master qui a la clé peut se connecter.' : 'Désactivé : aucun accès à distance.'}
+          title={t('nodes.monitorThisMachineFromAnother')}
+          hint={agent?.enabled ? t('nodes.onAMasterThatHas') : t('nodes.offNoRemoteAccess')}
         >
           <Switch
             checked={Boolean(agent?.enabled)}
             disabled={savingAgent}
             onChange={(enabled) => void handleToggleAgent(enabled, agentPermission)}
-            label="Activer le mode Node Agent"
+            label={t('nodes.turnOnNodeAgentMode')}
           />
         </SettingRow>
 
         {agent?.enabled && (
           <div className="mt-5 space-y-7 border-t border-line pt-6">
-            <div role="group" aria-label="Accès accordé au Master">
-              <p className="mb-2 text-sm font-medium">Accès accordé au Master</p>
+            <div role="group" aria-label={t('nodes.accessGivenToTheMaster')}>
+              <p className="mb-2 text-sm font-medium">{t('nodes.accessGivenToTheMaster')}</p>
               <div className="grid gap-3 sm:grid-cols-2">
-                {ACCESS_LEVELS.map((level) => (
+                {getAccessLevels().map((level) => (
                   <ChoiceCard
                     key={level.id}
                     active={agentPermission === level.id}
@@ -530,28 +532,28 @@ export function NodesPage({ navigate }: NodesPageProps) {
             <div>
               <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
                 <div className="min-w-0">
-                  <p className="text-sm font-medium">Clé de cette machine</p>
+                  <p className="text-sm font-medium">{t('nodes.thisMachinesKey')}</p>
                   <p className="mt-0.5 text-sm text-fg-2">
                     {agent.hasKey ? (
                       <>
-                        Active, conservée hachée (SHA-256) : <code className="code">{agent.apiKeyPreview}</code>
+                        {t('nodes.activeStoredHashedSha256')}{' '}<code className="code">{agent.apiKeyPreview}</code>
                       </>
                     ) : (
-                      'Aucune clé générée.'
+                      t('nodes.noKeyGenerated')
                     )}
                   </p>
                 </div>
                 {confirming === 'rotate' ? (
                   <Confirm
                     danger
-                    question="L'ancienne clé cessera de fonctionner."
-                    confirmLabel="Régénérer"
+                    question={t('nodes.theOldKeyWillStop')}
+                    confirmLabel={t('nodes.regenerate')}
                     onConfirm={() => void handleRotateKey()}
                     onCancel={() => setConfirming(null)}
                   />
                 ) : (
                   <Button icon={KeyRound} loading={rotatingKey} onClick={() => askRotate('rotate')}>
-                    {agent.hasKey ? 'Régénérer la clé' : 'Générer une clé'}
+                    {agent.hasKey ? t('nodes.regenerateTheKey') : t('nodes.generateAKey')}
                   </Button>
                 )}
               </div>
@@ -559,10 +561,10 @@ export function NodesPage({ navigate }: NodesPageProps) {
                 <Notice
                   tone="warn"
                   className="mt-3"
-                  title="Copiez cette clé maintenant, elle ne sera plus affichée"
+                  title={t('nodes.copyThisKeyNowIt')}
                   actions={
                     <Button small icon={copiedKey ? Check : Copy} onClick={() => copyKey(revealedKey)}>
-                      {copiedKey ? 'Copiée' : 'Copier'}
+                      {copiedKey ? t('nodes.copied') : t('nodes.copy')}
                     </Button>
                   }
                 >
@@ -572,8 +574,8 @@ export function NodesPage({ navigate }: NodesPageProps) {
             </div>
 
             <Field
-              label="Adresses IP autorisées (recommandé)"
-              hint="Vide : toutes les adresses. Sinon, une clé volée ne sert à rien depuis une autre adresse, et chaque tentative est inscrite à l'audit."
+              label={t('nodes.allowedIpAddressesRecommended')}
+              hint={t('nodes.emptyAllAddressesOtherwiseA')}
             >
               <span className="flex gap-2">
                 <input
@@ -584,7 +586,7 @@ export function NodesPage({ navigate }: NodesPageProps) {
                   className="input min-w-0 font-mono text-sm"
                 />
                 <Button loading={savingAgent} onClick={() => void handleToggleAgent(true, agentPermission, true)}>
-                  Enregistrer
+                  {t('common.save')}
                 </Button>
               </span>
             </Field>
@@ -595,15 +597,15 @@ export function NodesPage({ navigate }: NodesPageProps) {
       {showForm && (
         <Modal
           keepOpen
-          title={editingId ? 'Modifier le node' : 'Ajouter un node'}
+          title={editingId ? t('nodes.editTheNode') : t('nodes.addANode')}
           description={
-            editingId ? undefined : "Linux-Monitor doit déjà tourner sur la machine, avec le mode Node Agent activé."
+            editingId ? undefined : t('nodes.linuxMonitorMustAlreadyBe')
           }
           onClose={() => setShowForm(false)}
         >
           <form onSubmit={(e) => void handleSaveNode(e)}>
             <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
-              <Field label="Nom du serveur">
+              <Field label={t('nodes.serverName')}>
                 <input
                   type="text"
                   required
@@ -613,16 +615,16 @@ export function NodesPage({ navigate }: NodesPageProps) {
                   className="input"
                 />
               </Field>
-              <Field label="Groupe">
+              <Field label={t('nodes.group')}>
                 <input
                   type="text"
                   value={formGroup}
                   onChange={(e) => setFormGroup(e.target.value)}
-                  placeholder="Production, Proxmox, VPS…"
+                  placeholder={t('nodes.productionProxmoxVps')}
                   className="input"
                 />
               </Field>
-              <Field label="Adresse de l'API" className="sm:col-span-2">
+              <Field label={t('common.apiAddress')} className="sm:col-span-2">
                 <input
                   type="url"
                   required
@@ -633,8 +635,8 @@ export function NodesPage({ navigate }: NodesPageProps) {
                 />
               </Field>
               <Field
-                label="Clé du node"
-                hint={editingId ? 'Laissez vide pour garder la clé actuelle.' : 'Affichée par le mode Node Agent de la machine.'}
+                label={t('nodes.nodeKey')}
+                hint={editingId ? t('nodes.leaveEmptyToKeepThe') : t('nodes.shownByNodeAgentMode')}
                 className="sm:col-span-2"
               >
                 <input
@@ -649,11 +651,11 @@ export function NodesPage({ navigate }: NodesPageProps) {
               </Field>
             </div>
             <div className="mt-5 border-t border-line pt-5">
-              <SettingRow title="Accepter un certificat auto-signé" hint="Pour un node en HTTPS sur le réseau local.">
+              <SettingRow title={t('nodes.acceptASelfSignedCertificate')} hint={t('nodes.forANodeUsingHttps')}>
                 <Switch
                   checked={formInsecureTls}
                   onChange={setFormInsecureTls}
-                  label="Accepter un certificat HTTPS auto-signé"
+                  label={t('nodes.acceptASelfSignedHttps')}
                 />
               </SettingRow>
             </div>
@@ -664,10 +666,10 @@ export function NodesPage({ navigate }: NodesPageProps) {
             )}
             <div className="mt-6 flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setShowForm(false)}>
-                Annuler
+                {t('common.cancel')}
               </Button>
               <Button type="submit" variant="primary" loading={savingForm}>
-                {editingId ? 'Enregistrer' : 'Ajouter et tester'}
+                {editingId ? t('common.save') : t('nodes.addAndTest')}
               </Button>
             </div>
           </form>
@@ -738,7 +740,7 @@ function PilotButton({ shown, disabled, onClick }: { shown: boolean; disabled?: 
       onClick={onClick}
       className="ml-auto xl:ml-2"
     >
-      {shown ? 'Affiché' : 'Piloter'}
+      {shown ? t('nodes.displayed') : t('nodes.manage')}
       {!shown && <ArrowRight size={15} />}
     </Button>
   );
@@ -758,12 +760,12 @@ function UpdateTags({
     <p className="mt-1.5 flex flex-wrap gap-1.5">
       {pending === 0 && (
         <Tag>
-          <CheckCircle2 size={12} className="text-ok" /> Paquets à jour
+          <CheckCircle2 size={12} className="text-ok" />{' '}{t('nodes.packagesUpToDate')}
         </Tag>
       )}
       {pending != null && pending > 0 && (
         <Tag tone={security ? 'crit' : 'warn'}>
-          {count(pending, 'paquet')}{security ? `, dont ${security} de sécurité` : ' à mettre à jour'}
+          {t('nodes.package', { count: pending })}{security ? t('nodes.includingSecurity', { security }) : ` ${t('nodes.toUpdate2')}`}
         </Tag>
       )}
       {release && <Tag tone="warn">Linux-Monitor {release}</Tag>}

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
-import { count } from '../lib/format';
+import { t } from '../lib/i18n';
 import { useMonitor } from '../lib/MonitorContext';
 import { TickMeter } from '../components/Meters';
 import { Band, Figure, SearchInput, Segmented, Status, type Tone } from '../components/ui';
@@ -8,13 +8,13 @@ import { Band, Figure, SearchInput, Segmented, Status, type Tone } from '../comp
 type SortKey = 'cpu' | 'memMB' | 'pid';
 type StateFilter = 'all' | 'R' | 'S' | 'D' | 'Z';
 
-const STATE: Record<string, { label: string; tone: Tone }> = {
-  R: { label: 'Actif (R)', tone: 'ok' },
-  S: { label: 'Veille (S)', tone: 'off' },
+const getState = (): Record<string, { label: string; tone: Tone }> => ({
+  R: { label: t('processes.activeR'), tone: 'ok' },
+  S: { label: t('processes.sleepingS'), tone: 'off' },
   D: { label: 'I/O (D)', tone: 'warn' },
   Z: { label: 'Zombie (Z)', tone: 'crit' },
-  T: { label: 'Stoppé (T)', tone: 'off' },
-};
+  T: { label: t('processes.stoppedT'), tone: 'off' },
+});
 
 const NARROW_LAST = 'narrow:pr-[1.125rem] md:narrow:pr-7';
 
@@ -75,13 +75,13 @@ export function ProcessesPage() {
   return (
     <>
       <div className="cells grid-cols-2 xl:grid-cols-4">
-        <Figure ready={processes != null} label="Processus" value={String(total)} />
-        <Figure ready={processes != null} label="En exécution (R)" value={String(running)} />
-        <Figure ready={cpu != null} label="Threads" value={String(totalThreads)} />
+        <Figure ready={processes != null} label={t('common.processesCount')} value={String(total)} />
+        <Figure ready={processes != null} label={t('processes.runningR')} value={String(running)} />
+        <Figure ready={cpu != null} label={t('processes.threads')} value={String(totalThreads)} />
         <Figure
           label={
             <>
-              <span className="shrink-0">Le plus gourmand</span>
+              <span className="shrink-0">{t('processes.mostDemanding')}</span>
               {topCpu && (
                 <span className="hidden truncate text-fg-3 sm:inline" title={topCpu.command}>
                   {topCpu.user}, PID {topCpu.pid}
@@ -95,31 +95,31 @@ export function ProcessesPage() {
       </div>
 
       <Band
-        title="Processus actifs"
-        hint={processes && count(filtered.length, 'affiché')}
+        title={t('processes.activeProcesses')}
+        hint={processes && t('processes.shown', { count: filtered.length })}
         flush
         className="pb-0"
         actions={
           <>
             <Segmented
-              label="État"
+              label={t('common.state')}
               value={stateFilter}
               onChange={setStateFilter}
               options={[
-                { value: 'all', label: 'Tous' },
+                { value: 'all', label: t('common.all') },
                 ...(['R', 'S', 'D', 'Z'] as const).map((s) => ({
                   value: s,
-                  label: STATE[s].label,
-                  tone: STATE[s].tone,
+                  label: getState()[s].label,
+                  tone: getState()[s].tone,
                 })),
               ]}
             />
             <SearchInput
               className="w-screen max-w-full sm:w-72"
-              label="Filtrer les processus"
+              label={t('processes.filterProcesses')}
               value={query}
               onChange={setQuery}
-              placeholder="PID, utilisateur, commande…"
+              placeholder={t('processes.pidUserCommand')}
             />
           </>
         }
@@ -129,17 +129,17 @@ export function ProcessesPage() {
             <thead>
               <tr>
                 {sortHeader('pid', 'PID')}
-                <th>Commande</th>
-                <th className="hidden wide:table-cell">Utilisateur</th>
-                <th className="hidden wide:table-cell">État</th>
+                <th>{t('processes.command')}</th>
+                <th className="hidden wide:table-cell">{t('common.user')}</th>
+                <th className="hidden wide:table-cell">{t('common.state')}</th>
                 {sortHeader('cpu', 'CPU', 'num')}
-                {sortHeader('memMB', 'Mémoire', `num ${NARROW_LAST}`)}
-                <th className="num hidden wide:table-cell">Démarré</th>
+                {sortHeader('memMB', t('common.memory'), `num ${NARROW_LAST}`)}
+                <th className="num hidden wide:table-cell">{t('processes.started')}</th>
               </tr>
             </thead>
             <tbody>
               {filtered.map((p) => {
-                const state = STATE[p.state] ?? { label: p.state, tone: 'off' as Tone };
+                const state = getState()[p.state] ?? { label: p.state, tone: 'off' as Tone };
                 return (
                   <tr key={p.pid}>
                     <td className="text-fg-3">{p.pid}</td>
@@ -149,7 +149,7 @@ export function ProcessesPage() {
                       </p>
                       <p className="truncate text-xs text-fg-2 wide:hidden">
                         {p.user}, {state.label}
-                        {p.started && `, démarré ${p.started}`}
+                        {p.started && t('processes.started2', { started: p.started })}
                       </p>
                     </td>
                     <td className="hidden whitespace-nowrap text-fg-2 wide:table-cell">{p.user}</td>
@@ -183,7 +183,7 @@ export function ProcessesPage() {
               {filtered.length === 0 && (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-fg-2">
-                    {list.length === 0 ? 'Chargement des processus…' : 'Aucun processus ne correspond.'}
+                    {list.length === 0 ? t('processes.loadingProcesses') : t('processes.noMatchingProcess')}
                   </td>
                 </tr>
               )}

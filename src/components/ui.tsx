@@ -25,9 +25,10 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { splitUnit, type Level } from '../lib/format';
+import { t } from '../lib/i18n';
 import { LEVEL_INK } from '../lib/palette';
 
-const WAITING = 'En attente des mesures…';
+const getWaiting = () => t('common.waitingForReadings');
 
 interface BandProps {
   title?: ReactNode;
@@ -56,7 +57,7 @@ export function Band({ title, hint, actions, flush, fill, ready = true, classNam
       )}
       {children && (
         <div className={`${flush ? '' : 'gutter'} ${fill ? 'flex min-h-0 flex-1 flex-col' : ''}`}>
-          {ready ? children : <Loading>{WAITING}</Loading>}
+          {ready ? children : <Loading>{getWaiting()}</Loading>}
         </div>
       )}
     </section>
@@ -83,7 +84,7 @@ export function Figure({ label, value, sub, tone = 'ok', ready = true, large, ch
           {main}
           {unit && <span className="ml-1 text-[0.58em] font-medium leading-none tracking-normal text-fg-3">{unit}</span>}
         </p>
-        {sub && <div className="mt-1 text-sm text-fg-2">{ready ? sub : WAITING}</div>}
+        {sub && <div className="mt-1 text-sm text-fg-2">{ready ? sub : getWaiting()}</div>}
       </div>
       {children && <div className={`mt-auto ${ready ? '' : 'invisible'}`}>{children}</div>}
     </div>
@@ -268,7 +269,7 @@ export function IconButton({ icon: Icon, label, variant = 'ghost', small, loadin
 
 export function Confirm({
   question,
-  confirmLabel = 'Confirmer',
+  confirmLabel = t('common.confirm'),
   danger,
   onConfirm,
   onCancel,
@@ -286,7 +287,7 @@ export function Confirm({
         {confirmLabel}
       </Button>
       <Button small variant="ghost" onClick={onCancel}>
-        Annuler
+        {t('common.cancel')}
       </Button>
     </div>
   );
@@ -478,7 +479,7 @@ export function PasswordInput({ visible, onVisibleChange, ...rest }: PasswordInp
       <input type={visible ? 'text' : 'password'} placeholder="••••••••" className="input pr-10" {...rest} />
       <button
         type="button"
-        aria-label={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+        aria-label={visible ? t('common.hidePassword') : t('common.showPassword')}
         onClick={() => onVisibleChange(!visible)}
         className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-md text-fg-3 hover:bg-fg/10 hover:text-fg"
       >
@@ -521,7 +522,7 @@ export function SearchInput({ value, onChange, label, className = '', ...rest }:
         <button
           type="button"
           onClick={() => onChange('')}
-          aria-label="Effacer la recherche"
+          aria-label={t('common.clearSearch')}
           className="absolute right-1.5 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-md text-fg-3 hover:bg-fg/10 hover:text-fg"
         >
           <X size={14} />
@@ -618,7 +619,7 @@ export function Notice({ tone = 'info', title, icon, band, actions, onDismiss, c
       {(actions || onDismiss) && (
         <div className="flex items-center gap-1.5">
           {actions}
-          {onDismiss && <IconButton icon={X} label="Masquer" small onClick={onDismiss} />}
+          {onDismiss && <IconButton icon={X} label={t('common.hide')} small onClick={onDismiss} />}
         </div>
       )}
     </div>
@@ -635,7 +636,7 @@ export function Empty({ icon: Icon, title, children }: { icon?: LucideIcon; titl
   );
 }
 
-export function Loading({ children = 'Chargement…' }: { children?: ReactNode }) {
+export function Loading({ children = t('common.loading') }: { children?: ReactNode }) {
   return (
     <div className="flex items-center justify-center gap-2.5 px-6 py-14 text-fg-2" role="status">
       <Loader2 size={17} className="animate-spin" />
@@ -709,7 +710,7 @@ export function Modal({ title, description, onClose, keepOpen, wide, children }:
               </h2>
               {description && <p className="mt-0.5 text-sm text-fg-2">{description}</p>}
             </div>
-            <IconButton icon={X} label="Fermer" onClick={onClose} />
+            <IconButton icon={X} label={t('common.close')} onClick={onClose} />
           </div>
           <div data-modal-body className="px-6 py-5">
             {children}

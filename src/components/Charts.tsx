@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
+import { t } from '../lib/i18n';
 
 type Point = readonly [number, number];
 
@@ -168,7 +169,7 @@ export function InteractiveChart({
   max,
   min = 0,
   unit = '',
-  emptyText = 'Aucune donnée disponible pour cette période.',
+  emptyText = t('charts.noDataAvailableForThis'),
   loading = false,
   bleed = false,
 }: InteractiveChartProps) {
@@ -251,7 +252,7 @@ export function InteractiveChart({
         <div className="flex shrink-0 items-center gap-0.5">
           {zoom && (
             <button type="button" onClick={() => setZoom(null)} className="btn btn-ghost btn-sm">
-              <RotateCcw size={14} /> Tout voir
+              <RotateCcw size={14} /> {t('charts.showAll')}
             </button>
           )}
           <button
@@ -259,8 +260,8 @@ export function InteractiveChart({
             onClick={zoomIn}
             disabled={n <= 4}
             className="btn btn-ghost btn-icon btn-sm"
-            aria-label="Zoom avant"
-            title="Zoom avant (ou glissez sur la courbe)"
+            aria-label={t('charts.zoomIn')}
+            title={t('charts.zoomInOrDragAcross')}
           >
             <ZoomIn size={15} />
           </button>
@@ -269,8 +270,8 @@ export function InteractiveChart({
             onClick={zoomOut}
             disabled={!zoom}
             className="btn btn-ghost btn-icon btn-sm"
-            aria-label="Zoom arrière"
-            title="Zoom arrière"
+            aria-label={t('charts.zoomOut')}
+            title={t('charts.zoomOut')}
           >
             <ZoomOut size={15} />
           </button>
@@ -283,7 +284,7 @@ export function InteractiveChart({
         style={{ height: fills ? undefined : height, minHeight: fills ? minHeight : undefined, touchAction: 'pan-y' }}
         tabIndex={n > 1 ? 0 : undefined}
         role="img"
-        aria-label={`Courbe : ${series.map((s) => s.label).join(', ')}. Flèches gauche et droite pour lire les valeurs.`}
+        aria-label={t('charts.chartUseTheLeftAnd', { series: series.map((s) => s.label).join(', ') })}
         onPointerMove={(e) => {
           const i = indexAt(e.clientX);
           setHover(i);
@@ -318,7 +319,7 @@ export function InteractiveChart({
         {n === 0 && (
           <div className="absolute inset-0 flex items-center justify-center gap-2.5 px-6 text-center text-fg-2">
             {loading && <Loader2 size={17} className="animate-spin" />}
-            {loading ? 'Chargement de l’historique…' : emptyText}
+            {loading ? t('charts.loadingHistory') : emptyText}
           </div>
         )}
 

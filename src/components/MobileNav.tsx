@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { LogOut, Menu, Monitor, RefreshCw, X } from 'lucide-react';
+import { t } from '../lib/i18n';
 import { useMonitor } from '../lib/MonitorContext';
-import { MOBILE_SHORTCUTS, NAV } from '../lib/nav';
+import { MOBILE_SHORTCUTS, navIcon, navLabel } from '../lib/nav';
 import type { Route } from '../lib/router';
 import { Brand, NavList, ServerSelect, VersionLink } from './Navigation';
 import { Button, IconButton } from './ui';
@@ -15,7 +16,7 @@ export function MobileNav({ route, onOpenNocMode }: MobileNavProps) {
   const { auth, logoutUser, refreshNow, isRefreshing } = useMonitor();
   const [open, setOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
-  const inShortcuts = MOBILE_SHORTCUTS.some((s) => s.id === route);
+  const inShortcuts = MOBILE_SHORTCUTS.includes(route);
   const close = () => setOpen(false);
 
   useEffect(() => {
@@ -35,14 +36,14 @@ export function MobileNav({ route, onOpenNocMode }: MobileNavProps) {
           ref={panelRef}
           role="dialog"
           aria-modal="true"
-          aria-label="Menu"
+          aria-label={t('nav.menu')}
           tabIndex={-1}
           className="fixed inset-0 z-40 flex animate-fade flex-col bg-plane focus:outline-none"
         >
           <div className="space-y-4 border-b border-line px-4 py-4">
             <div className="flex items-center justify-between gap-3">
               <Brand />
-              <IconButton icon={X} label="Fermer le menu" onClick={close} />
+              <IconButton icon={X} label={t('nav.closeMenu')} onClick={close} />
             </div>
             <ServerSelect />
           </div>
@@ -52,7 +53,7 @@ export function MobileNav({ route, onOpenNocMode }: MobileNavProps) {
           <div className="space-y-3 border-t border-line px-4 py-4">
             <div className="flex flex-wrap gap-2">
               <Button small icon={RefreshCw} loading={isRefreshing} onClick={() => void refreshNow()}>
-                Actualiser
+                {t('common.refresh')}
               </Button>
               <Button
                 small
@@ -62,11 +63,11 @@ export function MobileNav({ route, onOpenNocMode }: MobileNavProps) {
                   onOpenNocMode();
                 }}
               >
-                Écran TV
+                {t('nav.tvScreen')}
               </Button>
               {auth.enabled && (
                 <Button small icon={LogOut} onClick={() => void logoutUser()}>
-                  Déconnexion
+                  {t('nav.logOut')}
                 </Button>
               )}
             </div>
@@ -78,11 +79,11 @@ export function MobileNav({ route, onOpenNocMode }: MobileNavProps) {
       )}
 
       <nav
-        aria-label="Accès directs"
+        aria-label={t('nav.shortcuts')}
         className="fixed inset-x-0 bottom-0 z-30 grid h-16 grid-cols-5 border-t border-line bg-plane/95 backdrop-blur"
       >
-        {MOBILE_SHORTCUTS.map(({ id, label }) => {
-          const Icon = NAV[id].icon;
+        {MOBILE_SHORTCUTS.map((id) => {
+          const Icon = navIcon(id);
           const active = route === id;
           return (
             <a
@@ -92,7 +93,7 @@ export function MobileNav({ route, onOpenNocMode }: MobileNavProps) {
               className={`${item} ${active ? 'text-fg' : 'text-fg-3'}`}
             >
               <Icon size={20} strokeWidth={active ? 2.2 : 1.8} />
-              {label}
+              {id === 'dashboard' ? t('nav.home') : navLabel(id)}
             </a>
           );
         })}
@@ -103,7 +104,7 @@ export function MobileNav({ route, onOpenNocMode }: MobileNavProps) {
           className={`${item} ${inShortcuts ? 'text-fg-3' : 'text-fg'}`}
         >
           <Menu size={20} strokeWidth={inShortcuts ? 1.8 : 2.2} />
-          Menu
+          {t('nav.menu')}
         </button>
       </nav>
     </div>

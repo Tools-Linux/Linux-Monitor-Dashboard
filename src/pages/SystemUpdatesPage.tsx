@@ -6,6 +6,8 @@ import {
   saveUpdateSchedulerConfig,
   type UpdateSchedulerDetails,
 } from '../lib/apiService';
+import { apiText } from '../lib/apiText';
+import { t } from '../lib/i18n';
 import type { Route } from '../lib/router';
 import {
   Button,
@@ -49,7 +51,7 @@ export function SystemUpdatesPage({ navigate }: { navigate: (route: Route) => vo
     } catch (error) {
       setFeedback({
         ok: false,
-        message: error instanceof Error ? error.message : 'Impossible de charger le planificateur système.',
+        message: error instanceof Error ? error.message : t('systemUpdates.couldNotLoadTheSystem'),
       });
     } finally {
       setLoading(false);
@@ -83,7 +85,7 @@ export function SystemUpdatesPage({ navigate }: { navigate: (route: Route) => vo
     } catch (error) {
       setFeedback({
         ok: false,
-        message: error instanceof Error ? error.message : 'Impossible d’enregistrer la planification.',
+        message: error instanceof Error ? error.message : t('systemUpdates.couldNotSaveTheSchedule'),
       });
     } finally {
       setSaving(false);
@@ -100,14 +102,14 @@ export function SystemUpdatesPage({ navigate }: { navigate: (route: Route) => vo
     } catch (error) {
       setFeedback({
         ok: false,
-        message: error instanceof Error ? error.message : 'Impossible de lancer les mises à jour système.',
+        message: error instanceof Error ? error.message : t('systemUpdates.couldNotStartTheSystem'),
       });
     }
   }
 
   const busy = Boolean(details?.summary.busy);
 
-  if (loading && !details) return <Loading>Chargement du planificateur…</Loading>;
+  if (loading && !details) return <Loading>{t('systemUpdates.loadingTheScheduler')}</Loading>;
 
   const notice = feedback && (
     <Notice band tone={feedback.ok ? 'ok' : 'crit'} onDismiss={() => setFeedback(null)}>
@@ -119,10 +121,10 @@ export function SystemUpdatesPage({ navigate }: { navigate: (route: Route) => vo
     return (
       <>
         {notice}
-        <Empty icon={CalendarClock} title="Le planificateur n'est pas installé">
-          <p>Installez Linux-Monitor System Updates depuis le catalogue pour programmer les mises à jour APT.</p>
+        <Empty icon={CalendarClock} title={t('systemUpdates.theSchedulerIsNotInstalled')}>
+          <p>{t('systemUpdates.installLinuxMonitorSystemUpdates')}</p>
           <Button variant="primary" icon={Blocks} className="mt-5" onClick={() => navigate('modules')}>
-            Ouvrir les modules
+            {t('common.openModules')}
           </Button>
         </Empty>
       </>
@@ -137,23 +139,26 @@ export function SystemUpdatesPage({ navigate }: { navigate: (route: Route) => vo
 
       <div className="cells sm:grid-cols-3">
         <Figure
-          label="Minuteur systemd"
-          value={timerStatus === 'active' ? 'Actif' : timerStatus}
+          label={t('common.systemdTimer')}
+          value={timerStatus === 'active' ? t('common.active') : timerStatus}
           tone={timerStatus === 'active' ? 'ok' : 'warn'}
-          sub={timerStatus === 'active' ? undefined : 'Aucune mise à jour automatique ne partira'}
+          sub={timerStatus === 'active' ? undefined : t('systemUpdates.noAutomaticUpdateWillRun')}
         />
         <Figure
-          label="Planification"
-          value={config.schedule === 'weekly' ? 'Hebdomadaire' : 'Quotidienne'}
-          sub={`${config.schedule === 'weekly' ? 'Le lundi' : 'Chaque jour'} à ${config.time}`}
+          label={t('systemUpdates.schedule')}
+          value={config.schedule === 'weekly' ? t('common.weekly') : t('common.daily')}
+          sub={t('systemUpdates.at', {
+            schedule: config.schedule === 'weekly' ? t('systemUpdates.mondays') : t('systemUpdates.everyDay'),
+            time: config.time,
+          })}
         />
         <Figure
-          label="Version du module"
-          value={summary.installedVersion ?? 'Inconnue'}
+          label={t('systemUpdates.moduleVersion')}
+          value={summary.installedVersion ?? t('common.unknown')}
           sub={
             summary.latestVersion && (
               <>
-                Dernière release :{' '}
+                {t('common.latestRelease')}{' '}
                 <a href={summary.releaseUrl} target="_blank" rel="noreferrer" className="link">
                   {summary.latestVersion}
                 </a>
@@ -163,46 +168,37 @@ export function SystemUpdatesPage({ navigate }: { navigate: (route: Route) => vo
         />
       </div>
 
-      <Section
-        title="Mises à jour planifiées"
-        hint="Pour Debian et Ubuntu, avec APT. L'heure est celle du serveur."
-      >
-        <SettingRow title="Mises à jour automatiques" hint="Installe les mises à jour à l'heure choisie.">
+      <Section title={t('systemUpdates.scheduledUpdates')} hint={t('systemUpdates.forDebianAndUbuntuWith')}>
+        <SettingRow title={t('systemUpdates.automaticUpdates')} hint={t('systemUpdates.installsUpdatesAtTheChosen')}>
           <Switch
             checked={enabled}
             onChange={setEnabled}
-            label="Activer les mises à jour automatiques planifiées"
+            label={t('systemUpdates.turnOnScheduledAutomaticUpdates')}
             disabled={busy}
           />
         </SettingRow>
         <SettingRow
-          title="Redémarrer si le système le demande"
-          hint="Seulement après une mise à jour planifiée. Un redémarrage interrompt les services hébergés."
+          title={t('systemUpdates.rebootIfTheSystemRequests')}
+          hint={t('systemUpdates.onlyAfterAScheduledUpdate')}
         >
           <Switch
             checked={rebootIfRequired}
             onChange={setRebootIfRequired}
-            label="Redémarrer si le système le demande"
+            label={t('systemUpdates.rebootIfTheSystemRequests')}
             disabled={busy}
           />
         </SettingRow>
-        <SettingRow
-          title="Alertes Discord"
-          hint="Envoie un embed après une mise à jour APT (succès, échec ou redémarrage requis)."
-        >
+        <SettingRow title={t('common.discordAlerts')} hint={t('systemUpdates.sendsAnEmbedAfterAn')}>
           <Switch
             checked={notifyDiscord}
             onChange={setNotifyDiscord}
-            label="Activer les alertes Discord pour les mises à jour système"
+            label={t('systemUpdates.turnOnDiscordAlertsFor')}
             disabled={busy}
           />
         </SettingRow>
         {notifyDiscord && (
           <div className="border-t border-line pt-4">
-            <Field
-              label="Webhook Discord spécifique (optionnel)"
-              hint="Laissez vide pour utiliser le webhook global configuré dans les Paramètres."
-            >
+            <Field label={t('common.specificDiscordWebhookOptional')} hint={t('common.leaveEmptyToUseThe')}>
               <input
                 type="url"
                 className="input font-mono text-sm"
@@ -215,17 +211,17 @@ export function SystemUpdatesPage({ navigate }: { navigate: (route: Route) => vo
           </div>
         )}
         <div className="grid gap-x-6 gap-y-5 border-t border-line pt-5 sm:grid-cols-2">
-          <Field label="Fréquence">
+          <Field label={t('common.frequency')}>
             <Select
               value={schedule}
               onChange={(event) => setSchedule(event.target.value as 'daily' | 'weekly')}
               disabled={busy}
             >
-              <option value="daily">Tous les jours</option>
-              <option value="weekly">Chaque lundi</option>
+              <option value="daily">{t('systemUpdates.everyDayOption')}</option>
+              <option value="weekly">{t('systemUpdates.everyMonday')}</option>
             </Select>
           </Field>
-          <Field label="Heure locale du serveur">
+          <Field label={t('systemUpdates.serverLocalTime')}>
             <input
               className="input"
               type="time"
@@ -243,13 +239,13 @@ export function SystemUpdatesPage({ navigate }: { navigate: (route: Route) => vo
           disabled={busy}
           onClick={() => void handleSave()}
         >
-          Enregistrer la planification
+          {t('common.saveTheSchedule')}
         </Button>
       </Section>
 
       <Section
-        title="Mise à jour manuelle"
-        hint="Installe tout de suite les mises à jour disponibles. Elle ne redémarre jamais le serveur."
+        title={t('systemUpdates.manualUpdate')}
+        hint={t('systemUpdates.installsTheAvailableUpdatesRight')}
         actions={
           <Button
             icon={Play}
@@ -257,23 +253,23 @@ export function SystemUpdatesPage({ navigate }: { navigate: (route: Route) => vo
             disabled={busy}
             onClick={() => void handleRun()}
           >
-            Lancer maintenant
+            {t('systemUpdates.runNow')}
           </Button>
         }
       >
         {busy && (
           <p className="mb-3 flex items-center gap-2.5 font-medium" role="status">
             <Loader2 size={15} className="shrink-0 animate-spin" />
-            {summary.lastTaskMessage}
+            {apiText(summary, 'lastTaskMessage')}
           </p>
         )}
         {summary.lastTaskLog ? (
           <>
-            <p className="mb-2 text-sm text-fg-2">Journal de la dernière opération</p>
+            <p className="mb-2 text-sm text-fg-2">{t('systemUpdates.logOfTheLastOperation')}</p>
             <pre className="log max-h-80">{summary.lastTaskLog}</pre>
           </>
         ) : (
-          !busy && <p className="text-fg-2">Le journal de l&apos;opération s&apos;affichera ici.</p>
+          !busy && <p className="text-fg-2">{t('systemUpdates.theOperationLogWillAppear')}</p>
         )}
       </Section>
     </>

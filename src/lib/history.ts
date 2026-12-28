@@ -1,30 +1,31 @@
 import { useEffect, useState } from 'react';
 import { getMetricsHistory, type MetricHistoryResponse } from './apiService';
+import { locale, t, type Translate } from './i18n';
 import { useMonitor } from './MonitorContext';
 
 export type HistoryRange = 'live' | '1h' | '24h' | '7d' | '30d';
 
-export const RANGE_OPTIONS: Array<{ value: HistoryRange; label: string }> = [
-  { value: 'live', label: 'Direct' },
+export const getRangeOptions = (): Array<{ value: HistoryRange; label: string }> => [
+  { value: 'live', label: t('history.live') },
   { value: '1h', label: '1h' },
   { value: '24h', label: '24h' },
-  { value: '7d', label: '7j' },
-  { value: '30d', label: '30j' },
+  { value: '7d', label: t('history.days', { count: 7 }) },
+  { value: '30d', label: t('history.days', { count: 30 }) },
 ];
 
-export const liveLabels = (length: number): string[] =>
+export const liveLabels = (t: Translate, length: number): string[] =>
   Array.from({ length }, (_, i) => {
     const secsAgo = (length - 1 - i) * 2;
-    return secsAgo === 0 ? 'Maintenant' : `-${secsAgo}s`;
+    return secsAgo === 0 ? t('history.now') : `-${secsAgo}s`;
   });
 
 export function historyLabel(iso: string, range: HistoryRange): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   if (range === '7d' || range === '30d') {
-    return d.toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   }
-  return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
 }
 
 export function useMetricsHistory(range: HistoryRange) {
