@@ -61,7 +61,7 @@ const GRADE_DETAILS: Record<
     icon: ShieldCheck,
     allowed: [
       'Gérer les comptes, les grades et les sessions actives',
-      'Modifier la sécurité, le pare-feu UFW, les alertes Discord et les Nodes',
+      'Modifier la sécurité, le pare-feu UFW, le système d’alerte et les Nodes',
       'Installer, mettre à jour ou supprimer les modules et Linux-Monitor',
       'Redémarrer / éteindre le serveur et publier dans le Journal d’interventions',
     ],
@@ -76,11 +76,11 @@ const GRADE_DETAILS: Record<
       'Consulter toutes les métriques, graphiques, journaux et l’écran NOC',
       'Démarrer, arrêter ou redémarrer les services systemd et conteneurs Docker',
       'Lancer un Speedtest, une sauvegarde manuelle ou une MAJ APT',
-      'Publier des notes horodatées dans le Journal d’interventions (+ Discord)',
+      'Publier des notes horodatées dans le Journal d’interventions (+ système d’alerte)',
     ],
     blocked: [
       'Créer ou modifier des comptes / grades / sessions',
-      'Modifier le pare-feu UFW, les alertes Discord ou les serveurs Nodes',
+      'Modifier le pare-feu UFW, le système d’alerte ou les serveurs Nodes',
       'Installer/supprimer des modules ou redémarrer/éteindre la machine',
     ],
   },
@@ -565,7 +565,7 @@ export function AdminPage() {
       {/* Journal d'interventions (Ops Log) en pleine page */}
       <Section
         title="Journal d'interventions (Ops Log)"
-        hint="Consignez les maintenances, mises à jour noyau ou incidents sur ce serveur avec horodatage et synchronisation Discord optionnelle."
+        hint="Consignez les maintenances, mises à jour noyau ou incidents sur ce serveur avec horodatage et envoi optionnel via le système d'alerte."
       >
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
@@ -603,7 +603,7 @@ export function AdminPage() {
                 className="h-4 w-4 accent-cpu"
               />
               <BellRing size={14} />
-              Synchroniser en embed Discord
+              Envoyer via le système d&apos;alerte
             </label>
             <Button
               variant="primary"
@@ -640,7 +640,7 @@ export function AdminPage() {
                         <span className="font-semibold text-fg">{entry.author}</span>
                         <Tag tone={roleMeta.tone}>{roleMeta.label}</Tag>
                         <Tag tone={meta.tone}>{meta.label}</Tag>
-                        {entry.syncedDiscord && <Tag tone="ok">Discord</Tag>}
+                        {entry.syncedDiscord && <Tag tone="ok">Alerte envoyée</Tag>}
                       </div>
                       <p className="mt-1 whitespace-pre-wrap break-words text-sm text-fg-2">{entry.message}</p>
                     </div>

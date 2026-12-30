@@ -238,7 +238,7 @@ export function DiskCleanerPage({ navigate }: { navigate: (r: Route) => void }) 
             className="h-4 w-4 accent-cpu"
           />
           <BellRing size={14} />
-          Envoyer un résumé sur Discord après le nettoyage
+          Envoyer un résumé via le système d&apos;alerte après le nettoyage
         </label>
       </Band>
 
