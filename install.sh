@@ -2,12 +2,12 @@
 set -euo pipefail
 
 # ==============================================================================
-# Linux-Monitor — Installation depuis les dernières releases GitHub (latest)
+# Linux-Monitor — Installation depuis les branches Git (voir API_BRANCH et DASHBOARD_BRANCH)
 # Organisation : https://github.com/Tools-Linux
 # ==============================================================================
 
-API_GH_REPO="Tools-Linux/Linux-Monitor-API"
-DASHBOARD_GH_REPO="Tools-Linux/Linux-Monitor-Dashboard"
+API_BRANCH="main"
+DASHBOARD_BRANCH="master"     # ce script doit y exister sous le nom install-dev.sh
 NODE_MAJOR="26"
 DOTNET_CHANNEL="11.0"
 
@@ -19,8 +19,8 @@ LOG_FILE="/var/log/linux-monitor-install.log"
 LOCK_FILE="/run/lock/linux-monitor-install.lock"
 PORT="5000"
 
-API_REPO="https://github.com/${API_GH_REPO}.git"
-DASHBOARD_REPO="https://github.com/${DASHBOARD_GH_REPO}.git"
+API_REPO="https://github.com/Tools-Linux/Linux-Monitor-API.git"
+DASHBOARD_REPO="https://github.com/Tools-Linux/Linux-Monitor-Dashboard.git"
 
 ACTION=""
 MAINTENANCE_ACTION=""
@@ -87,8 +87,8 @@ usage() {
 Usage: sudo bash install.sh [action] [options]
 
 Actions :
-  --install          Installe l'API et le Panel depuis la dernière release GitHub (latest)
-  --update           Met à jour vers la dernière release GitHub (latest)
+  --install          Installe l'API et le Panel depuis les branches ${API_BRANCH} (API) et ${DASHBOARD_BRANCH} (Panel)
+  --update           Met à jour depuis les branches ${API_BRANCH} (API) et ${DASHBOARD_BRANCH} (Panel)
   --remove           Supprime Linux-Monitor (alias: --uninstall)
   --version          Affiche les versions installées
   --maintenance <on|off>
@@ -272,8 +272,8 @@ menu_principal() {
     MENU_SEL=1
   fi
   titre "QUE VOULEZ-VOUS FAIRE ?"
-  choisir "Installer|dernière release GitHub (API & Panel)" \
-          "Mettre à jour|dernière release GitHub (API & Panel)" \
+  choisir "Installer|API ${API_BRANCH}, Panel ${DASHBOARD_BRANCH}" \
+          "Mettre à jour|API ${API_BRANCH}, Panel ${DASHBOARD_BRANCH}" \
           "Supprimer|retire Linux-Monitor" \
           "Quitter|ne rien faire"
   case "$MENU_SEL" in
@@ -388,44 +388,17 @@ install_packages() {
   ok "Dépendances prêtes ${GRIS}node $(node -v), .NET ${DOTNET_CHANNEL}${NC}"
 }
 
-resolve_latest_release() {
-  local gh_repo="$1" tag=""
-  tag="$(curl -fsSL --connect-timeout 10 --max-time 20 \
-    -H "Accept: application/vnd.github+json" \
-    -H "User-Agent: Linux-Monitor-Installer" \
-    "https://api.github.com/repos/${gh_repo}/releases/latest" 2>/dev/null \
-    | grep -m1 '"tag_name"' \
-    | sed -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/' || true)"
-
-  if [[ -z "$tag" ]]; then
-    tag="$(curl -fsSL --connect-timeout 10 --max-time 20 \
-      -H "Accept: application/vnd.github+json" \
-      -H "User-Agent: Linux-Monitor-Installer" \
-      "https://api.github.com/repos/${gh_repo}/releases?per_page=10" 2>/dev/null \
-      | grep -m1 '"tag_name"' \
-      | sed -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/' || true)"
-  fi
-
-  if [[ -z "$tag" ]]; then
-    tag="$(git ls-remote --tags --refs "https://github.com/${gh_repo}.git" 2>/dev/null \
-      | awk '{print $2}' | sed 's|refs/tags/||' | sort -V | tail -n 1 || true)"
-  fi
-
-  if [[ -z "$tag" || ! "$tag" =~ ^[A-Za-z0-9._-]+$ ]]; then
-    err "Impossible de déterminer la dernière release GitHub pour ${gh_repo}."
-  fi
-  echo "$tag"
-}
-
-sync_release() {
-  local url="$1" dir="$2" tag="$3"
+sync_repo() {
+  local url="$1" dir="$2" branch="$3"
   if [[ ! -d "$dir/.git" ]]; then
     rm -rf "$dir"
-    git clone --depth 1 --branch "$tag" "$url" "$dir"
+    git clone --depth 1 --branch "$branch" "$url" "$dir"
   fi
-  git -C "$dir" fetch --depth 1 --force origin "refs/tags/${tag}:refs/tags/${tag}"
-  git -C "$dir" checkout --force "tags/${tag}"
+  git -C "$dir" fetch --depth 1 --force origin "$branch"
+  git -C "$dir" checkout --force -B "$branch" FETCH_HEAD
 }
+
+repo_version() { echo "$2-$(git -C "$1" rev-parse --short=7 HEAD)"; }
 
 build_dashboard() {
   cd "$INSTALL_DIR/src/dashboard"
@@ -446,7 +419,7 @@ build_api() {
   elif [[ -f "$INSTALL_DIR/src/api/maintenance.html" ]]; then
     cp -f "$INSTALL_DIR/src/api/maintenance.html" "$INSTALL_DIR/publish.new/wwwroot/maintenance.html"
   fi
-  printf '{\n  "version": "%s"\n}\n' "${DASH_VER#v}" > "$INSTALL_DIR/publish.new/wwwroot/version.json"
+  printf '{\n  "version": "%s"\n}\n' "$DASH_VER" > "$INSTALL_DIR/publish.new/wwwroot/version.json"
   [[ -f "$INSTALL_DIR/publish.new/Linux-Monitor-API.dll" ]]
 }
 
@@ -500,7 +473,7 @@ case "\${1:-help}" in
     cat "\${INSTALL_DIR}/data/setup-code" 2>/dev/null || echo "Aucun code en attente : le mot de passe est déjà créé."
     ;;
   *)
-    echo "Linux-Monitor (Release GitHub) — Commandes disponibles :"
+    echo "Linux-Monitor (API ${API_BRANCH}, Panel ${DASHBOARD_BRANCH}) — Commandes disponibles :"
     echo "  linux-monitor version    Affiche les versions API & Panel"
     echo "  linux-monitor update       Met à jour l'API et le Panel"
     echo "  linux-monitor maintenance  Active ou désactive la page de maintenance (on|off)"
@@ -624,25 +597,13 @@ do_install() {
   verifier_disque
 
   install_packages
+  etape "Téléchargement de l'API" sync_repo "$API_REPO" "$INSTALL_DIR/src/api" "$API_BRANCH"
+  etape "Téléchargement du Panel" sync_repo "$DASHBOARD_REPO" "$INSTALL_DIR/src/dashboard" "$DASHBOARD_BRANCH"
 
-  API_VER="$(resolve_latest_release "$API_GH_REPO")"
-  DASH_VER="$(resolve_latest_release "$DASHBOARD_GH_REPO")"
-  ok "Dernières releases détectées ${GRIS}API ${API_VER}, Panel ${DASH_VER}${NC}"
-
+  API_VER="$(repo_version "$INSTALL_DIR/src/api" "$API_BRANCH")"
+  DASH_VER="$(repo_version "$INSTALL_DIR/src/dashboard" "$DASHBOARD_BRANCH")"
   old_api="$(lire_version API_VERSION)"
   old_dash="$(lire_version DASHBOARD_VERSION)"
-
-  if [[ "$ACTION" == "update" && $FORCE == false && "$old_api" == "$API_VER" && "$old_dash" == "$DASH_VER" ]] \
-    && [[ $PORT_SET == false || "$PORT" == "$CURRENT_PORT" ]] \
-    && { ! systemd_actif || systemctl is-active --quiet "$SERVICE_NAME"; }; then
-    install_cli_helper
-    echo ""
-    ok "Déjà à jour (API ${API_VER}, Panel ${DASH_VER}). Utilisez --force pour recompiler."
-    return 0
-  fi
-
-  etape "Téléchargement de l'API (${API_VER})" sync_release "$API_REPO" "$INSTALL_DIR/src/api" "$API_VER"
-  etape "Téléchargement du Panel (${DASH_VER})" sync_release "$DASHBOARD_REPO" "$INSTALL_DIR/src/dashboard" "$DASH_VER"
 
   script="$INSTALL_DIR/src/dashboard/install.sh"
   if [[ ! -f "$script" ]]; then script="${BASH_SOURCE[0]:-}"; fi
@@ -651,6 +612,15 @@ do_install() {
     cp "$script" "$tmp"
     chmod 755 "$tmp"
     mv -f "$tmp" "$INSTALL_DIR/install.sh"
+  fi
+
+  if [[ "$ACTION" == "update" && $FORCE == false && "$old_api" == "$API_VER" && "$old_dash" == "$DASH_VER" ]] \
+    && [[ $PORT_SET == false || "$PORT" == "$CURRENT_PORT" ]] \
+    && { ! systemd_actif || systemctl is-active --quiet "$SERVICE_NAME"; }; then
+    install_cli_helper
+    echo ""
+    ok "Déjà à jour (API ${API_VER}, Panel ${DASH_VER}). Utilisez --force pour recompiler."
+    return 0
   fi
 
   if [[ "$ACTION" == "update" && ! -e "${INSTALL_DIR}/data/maintenance.enabled" ]]; then
