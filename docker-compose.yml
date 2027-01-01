@@ -1,0 +1,19 @@
+services:
+  linux-monitor:
+    image: ghcr.io/tools-linux/linux-monitor:latest
+    # Use :dev instead of :latest to test development builds
+    container_name: linux-monitor
+    restart: unless-stopped
+    pid: host
+    ports:
+      - "5000:5000"
+    environment:
+      - TZ=Europe/Paris
+      - DATA_DIR=/data
+    volumes:
+      - linux-monitor-data:/data
+      # Optional: uncomment to enable the Docker Monitor module inside the container
+      # - /var/run/docker.sock:/var/run/docker.sock:ro
+
+volumes:
+  linux-monitor-data:

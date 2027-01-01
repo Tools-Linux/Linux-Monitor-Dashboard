@@ -12,6 +12,8 @@
 Un panel web pour surveiller et administrer vos serveurs Linux, hébergé chez vous.
 
 [![Dernière version](https://img.shields.io/github/v/release/Tools-Linux/Linux-Monitor-Dashboard?label=version)](https://github.com/Tools-Linux/Linux-Monitor-Dashboard/releases)
+[![CI](https://github.com/Tools-Linux/Linux-Monitor-Dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/Tools-Linux/Linux-Monitor-Dashboard/actions/workflows/ci.yml)
+[![Docker GHCR](https://github.com/Tools-Linux/Linux-Monitor-Dashboard/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/Tools-Linux/Linux-Monitor-Dashboard/pkgs/container/linux-monitor)
 ![Linux x64 et ARM64](https://img.shields.io/badge/Linux-x64%20%7C%20ARM64-FCC624?logo=linux&logoColor=black)
 ![React 18](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
 ![.NET 11](https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet&logoColor=white)
@@ -39,6 +41,36 @@ Pour revoir le code :
 ```bash
 sudo linux-monitor code
 ```
+
+### Docker Compose
+
+Téléchargez [`docker-compose.yml`](docker-compose.yml) et lancez le conteneur :
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/Tools-Linux/Linux-Monitor-Dashboard/dev/docker-compose.yml
+docker compose up -d
+```
+
+Pour récupérer le code d'installation dans les logs du conteneur :
+
+```bash
+docker logs linux-monitor | grep -i -A2 "code"
+```
+
+### Docker Run (1 commande)
+
+```bash
+docker run -d \
+  --name linux-monitor \
+  --restart unless-stopped \
+  --pid host \
+  -p 5000:5000 \
+  -e TZ=Europe/Paris \
+  -v linux-monitor-data:/data \
+  ghcr.io/tools-linux/linux-monitor:latest
+```
+
+*(Remplacez `:latest` par `:dev` pour tester la branche de développement. Ajoutez `-v /var/run/docker.sock:/var/run/docker.sock:ro` pour activer le module Docker Monitor.)*
 
 ### Systèmes compatibles
 
