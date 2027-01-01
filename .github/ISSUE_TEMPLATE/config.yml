@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Poser une question / Entraide (Discussions)
+  - name: Questions & Community Help (Discussions)
     url: https://github.com/Tools-Linux/Linux-Monitor-Dashboard/discussions
-    about: Utilisez l'espace Discussions pour vos questions, demandes d'aide ou échanges avec la communauté.
+    about: Use Discussions for questions, troubleshooting, or general community chat.

@@ -1,44 +1,44 @@
-name: Proposer une idée / Feature Request
-description: Suggérer une nouvelle fonctionnalité, un module ou une amélioration
-title: "[Idée]: "
+name: Feature Request
+description: Suggest a new feature, module, or improvement
+title: "[Feature]: "
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Vous avez une idée pour améliorer ce projet ? Partagez-la ci-dessous !
+        Have an idea to improve this project? Share it below!
   - type: dropdown
     id: category
     attributes:
-      label: Catégorie
-      description: Quelle partie du projet concerne votre idée ?
+      label: Category
+      description: Which area of the project does this feature relate to?
       options:
-        - Interface / Dashboard
-        - API / Performances
-        - Nouveau module
-        - Sécurité
-        - Alertes / Notifications
+        - UI / Dashboard
+        - API / Performance
+        - New Module
+        - Security
+        - Alerts / Notifications
         - Documentation
-        - Autre
+        - Other
     validations:
       required: true
   - type: textarea
     id: idea
     attributes:
-      label: Votre idée
-      description: Décrivez la fonctionnalité ou l'amélioration que vous aimeriez voir ajoutée.
-      placeholder: "Ex. Ajouter une alerte avant l'expiration des certificats SSL..."
+      label: Feature Description
+      description: Describe the feature or improvement you would like to see added.
+      placeholder: "e.g. Add an optional module to monitor Kubernetes / k3s clusters..."
     validations:
       required: true
   - type: textarea
     id: benefit
     attributes:
-      label: À quoi cela vous servirait-il ?
-      description: Expliquez le besoin concret ou le gain de temps au quotidien.
+      label: Use Case / Benefit
+      description: What problem does this solve or how would it help your daily workflow?
     validations:
       required: true
   - type: textarea
     id: examples
     attributes:
-      label: Exemples, inspirations ou maquettes (optionnel)
-      description: Liens, captures d'écran ou précisions sur le fonctionnement souhaité.
+      label: Examples or Mockups (optional)
+      description: Links, screenshots, or additional context on how you envision it working.
